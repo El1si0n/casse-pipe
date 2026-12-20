@@ -1,0 +1,253 @@
+/**
+ * Rôle : Popovers latéraux (menu compact, classement) et menu contextuel clic droit.
+ * Portée : .side-popover, .compact-menu, .menu-action-*, .map-context-menu, .ctx-*, .popover-*, .rank-*.
+ * Dépendances : styles/tokens.css, styles/base.css.
+ */
+
+.side-popover {
+  position: fixed;
+  top: 64px;
+  left: 16px;
+  width: 274px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transform-origin: top left;
+  transition:
+    opacity var(--duration-fast) var(--ease-apple),
+    transform var(--duration-fast) var(--ease-apple),
+    visibility var(--duration-fast) var(--ease-apple);
+}
+
+.side-popover.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px) scale(0.97);
+}
+
+.side-popover.compact-menu {
+  width: 194px;
+  padding: 5px;
+  gap: 0;
+  border-radius: 14px;
+}
+
+.menu-action-item {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-primary);
+  transition: background-color var(--duration-fast), color var(--duration-fast);
+}
+
+.menu-action-item:hover {
+  background: var(--surface-hover);
+}
+
+.menu-action-item.is-danger {
+  color: #ff7a73;
+}
+
+.menu-action-item.is-danger:hover {
+  background: rgba(255, 69, 58, 0.14);
+  color: #ff6961;
+}
+
+.menu-shortcut {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+.menu-action-sep {
+  height: 1px;
+  margin: 8px 8px 3px 8px;
+  background: var(--border-hairline);
+}
+
+.map-context-menu {
+  position: fixed;
+  z-index: 25;
+  min-width: 164px;
+  padding: 5px;
+  border-radius: 13px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top left;
+  transition:
+    opacity var(--duration-fast) var(--ease-apple),
+    transform var(--duration-fast) var(--ease-apple),
+    visibility var(--duration-fast) var(--ease-apple);
+}
+
+.map-context-menu.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.95);
+}
+
+.ctx-menu-item {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-primary);
+  transition: background-color var(--duration-fast), color var(--duration-fast);
+}
+
+.ctx-menu-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.ctx-menu-item:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ctx-menu-item:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.ctx-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ctx-item-left svg {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.ctx-menu-item:hover:not(:disabled) .ctx-item-left svg {
+  color: var(--text-primary);
+}
+
+.ctx-item-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.popover-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.popover-meta {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.ranking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid transparent;
+}
+
+.rank-row.is-leader {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.rank-row.is-player {
+  background: rgba(255, 255, 255, 0.095);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.rank-pos {
+  min-width: 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-tertiary);
+  text-align: left;
+  flex-shrink: 0;
+}
+
+.rank-row.is-leader .rank-pos {
+  color: var(--text-primary);
+}
+
+.rank-row.is-leader .rank-name {
+  font-weight: 600;
+}
+
+.rank-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transform: translateY(0.5px);
+}
+
+.rank-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-troops {
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.rank-pct {
+  width: 38px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-primary);
+  text-align: right;
+  flex-shrink: 0;
+}

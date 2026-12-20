@@ -1,0 +1,218 @@
+/**
+ * Rôle : Point d'entrée principal assemblant moteur, carte, rendu, UI et boucle 60 fps.
+ * Exports : aucun (script bootstrap ES Module).
+ * Dépendances : core/noise, state/app-store, map/map-service, game/engine, render/*, ui/*.
+ */
+
+import { formatClock } from './core/format.js';
+import { randomSeedString } from './core/noise.js';
+import { GameEngine } from './game/engine.js';
+import { MapService } from './map/map-service.js';
+import { Camera } from './render/camera.js';
+import { MapRenderer } from './render/map-renderer.js';
+import { createAppStore } from './state/app-store.js';
+import { createContextMenuController } from './ui/context-menu.js';
+import { createDiplomacyUIController } from './ui/diplomacy-ui.js';
+import { queryDom } from './ui/dom.js';
+import { createHudController } from './ui/hud.js';
+import { bindInputs, updateKeyboardPan } from './ui/input.js';
+import { createMatchLog } from './ui/match-log.js';
+import { createPopoversController } from './ui/popovers.js';
+import { initTitleScreen } from './ui/title-screen.js';
+import { createToast } from './ui/toast.js';
+
+const dom = queryDom();
+const app = createAppStore(randomSeedString());
+const renderer = new MapRenderer();
+const camera = new Camera();
+const engine = new GameEngine();
+const mapService = new MapService();
+const matchLog = createMatchLog(dom.matchLog);
+const showToast = createToast(dom.hudToast, {
+  onLog: (msg, opts) => {
+    if (engine.state !== 'PLAYING') return;
+    matchLog.append(msg, {
+      time: formatClock(engine.elapsedSeconds),
+      scope: opts && opts.scope === 'world' ? 'world' : 'player',
+    });
+  },
+});
+
+engine.setToastHandler(showToast);
+engine.setPlayerColor(app.config.playerColor);
+
+function resizeCanvas() {
+  app.viewport.width = window.innerWidth;
+  app.viewport.height = window.innerHeight;
+  app.viewport.dpr = Math.min(2, window.devicePixelRatio || 1);
+  dom.canvas.width = Math.floor(app.viewport.width * app.viewport.dpr);
+  dom.canvas.height = Math.floor(app.viewport.height * app.viewport.dpr);
+  camera.setViewport(app.viewport.width, app.viewport.height);
+}
+
+let hud;
+let titleScreen;
+
+function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = false) {
+  const isTactical = engine.viewMode === 'tactical';
+  const wasMenu = Boolean(engine.map) && engine.state === 'MENU';
+  renderer.beginMapLoading(camera, isTactical, engine.state === 'MENU');
+  mapService.requestMap(
+    app.config,
+    (mapData) => {
+      engine.loadMap(mapData, nextState, app.config.size, app.config.difficulty, app.config.playerColor);
+      camera.setMapBounds(mapData);
+      renderer.setMap(mapData, engine.viewMode === 'tactical');
+      const stayedInMenu = wasMenu && engine.state === 'MENU';
+      if (!stayedInMenu) {
+        if (engine.state !== 'MENU') {
+          renderer.updateTerritoryOverlay(engine);
+        }
+        dom.outcomeOverlay.classList.add('is-hidden');
+        matchLog.clear();
+        showToast.hide();
+        app.hoverTile = null;
+        dom.terrainInspector.classList.remove('is-visible');
+      }
+
+      if (fitCamera) {
+        if (engine.state === 'SPAWN') {
+          camera.fitMap(mapData.width, mapData.height, app.viewport.width, app.viewport.height, true, true, 1.45, false);
+          camera.fitMap(mapData.width, mapData.height, app.viewport.width, app.viewport.height, false, false, 1.25);
+          renderer.triggerSpawnReveal(engine);
+        } else {
+          camera.fitMap(
+            mapData.width,
+            mapData.height,
+            app.viewport.width,
+            app.viewport.height,
+            true,
+            engine.state === 'MENU'
+          );
+        }
+      }
+      if (!stayedInMenu) {
+        hud.syncUIState();
+        hud.updateHudMetrics();
+      }
+    },
+    syncImmediate,
+    isTactical
+  );
+}
+
+function startNewSpawnMap() {
+  const next = randomSeedString();
+  dom.seedInput.value = next;
+  titleScreen.syncSeedInputWidth();
+  app.config.seed = next;
+  requestMapBuild('SPAWN', true);
+}
+
+function returnToMenu() {
+  engine.setState('MENU');
+  matchLog.clear();
+  showToast.hide();
+  renderer.resetLaunchFx();
+  renderer.updateTerritoryOverlay(engine);
+  camera.fitMap(engine.map.width, engine.map.height, app.viewport.width, app.viewport.height, false, true, 0.95);
+  hud.syncUIState();
+}
+
+const popovers = createPopoversController({
+  dom,
+  engine,
+  onNewMap: startNewSpawnMap,
+  onGoHome: returnToMenu,
+  syncUIState: () => hud.syncUIState(),
+});
+
+const diplomacyUI = createDiplomacyUIController({
+  dom,
+  app,
+  camera,
+  engine,
+  onResolved: () => hud.updateHudMetrics(),
+});
+
+const contextMenu = createContextMenuController({
+  dom,
+  app,
+  camera,
+  engine,
+  showToast,
+  closeSidePopovers: popovers.closeSidePopovers,
+  onActionCompleted: () => hud.updateHudMetrics(),
+});
+
+hud = createHudController({
+  dom,
+  app,
+  engine,
+  renderer,
+  camera,
+  popovers,
+  contextMenu,
+  diplomacyUI,
+  matchLog,
+  onStartNewSpawnMap: startNewSpawnMap,
+  onReturnToMenu: returnToMenu,
+});
+
+engine.setOutcomeHandler(hud.showOutcome);
+
+titleScreen = initTitleScreen({
+  dom,
+  app,
+  engine,
+  renderer,
+  camera,
+  requestMapBuild,
+  syncUIState: hud.syncUIState,
+  updateHudMetrics: hud.updateHudMetrics,
+});
+
+bindInputs({ dom, app, engine, renderer, camera, hud, popovers, contextMenu, resizeCanvas });
+
+let lastTime = performance.now();
+let hudAccum = 0;
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastTime) / 1000);
+  lastTime = now;
+
+  updateKeyboardPan(app, engine, camera, dt);
+  engine.update(dt);
+  if (engine.territoryDirty && engine.state !== 'MENU') {
+    engine.territoryDirty = false;
+    renderer.updateTerritoryOverlay(engine);
+  }
+
+  camera.update(dt, engine.state === 'MENU', now * 0.001);
+  if (contextMenu.isOpen()) contextMenu.syncPosition();
+  renderer.render(
+    dom.ctx,
+    app.viewport.width,
+    app.viewport.height,
+    app.viewport.dpr,
+    camera,
+    engine,
+    app.hoverTile,
+    app.contextMarker,
+    app.hoveredOfferEntityId,
+    now
+  );
+
+  hudAccum += dt;
+  if (hudAccum >= 0.12) {
+    hudAccum = 0;
+    hud.updateHudMetrics();
+  }
+
+  requestAnimationFrame(frame);
+}
+
+popovers.populateLegend();
+resizeCanvas();
+requestMapBuild('MENU', true, false);
+frame(performance.now());

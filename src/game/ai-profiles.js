@@ -1,0 +1,134 @@
+/**
+ * Rôle : Archétypes de joueurs IA, estimation humaine, paliers à 5 % et prudence frontalière.
+ * Exports : AI_ARCHETYPES, ensureNationArchetype, snapAttackRatio, estimateForce, pickHumanRatio, computeDistractionScore, computeRearThreatPenalty.
+ * Dépendances : src/config/constants.js, src/state/diplomacy-store.js.
+ */
+
+import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN, ATTACK_RATIO_STEP } from '../config/constants.js';
+import { canAttackEntity } from '../state/diplomacy-store.js';
+
+export const AI_ARCHETYPES = {
+  cautious: {
+    id: 'cautious',
+    expandMinCap: 0.44,
+    launchMinCap: 0.54,
+    aggressionMult: 0.78,
+    commitBias: -0.05,
+    navalMult: 0.75,
+    diplomacyBias: 7,
+  },
+  balanced: {
+    id: 'balanced',
+    expandMinCap: 0.38,
+    launchMinCap: 0.44,
+    aggressionMult: 1.0,
+    commitBias: 0,
+    navalMult: 1.0,
+    diplomacyBias: 2,
+  },
+  impulsive: {
+    id: 'impulsive',
+    expandMinCap: 0.32,
+    launchMinCap: 0.36,
+    aggressionMult: 1.24,
+    commitBias: 0.1,
+    navalMult: 0.9,
+    diplomacyBias: -5,
+  },
+  expansionist: {
+    id: 'expansionist',
+    expandMinCap: 0.34,
+    launchMinCap: 0.44,
+    aggressionMult: 1.05,
+    commitBias: 0.05,
+    navalMult: 1.45,
+    diplomacyBias: 0,
+  },
+};
+
+export function ensureNationArchetype(state, nation, profile) {
+  if (nation.archetype && AI_ARCHETYPES[nation.archetype]) {
+    return AI_ARCHETYPES[nation.archetype];
+  }
+  const weights = (profile && profile.archetypeWeights) || {
+    cautious: 0.25,
+    balanced: 0.35,
+    impulsive: 0.22,
+    expansionist: 0.18,
+  };
+  let total = 0;
+  const keys = Object.keys(weights);
+  for (let i = 0; i < keys.length; i++) total += weights[keys[i]];
+
+  let roll = state.rng() * total;
+  let picked = 'balanced';
+  for (let i = 0; i < keys.length; i++) {
+    roll -= weights[keys[i]];
+    if (roll <= 0) {
+      picked = keys[i];
+      break;
+    }
+  }
+  nation.archetype = AI_ARCHETYPES[picked] ? picked : 'balanced';
+  return AI_ARCHETYPES[nation.archetype];
+}
+
+export function snapAttackRatio(ratio, min = ATTACK_RATIO_MIN, max = ATTACK_RATIO_MAX) {
+  const clamped = Math.max(min, Math.min(max, ratio));
+  const snapped = Math.round(clamped / ATTACK_RATIO_STEP) * ATTACK_RATIO_STEP;
+  return Math.round(Math.max(min, Math.min(max, snapped)) * 100) / 100;
+}
+
+export function estimateForce(state, actualForce, estimateError = 0.15) {
+  const spread = Math.max(0, estimateError);
+  const factor = 1 + (state.rng() * 2 - 1) * spread;
+  return Math.max(1, actualForce * factor);
+}
+
+export function pickHumanRatio(
+  state,
+  baseRatio,
+  profile,
+  archetype,
+  min = 0.15,
+  max = 0.55
+) {
+  let raw = baseRatio + (archetype ? archetype.commitBias : 0);
+  const errChance = profile ? profile.overcommitChance || 0 : 0;
+  if (errChance > 0) {
+    const roll = state.rng();
+    if (roll < errChance) {
+      raw += state.rng() < 0.5 ? 0.1 : 0.15;
+    } else if (roll < errChance * 1.55) {
+      raw -= 0.05;
+    }
+  }
+  return snapAttackRatio(raw, min, max);
+}
+
+export function computeDistractionScore(state, target, observerId) {
+  for (let i = 0; i < target.waves.length; i++) {
+    const w = target.waves[i];
+    if (w.targetOwnerId === 0 || w.targetOwnerId === observerId) continue;
+    const enemy = state.getEntity(w.targetOwnerId);
+    if (!enemy || !enemy.alive) continue;
+    if (enemy.type !== 'bot') return 0.25;
+  }
+  return 0;
+}
+
+export function computeRearThreatPenalty(state, nation, targetId, scanNeighbors) {
+  if (!scanNeighbors || scanNeighbors.size === 0) return 0;
+  let penalty = 0;
+  for (const [neighborId, info] of scanNeighbors.entries()) {
+    if (neighborId === targetId || info.count < 4) continue;
+    const other = state.getEntity(neighborId);
+    if (!other || !other.alive || other.type === 'bot') continue;
+    if (!canAttackEntity(state, other.id, nation.id).ok) continue;
+    const threatRatio = other.troops / Math.max(200, nation.troops);
+    if (threatRatio >= 0.72) {
+      penalty += Math.min(0.24, (threatRatio - 0.65) * 0.28);
+    }
+  }
+  return Math.min(0.42, penalty);
+}

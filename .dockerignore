@@ -1,0 +1,10 @@
+.git
+.gitignore
+.dockerignore
+Dockerfile
+README.md
+GEMINI.md
+start.bat
+*.log
+.DS_Store
+Thumbs.db

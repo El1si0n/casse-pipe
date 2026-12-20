@@ -1,0 +1,164 @@
+/**
+ * Rôle : Sélecteur de couleur joueur replié en pastille et déployable au survol vers la droite.
+ * Portée : .player-color-picker, .color-picker-*, .color-swatch*.
+ * Dépendances : styles/tokens.css, styles/base.css.
+ */
+
+.player-color-picker {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.color-picker-shell {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 42px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  transition:
+    background-color var(--duration-med) var(--ease-apple),
+    border-color var(--duration-med) var(--ease-apple),
+    box-shadow var(--duration-med) var(--ease-apple);
+}
+
+.player-color-picker:hover .color-picker-shell,
+.player-color-picker:focus-within .color-picker-shell {
+  background: var(--surface-glass-strong);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card), var(--highlight-top);
+}
+
+.color-picker-current {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.color-picker-current::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  background: var(--border-hairline);
+  opacity: 0;
+  transform: translateY(-50%) scaleY(0.4);
+  transition:
+    opacity 220ms var(--ease-apple),
+    transform 260ms var(--ease-apple);
+}
+
+.player-color-picker:hover .color-picker-current::after,
+.player-color-picker:focus-within .color-picker-current::after {
+  opacity: 1;
+  transform: translateY(-50%) scaleY(1);
+}
+
+.color-picker-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transition:
+    background-color 220ms var(--ease-apple),
+    transform 280ms var(--ease-apple);
+}
+
+.player-color-picker:hover .color-picker-dot,
+.player-color-picker:focus-within .color-picker-dot {
+  transform: scale(0.88);
+}
+
+.color-picker-drawer {
+  width: 0;
+  height: 40px;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: width 360ms var(--ease-apple);
+}
+
+.player-color-picker:hover .color-picker-drawer,
+.player-color-picker:focus-within .color-picker-drawer {
+  width: calc(var(--swatch-count, 8) * 15px + (var(--swatch-count, 8) - 1) * 9px + 26px);
+}
+
+.color-picker-track {
+  height: 40px;
+  padding: 0 14px 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.color-swatch {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  opacity: 0;
+  transform: translateX(-8px) scale(0.68);
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-apple) 0ms,
+    transform 260ms var(--ease-apple) 0ms,
+    box-shadow var(--duration-fast) var(--ease-apple),
+    border-color var(--duration-fast);
+}
+
+.player-color-picker:hover .color-swatch,
+.player-color-picker:focus-within .color-swatch {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+  transition-delay:
+    calc(30ms + var(--swatch-idx, 0) * 22ms),
+    calc(30ms + var(--swatch-idx, 0) * 22ms),
+    0ms,
+    0ms;
+}
+
+.player-color-picker:hover .color-swatch:hover,
+.player-color-picker:focus-within .color-swatch:hover {
+  transform: translateX(0) scale(1.22);
+  border-color: rgba(255, 255, 255, 0.55);
+  transition-delay: 0ms;
+}
+
+.color-swatch.is-active {
+  border-color: #090c11;
+  box-shadow: 0 0 0 2px #f5f5f7;
+}
+
+.player-color-picker:hover .color-swatch.is-active,
+.player-color-picker:focus-within .color-swatch.is-active {
+  transform: translateX(0) scale(1.16);
+}
+
+.player-color-picker:hover .color-swatch.is-active:hover,
+.player-color-picker:focus-within .color-swatch.is-active:hover {
+  transform: translateX(0) scale(1.22);
+  transition-delay: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .color-picker-shell,
+  .color-picker-current::after,
+  .color-picker-dot,
+  .color-picker-drawer,
+  .color-swatch {
+    transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+}

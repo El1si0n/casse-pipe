@@ -1,0 +1,294 @@
+/**
+ * Rôle : Évaluation, signature, proposition, trahison et gestion des offres d'alliances.
+ * Exports : countAliveNations, isActivelyAtWar, evaluateAllianceAcceptance, signAlliance, proposeAlliance, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
+ * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js.
+ */
+
+import {
+  ALLIANCE_DURATION,
+  ALLIANCE_RENEW_WINDOW,
+  BETRAYAL_TRUCE,
+  HEGEMON_LAND_SHARE,
+  MAX_ALLIES,
+  PROPOSAL_COOLDOWN,
+  PROPOSAL_LIFETIME,
+  REL_ALLIANCE_SIGNED,
+  REL_BETRAY_GLOBAL,
+  REL_BETRAY_VICTIM,
+  REL_REFUSE_PENALTY,
+  TRAITOR_DURATION,
+} from '../config/diplomacy.js';
+import {
+  adjustRelation,
+  areAllied,
+  dirKey,
+  getAlliance,
+  getAllyCount,
+  getRelation,
+  getTruceRemaining,
+  isDiplomaticNation,
+  isTraitor,
+  pairKey,
+} from '../state/diplomacy-store.js';
+import { AI_ARCHETYPES } from './ai-profiles.js';
+
+export function countAliveNations(state) {
+  let count = 0;
+  for (let i = 0; i < state.entities.length; i++) {
+    if (isDiplomaticNation(state.entities[i])) count++;
+  }
+  return count;
+}
+
+export function isActivelyAtWar(a, b) {
+  return (
+    a.waves.some((w) => w.targetOwnerId === b.id) ||
+    b.waves.some((w) => w.targetOwnerId === a.id) ||
+    a.incomingFrom.has(b.id) ||
+    b.incomingFrom.has(a.id)
+  );
+}
+
+function cancelResidualHostilities(state, entA, entB) {
+  const refundWaves = (ent, targetId) => {
+    for (let i = ent.waves.length - 1; i >= 0; i--) {
+      if (ent.waves[i].targetOwnerId === targetId) {
+        ent.troops = Math.min(ent.maxTroops, ent.troops + ent.waves[i].remainingTroops);
+        ent.waves.splice(i, 1);
+      }
+    }
+    ent.incomingFrom.delete(targetId);
+  };
+  refundWaves(entA, entB.id);
+  refundWaves(entB, entA.id);
+  for (let i = state.ships.length - 1; i >= 0; i--) {
+    const s = state.ships[i];
+    if (
+      (s.ownerId === entA.id && s.targetOwnerId === entB.id) ||
+      (s.ownerId === entB.id && s.targetOwnerId === entA.id)
+    ) {
+      const owner = state.getEntity(s.ownerId);
+      if (owner && owner.alive) owner.troops = Math.min(owner.maxTroops, owner.troops + s.troops);
+      state.ships.splice(i, 1);
+    }
+  }
+}
+
+export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = false) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  if (!isDiplomaticNation(proposer) || !isDiplomaticNation(target) || proposer.id === target.id) {
+    return { accept: false, chance: 0, score: -999, label: 'Indisponible', reason: 'Cible invalide' };
+  }
+  if (countAliveNations(state) <= 2) {
+    return { accept: false, chance: 0, score: -999, label: 'Duel final', reason: 'Impossible en duel final' };
+  }
+  if (isTraitor(dip, proposer.id, now)) {
+    return { accept: false, chance: 0, score: -999, label: 'Traître', reason: 'Personne ne s’allie à un traître' };
+  }
+  if (!isRenewal && getTruceRemaining(dip, proposer.id, target.id, now) > 0) {
+    return { accept: false, chance: 0, score: -999, label: 'Trêve', reason: 'Trêve en cours' };
+  }
+  if (!isRenewal && (getAllyCount(dip, proposer.id) >= MAX_ALLIES || getAllyCount(dip, target.id) >= MAX_ALLIES)) {
+    return { accept: false, chance: 0, score: -999, label: `Max ${MAX_ALLIES}`, reason: `Limite de ${MAX_ALLIES} alliances atteinte` };
+  }
+  if (isActivelyAtWar(proposer, target)) {
+    return { accept: false, chance: 0, score: -100, label: 'En guerre', reason: 'Impossible pendant une guerre active' };
+  }
+
+  const rel = getRelation(dip, proposer.id, target.id);
+  let score = (isRenewal ? 10 : -5) + rel * 0.95;
+
+  let targetUnderNationAttack = false;
+  let sharedEnemy = false;
+  for (const attId of target.incomingFrom.keys()) {
+    const att = state.getEntity(attId);
+    if (!isDiplomaticNation(att)) continue;
+    targetUnderNationAttack = true;
+    if (proposer.waves.some((w) => w.targetOwnerId === attId)) sharedEnemy = true;
+  }
+  if (sharedEnemy) score += 26;
+  else if (targetUnderNationAttack) score += 16;
+
+  const troopRatio = proposer.troops / Math.max(200, target.troops);
+  if (troopRatio >= 0.65 && troopRatio <= 2.4) score += 7;
+  else if (troopRatio < 0.35 && !targetUnderNationAttack) score -= 14;
+
+  const totalLand = Math.max(1, state.map ? state.map.totalPassableLand : 1);
+  const propShare = proposer.tileCount / totalLand;
+  if (propShare >= HEGEMON_LAND_SHARE && !targetUnderNationAttack) {
+    score -= (propShare - 0.18) * 115;
+  }
+
+  score += (1.02 - (target.personality || 1)) * 22;
+  if (target.archetype && AI_ARCHETYPES[target.archetype]) {
+    score += AI_ARCHETYPES[target.archetype].diplomacyBias;
+  }
+
+  const chance = Math.max(0, Math.min(1, (score + 10) / 30));
+  const accept = chance >= 0.55;
+  const label =
+    chance <= 0
+      ? 'Refus'
+      : chance >= 0.8
+        ? 'Favorable'
+        : chance >= 0.55
+          ? 'Ouvert'
+          : chance >= 0.3
+            ? 'Hésitant'
+            : 'Faible';
+  return { accept, chance, score, label, reason: `${target.name} a décliné l’alliance` };
+}
+
+export function signAlliance(state, entA, entB, toast, isRenewal = false) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  const key = pairKey(entA.id, entB.id);
+  const a = Math.min(entA.id, entB.id);
+  const b = Math.max(entA.id, entB.id);
+  dip.alliances.set(key, { a, b, expiresAt: now + ALLIANCE_DURATION, renewOffered: false });
+  dip.truces.delete(key);
+  dip.offers = dip.offers.filter((o) => pairKey(o.fromId, o.toId) !== key);
+  adjustRelation(dip, entA.id, entB.id, isRenewal ? 6 : REL_ALLIANCE_SIGNED);
+  cancelResidualHostilities(state, entA, entB);
+  state.territoryDirty = true;
+
+  if (toast) {
+    if (entA.isPlayer || entB.isPlayer) {
+      const other = entA.isPlayer ? entB : entA;
+      toast(
+        isRenewal ? `Alliance renouvelée avec ${other.name}` : `Alliance conclue avec ${other.name}`,
+        { icon: 'alliance', tone: 'success' }
+      );
+    } else if (!isRenewal) {
+      toast(`${entA.name} et ${entB.name} concluent une alliance`, { logOnly: true, scope: 'world' });
+    }
+  }
+}
+
+export function proposeAlliance(state, proposer, target, toast) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  if (!isDiplomaticNation(proposer) || !isDiplomaticNation(target) || proposer.id === target.id) {
+    return { ok: false, reason: 'Nation invalide' };
+  }
+
+  const existing = getAlliance(dip, proposer.id, target.id);
+  const isRenewal = Boolean(existing);
+  if (isRenewal && existing.expiresAt - now > ALLIANCE_RENEW_WINDOW) {
+    return { ok: false, reason: 'Renouvellement disponible dans les 30 dernières secondes' };
+  }
+
+  const cdKey = dirKey(proposer.id, target.id);
+  if (!isRenewal && (dip.cooldowns.get(cdKey) || 0) > now) {
+    return { ok: false, reason: 'Patientez avant de relancer une proposition' };
+  }
+
+  const evalRes = evaluateAllianceAcceptance(state, proposer, target, isRenewal);
+  const accepted = evalRes.chance >= 1 || (evalRes.chance > 0 && state.rng() < evalRes.chance);
+  if (accepted) {
+    signAlliance(state, proposer, target, toast, isRenewal);
+    return { ok: true };
+  }
+
+  dip.cooldowns.set(cdKey, now + PROPOSAL_COOLDOWN);
+  adjustRelation(dip, proposer.id, target.id, REL_REFUSE_PENALTY);
+  if (proposer.isPlayer && toast) {
+    toast(evalRes.reason, { icon: 'betrayal', tone: 'danger' });
+  }
+  return { ok: false, reason: evalRes.reason };
+}
+
+export function betrayAlliance(state, betrayer, victim, toast) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  const key = pairKey(betrayer.id, victim.id);
+  if (!dip.alliances.has(key)) return { ok: false };
+
+  dip.alliances.delete(key);
+  dip.offers = dip.offers.filter((o) => pairKey(o.fromId, o.toId) !== key);
+  dip.truces.set(key, {
+    a: Math.min(betrayer.id, victim.id),
+    b: Math.max(betrayer.id, victim.id),
+    until: now + BETRAYAL_TRUCE,
+    reason: 'betrayal',
+  });
+  dip.traitorUntil.set(betrayer.id, now + TRAITOR_DURATION);
+  adjustRelation(dip, betrayer.id, victim.id, REL_BETRAY_VICTIM);
+
+  for (let i = 0; i < state.entities.length; i++) {
+    const other = state.entities[i];
+    if (!isDiplomaticNation(other) || other.id === betrayer.id || other.id === victim.id) continue;
+    adjustRelation(dip, betrayer.id, other.id, REL_BETRAY_GLOBAL);
+  }
+  cancelResidualHostilities(state, betrayer, victim);
+  state.territoryDirty = true;
+
+  if (toast) {
+    if (betrayer.isPlayer) {
+      toast(`Vous avez trahi ${victim.name} · Trêve ${BETRAYAL_TRUCE}s`, { icon: 'betrayal', tone: 'danger' });
+    } else if (victim.isPlayer) {
+      toast(`${betrayer.name} vous a trahi · Trêve ${BETRAYAL_TRUCE}s`, { icon: 'betrayal', tone: 'danger' });
+    } else {
+      toast(`${betrayer.name} a trahi ${victim.name}`, { logOnly: true, scope: 'world' });
+    }
+  }
+  return { ok: true };
+}
+
+export function pushPlayerOffer(state, fromEnt, kind = 'alliance', toast = null) {
+  const dip = state.diplomacy;
+  const player = state.player;
+  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(player)) return false;
+  if (dip.offers.some((o) => o.fromId === fromEnt.id && o.toId === player.id)) return false;
+  if (dip.offers.length >= 3) return false;
+
+  dip.offers.push({
+    id: dip._nextOfferId++,
+    fromId: fromEnt.id,
+    toId: player.id,
+    kind,
+    expiresAt: state.elapsedSeconds + PROPOSAL_LIFETIME,
+  });
+  if (toast) {
+    toast(
+      kind === 'renewal'
+        ? `${fromEnt.name} propose de renouveler votre alliance`
+        : `${fromEnt.name} vous propose une alliance`,
+      { logOnly: true }
+    );
+  }
+  return true;
+}
+
+export function respondToDiplomacyOffer(state, offerId, accepted, toast) {
+  const dip = state.diplomacy;
+  const idx = dip.offers.findIndex((o) => o.id === offerId);
+  if (idx === -1) return false;
+  const offer = dip.offers[idx];
+  dip.offers.splice(idx, 1);
+
+  const fromEnt = state.getEntity(offer.fromId);
+  const player = state.player;
+  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(player)) return false;
+
+  if (!accepted) {
+    dip.cooldowns.set(dirKey(fromEnt.id, player.id), state.elapsedSeconds + PROPOSAL_COOLDOWN * 2);
+    adjustRelation(dip, fromEnt.id, player.id, REL_REFUSE_PENALTY);
+    if (toast) toast(`Offre d’alliance de ${fromEnt.name} refusée`, { logOnly: true });
+    return true;
+  }
+
+  const isRenewal = offer.kind === 'renewal' && areAllied(dip, fromEnt.id, player.id);
+  if (!isRenewal && (getAllyCount(dip, player.id) >= MAX_ALLIES || getAllyCount(dip, fromEnt.id) >= MAX_ALLIES)) {
+    if (toast) toast(`Limite de ${MAX_ALLIES} alliances atteinte`, { icon: 'warning', tone: 'warning' });
+    return false;
+  }
+  if (!isRenewal && isTraitor(dip, player.id, state.elapsedSeconds)) {
+    if (toast) toast('Impossible de signer une alliance en étant traître', { icon: 'warning', tone: 'warning' });
+    return false;
+  }
+
+  signAlliance(state, fromEnt, player, toast, isRenewal);
+  return true;
+}

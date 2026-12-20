@@ -1,0 +1,16 @@
+# Système d'exploitation
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Éditeurs & IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environnement & journaux
+.env
+.env.*
+*.log

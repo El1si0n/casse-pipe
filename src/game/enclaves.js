@@ -1,0 +1,193 @@
+/**
+ * Rôle : Absorption d'enclaves intérieures, annexion par encerclement, éliminations et fin de partie.
+ * Exports : handleElimination, captureAdjacentEnclaves, tryAnnexEncircledPocket, checkMatchOutcome.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js.
+ */
+
+import { DX4, DY4, MAX_INLAND_ENCLAVE, VICTORY_LAND_RATIO } from '../config/constants.js';
+import { isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
+import { canAttackEntity, clearEntityDiplomacy } from '../state/diplomacy-store.js';
+import { assignTile } from '../state/entity-store.js';
+
+export function handleElimination(state, defender, attacker, encircled = false, toast = null) {
+  const defenderPeakCap = defender.peakMaxTroops || defender.maxTroops || 0;
+  const defenderWasBot = defender.type === 'bot';
+  defender.alive = false;
+  defender.tileCount = 0;
+  defender.weightedTiles = 0;
+  defender.troops = 0;
+  defender.waves = [];
+  defender.compCounts.clear();
+  defender.incomingFrom.clear();
+  clearEntityDiplomacy(state.diplomacy, defender.id);
+  if (state.ships.length > 0) {
+    state.ships = state.ships.filter((s) => s.ownerId !== defender.id);
+  }
+
+  if (attacker && attacker.alive) {
+    const cap = attacker.maxTroops || 2000;
+    const rawRally = defenderWasBot
+      ? 220 + defenderPeakCap * 0.06
+      : 420 + defenderPeakCap * 0.1;
+    const rally = Math.round(Math.min(cap * (defenderWasBot ? 0.08 : 0.14), rawRally));
+    if (rally > 0) {
+      attacker.troops = Math.min(cap, attacker.troops + rally);
+    }
+  }
+
+  if (!toast) return;
+  if (attacker.isPlayer) {
+    state.eliminatedByPlayer++;
+    const verb = encircled ? 'encerclée et annexée' : defender.type === 'bot' ? 'annexée' : 'vaincue';
+    toast(`${defender.name} ${verb}`, { icon: 'conquest', tone: 'success' });
+  } else if (defender.isPlayer) {
+    toast(`Votre empire a été conquis par ${attacker.name}`, { icon: 'danger', tone: 'danger' });
+  } else if (defender.type === 'nation') {
+    toast(`${attacker.name} a vaincu ${defender.name}`, { logOnly: true, scope: 'world' });
+  }
+}
+
+export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
+  const { width, height, terrain } = state.map;
+  const owner = state.ownerGrid;
+  const visit = state._enclaveVisit;
+  const queue = state._enclaveQueue;
+
+  if (state._enclaveStamp >= 0xffffffe0) {
+    visit.fill(0);
+    state._enclaveStamp = 1;
+  }
+  const baseStamp = state._enclaveStamp;
+
+  for (let d = 0; d < 4; d++) {
+    const sx = cx + DX4[d];
+    const sy = cy + DY4[d];
+    if (sx < 0 || sx >= width || sy < 0 || sy >= height) continue;
+    const sIdx = sy * width + sx;
+    const sOwner = owner[sIdx];
+    if (sOwner === attacker.id || !isPassableTerrain(terrain[sIdx])) continue;
+    if (sOwner !== 0 && !canAttackEntity(state, attacker.id, sOwner).ok) continue;
+    if (visit[sIdx] > baseStamp) continue;
+
+    state._enclaveStamp++;
+    const stamp = state._enclaveStamp;
+
+    let head = 0;
+    let tail = 0;
+    let escaped = false;
+    visit[sIdx] = stamp;
+    queue[tail++] = sIdx;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const px = cur % width;
+      const py = (cur / width) | 0;
+
+      for (let k = 0; k < 4; k++) {
+        const nx = px + DX4[k];
+        const ny = py + DY4[k];
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+        const nIdx = ny * width + nx;
+        const nTid = terrain[nIdx];
+        // Les têtes de pont côtières ouvertes sur l'océan ne sont jamais supprimées
+        if (isNavigableOcean(nTid)) {
+          escaped = true;
+          break;
+        }
+        if (owner[nIdx] === attacker.id || !isPassableTerrain(nTid)) {
+          continue;
+        }
+        if (owner[nIdx] !== 0 && !canAttackEntity(state, attacker.id, owner[nIdx]).ok) {
+          escaped = true;
+          break;
+        }
+        const v = visit[nIdx];
+        if (v === stamp) continue;
+        if (v > baseStamp) {
+          escaped = true;
+          break;
+        }
+        if (tail >= MAX_INLAND_ENCLAVE) {
+          escaped = true;
+          break;
+        }
+        visit[nIdx] = stamp;
+        queue[tail++] = nIdx;
+      }
+      if (escaped) break;
+    }
+
+    if (!escaped && tail > 0) {
+      const affectedDefenders = new Set();
+      for (let i = 0; i < tail; i++) {
+        const pIdx = queue[i];
+        const prevId = owner[pIdx];
+        if (prevId !== 0 && prevId !== attacker.id) {
+          affectedDefenders.add(prevId);
+        }
+        assignTile(state, pIdx, pIdx % width, (pIdx / width) | 0, attacker);
+        state.clashGrid[pIdx] = 0;
+        state.frontHeat[pIdx] = 220;
+      }
+
+      for (const defId of affectedDefenders) {
+        const def = state.getEntity(defId);
+        if (def && def.alive && def.tileCount <= 0) {
+          handleElimination(state, def, attacker, true, toast);
+        }
+      }
+    }
+  }
+}
+
+export function tryAnnexEncircledPocket(state, defender, attacker, toast) {
+  if (!canAttackEntity(state, attacker.id, defender.id).ok) return false;
+  const { width, height, terrain } = state.map;
+  const owner = state.ownerGrid;
+  const tiles = [];
+
+  for (let y = Math.max(0, defender.minY); y <= Math.min(height - 1, defender.maxY); y++) {
+    const row = y * width;
+    for (let x = Math.max(0, defender.minX); x <= Math.min(width - 1, defender.maxX); x++) {
+      const idx = row + x;
+      if (owner[idx] !== defender.id) continue;
+      tiles.push({ idx, x, y });
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4[d];
+        const ny = y + DY4[d];
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+        const nIdx = ny * width + nx;
+        const nOwner = owner[nIdx];
+        if (nOwner === defender.id || !isPassableTerrain(terrain[nIdx])) continue;
+        if (nOwner !== attacker.id) return false;
+      }
+    }
+  }
+
+  for (let i = 0; i < tiles.length; i++) {
+    assignTile(state, tiles[i].idx, tiles[i].x, tiles[i].y, attacker);
+    state.clashGrid[tiles[i].idx] = 0;
+    state.frontHeat[tiles[i].idx] = 255;
+  }
+  handleElimination(state, defender, attacker, true, toast);
+  return true;
+}
+
+export function checkMatchOutcome(state, onOutcome) {
+  if (state.matchOutcome !== null || state.outcomeDismissed) return;
+
+  if (!state.player.alive) {
+    state.matchOutcome = 'defeat';
+    if (onOutcome) onOutcome('defeat');
+    return;
+  }
+
+  const landPct =
+    state.map.totalPassableLand > 0 ? state.player.tileCount / state.map.totalPassableLand : 0;
+  const aliveOthers = state.entities.filter((e) => e.alive && !e.isPlayer).length;
+
+  if (landPct >= VICTORY_LAND_RATIO || aliveOthers === 0) {
+    state.matchOutcome = 'victory';
+    if (onOutcome) onOutcome('victory');
+  }
+}

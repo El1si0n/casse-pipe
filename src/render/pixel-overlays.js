@@ -1,0 +1,136 @@
+/**
+ * Rôle : Mise à jour des overlays pixels (territoires, chaleur combat jaune→rouge, navires et contingents).
+ * Exports : paintTerritoryOverlay, paintUnitOverlay.
+ * Dépendances : src/core/format.js, src/render/unit-sprites.js.
+ */
+
+import { packRGBA } from '../core/format.js';
+import { paintBoatSprite, paintLandContingent } from './unit-sprites.js';
+
+const COMBAT_HEAT_LUT = (() => {
+  const stops = [
+    [0.0, 254, 240, 138],
+    [0.28, 250, 204, 21],
+    [0.58, 251, 146, 60],
+    [0.82, 239, 68, 68],
+    [1.0, 210, 28, 36],
+  ];
+  const lut = new Uint32Array(16);
+  for (let i = 0; i < 16; i++) {
+    const v = i / 15;
+    let r = 210, g = 28, b = 36;
+    for (let s = 0; s < stops.length - 1; s++) {
+      const [t0, r0, g0, b0] = stops[s];
+      const [t1, r1, g1, b1] = stops[s + 1];
+      if (v <= t1) {
+        const k = (v - t0) / (t1 - t0);
+        r = Math.round(r0 + (r1 - r0) * k);
+        g = Math.round(g0 + (g1 - g0) * k);
+        b = Math.round(b0 + (b1 - b0) * k);
+        break;
+      }
+    }
+    lut[i] = packRGBA(r, g, b, 255);
+  }
+  return lut;
+})();
+
+export function paintTerritoryOverlay(map, engine, territoryCtx, territoryImageData, territoryU32) {
+  if (!map || !engine || !engine.ownerGrid) return;
+  const { width, height } = map;
+  const owner = engine.ownerGrid;
+  const frontHeat = engine.frontHeat;
+  const clashGrid = engine.clashGrid;
+  territoryU32.fill(0);
+
+  let maxId = 1;
+  for (let i = 0; i < engine.entities.length; i++) {
+    if (engine.entities[i].id > maxId) maxId = engine.entities[i].id;
+  }
+
+  const fillLUT = new Uint32Array(maxId + 1);
+  const borderLUT = new Uint32Array(maxId + 1);
+  const waveLUT = new Uint32Array(maxId + 1);
+  const isTactical = engine.viewMode === 'tactical';
+
+  for (let i = 0; i < engine.entities.length; i++) {
+    const ent = engine.entities[i];
+    const p = ent.palette;
+    const fillAlpha = ent.type === 'bot' ? (isTactical ? 134 : 40) : isTactical ? 188 : 56;
+    const borderAlpha = ent.type === 'bot' ? (isTactical ? 210 : 182) : 248;
+    fillLUT[ent.id] = packRGBA(p.fill[0], p.fill[1], p.fill[2], fillAlpha);
+    borderLUT[ent.id] = packRGBA(p.border[0], p.border[1], p.border[2], borderAlpha);
+    waveLUT[ent.id] = packRGBA(p.wave[0], p.wave[1], p.wave[2], 252);
+  }
+
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const idx = row + x;
+      const id = owner[idx];
+      if (id === 0) continue;
+
+      const clash = clashGrid[idx];
+      if (clash > 0) {
+        territoryU32[idx] = COMBAT_HEAT_LUT[clash & 0x0f];
+        continue;
+      }
+
+      const isBorder =
+        x === 0 || x === width - 1 || y === 0 || y === height - 1 ||
+        owner[idx - 1] !== id || owner[idx + 1] !== id ||
+        owner[idx - width] !== id || owner[idx + width] !== id;
+
+      const heat = frontHeat[idx];
+      if (heat > 120) territoryU32[idx] = waveLUT[id];
+      else if (isBorder) territoryU32[idx] = heat > 40 ? waveLUT[id] : borderLUT[id];
+      else territoryU32[idx] = fillLUT[id];
+    }
+  }
+
+  territoryCtx.putImageData(territoryImageData, 0, 0);
+}
+
+export function paintUnitOverlay(map, ships, contingents, unitCtx, unitImageData, unitU32, dirtyPixels) {
+  if (!map || !unitU32) return;
+  const { width, height } = map;
+  const hadDirty = dirtyPixels.length > 0;
+
+  for (let i = 0; i < dirtyPixels.length; i++) {
+    unitU32[dirtyPixels[i]] = 0;
+  }
+  dirtyPixels.length = 0;
+
+  const paintDot = (px, py, col) => {
+    if (px < 0 || px >= width || py < 0 || py >= height) return;
+    const idx = py * width + px;
+    if (unitU32[idx] === 0) dirtyPixels.push(idx);
+    unitU32[idx] = col;
+  };
+
+  if (ships && ships.length > 0) {
+    for (let i = 0; i < ships.length; i++) {
+      const ship = ships[i];
+      paintBoatSprite(
+        paintDot, map, ship.x, ship.y,
+        Math.cos(ship.heading || 0), Math.sin(ship.heading || 0),
+        ship.troops, ship.palette
+      );
+    }
+  }
+
+  if (contingents && contingents.length > 0) {
+    for (let i = 0; i < contingents.length; i++) {
+      const c = contingents[i];
+      if (c.mode === 'sea') {
+        paintBoatSprite(paintDot, map, c.x, c.y, c.dirX || 1, c.dirY || 0, c.troops, c.palette);
+      } else {
+        paintLandContingent(paintDot, map, c);
+      }
+    }
+  }
+
+  if (hadDirty || dirtyPixels.length > 0) {
+    unitCtx.putImageData(unitImageData, 0, 0);
+  }
+}

@@ -1,0 +1,167 @@
+/**
+ * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, statut traître, offres en attente).
+ * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, canAttackEntity, clearEntityDiplomacy.
+ * Dépendances : src/config/diplomacy.js.
+ */
+
+import { RELATION_MAX, RELATION_MIN } from '../config/diplomacy.js';
+
+export function createDiplomacyState() {
+  return {
+    relations: new Map(),
+    alliances: new Map(),
+    truces: new Map(),
+    traitorUntil: new Map(),
+    cooldowns: new Map(),
+    helpGainByConflict: new Map(),
+    defenseCalls: new Map(),
+    aidCooldowns: new Map(),
+    contingents: [],
+    offers: [],
+    _nextOfferId: 1,
+    _nextContingentId: 1,
+    _lastBorderTick: 0,
+  };
+}
+
+export function pairKey(idA, idB) {
+  return idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
+}
+
+export function dirKey(fromId, toId) {
+  return `${fromId}>${toId}`;
+}
+
+export function isDiplomaticNation(ent) {
+  return Boolean(ent && ent.alive && ent.type !== 'bot');
+}
+
+export function getRelation(dip, idA, idB) {
+  if (!dip || idA === idB) return 0;
+  return dip.relations.get(pairKey(idA, idB)) || 0;
+}
+
+export function setRelation(dip, idA, idB, value) {
+  if (!dip || idA === idB) return 0;
+  const clamped = Math.max(RELATION_MIN, Math.min(RELATION_MAX, value));
+  const key = pairKey(idA, idB);
+  if (Math.abs(clamped) < 0.05) {
+    dip.relations.delete(key);
+    return 0;
+  }
+  dip.relations.set(key, clamped);
+  return clamped;
+}
+
+export function adjustRelation(dip, idA, idB, delta) {
+  if (!dip || idA === idB || !delta) return 0;
+  return setRelation(dip, idA, idB, getRelation(dip, idA, idB) + delta);
+}
+
+export function getAlliance(dip, idA, idB) {
+  if (!dip || idA === idB) return null;
+  return dip.alliances.get(pairKey(idA, idB)) || null;
+}
+
+export function areAllied(dip, idA, idB) {
+  return getAlliance(dip, idA, idB) !== null;
+}
+
+export function getAllyIds(dip, entityId) {
+  const out = [];
+  if (!dip) return out;
+  for (const alliance of dip.alliances.values()) {
+    if (alliance.a === entityId) out.push(alliance.b);
+    else if (alliance.b === entityId) out.push(alliance.a);
+  }
+  return out;
+}
+
+export function getAllyCount(dip, entityId) {
+  if (!dip) return 0;
+  let count = 0;
+  for (const alliance of dip.alliances.values()) {
+    if (alliance.a === entityId || alliance.b === entityId) count++;
+  }
+  return count;
+}
+
+export function getTruce(dip, idA, idB, nowSec) {
+  if (!dip || idA === idB) return null;
+  const truce = dip.truces.get(pairKey(idA, idB));
+  if (!truce || truce.until <= nowSec) return null;
+  return truce;
+}
+
+export function getTruceRemaining(dip, idA, idB, nowSec) {
+  const truce = getTruce(dip, idA, idB, nowSec);
+  return truce ? Math.max(0, truce.until - nowSec) : 0;
+}
+
+export function getTraitorRemaining(dip, entityId, nowSec) {
+  if (!dip) return 0;
+  const until = dip.traitorUntil.get(entityId) || 0;
+  return until > nowSec ? until - nowSec : 0;
+}
+
+export function isTraitor(dip, entityId, nowSec) {
+  return getTraitorRemaining(dip, entityId, nowSec) > 0;
+}
+
+export function canAttackEntity(state, attackerId, targetId) {
+  if (targetId === 0 || attackerId === targetId) return { ok: true };
+  const dip = state.diplomacy;
+  if (!dip) return { ok: true };
+
+  if (areAllied(dip, attackerId, targetId)) {
+    return {
+      ok: false,
+      blockedBy: 'ally',
+      shortReason: 'Allié',
+      reason: 'Impossible d’attaquer un allié (clic droit pour trahir)',
+    };
+  }
+
+  const truceRem = getTruceRemaining(dip, attackerId, targetId, state.elapsedSeconds);
+  if (truceRem > 0) {
+    const secs = Math.ceil(truceRem);
+    const target = state.getEntity(targetId);
+    return {
+      ok: false,
+      blockedBy: 'truce',
+      shortReason: `Trêve ${secs}s`,
+      reason: `Trêve active avec ${target ? target.name : 'cette nation'} (${secs}s)`,
+    };
+  }
+
+  return { ok: true };
+}
+
+export function clearEntityDiplomacy(dip, entityId) {
+  if (!dip) return;
+  for (const [key, alliance] of dip.alliances.entries()) {
+    if (alliance.a === entityId || alliance.b === entityId) dip.alliances.delete(key);
+  }
+  for (const [key, truce] of dip.truces.entries()) {
+    if (truce.a === entityId || truce.b === entityId) dip.truces.delete(key);
+  }
+  for (const key of dip.relations.keys()) {
+    const [aStr, bStr] = key.split(':');
+    if (Number(aStr) === entityId || Number(bStr) === entityId) dip.relations.delete(key);
+  }
+  for (const key of dip.cooldowns.keys()) {
+    const [aStr, bStr] = key.split('>');
+    if (Number(aStr) === entityId || Number(bStr) === entityId) dip.cooldowns.delete(key);
+  }
+  for (const key of dip.aidCooldowns.keys()) {
+    const [aStr, bStr] = key.split('>');
+    if (Number(aStr) === entityId || Number(bStr) === entityId) dip.aidCooldowns.delete(key);
+  }
+  dip.traitorUntil.delete(entityId);
+  dip.defenseCalls.delete(entityId);
+  for (const calls of dip.defenseCalls.values()) {
+    calls.delete(entityId);
+  }
+  dip.contingents = dip.contingents.filter((c) => c.fromId !== entityId && c.toId !== entityId);
+  dip.offers = dip.offers.filter((o) => o.fromId !== entityId && o.toId !== entityId);
+}

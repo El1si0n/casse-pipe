@@ -1,0 +1,277 @@
+/**
+ * Rôle : Réactions diplomatiques en combat, inspection de cible UI et mise à jour périodique.
+ * Exports : getAttitudeLabel, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
+ * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/diplomacy.js.
+ */
+
+import {
+  ALLIANCE_EXPIRE_TRUCE,
+  ALLIANCE_RENEW_WINDOW,
+  HEGEMON_LAND_SHARE,
+  MAX_ALLIES,
+  REL_ATTACK_ALLY_CAPTURE,
+  REL_ATTACK_ALLY_DECLARE,
+  REL_ATTACK_CAPTURE,
+  REL_ATTACK_DECLARE,
+  REL_HELP_ENEMY_CAPTURE,
+  REL_HELP_ENEMY_DECLARE,
+  REL_PEACE_BORDER_CAP,
+  REL_PEACE_BORDER_PER_SEC,
+  RELATION_DECAY_PER_SEC,
+} from '../config/diplomacy.js';
+import {
+  adjustRelation,
+  areAllied,
+  dirKey,
+  getAlliance,
+  getAllyCount,
+  getAllyIds,
+  getRelation,
+  getTraitorRemaining,
+  getTruce,
+  isDiplomaticNation,
+  isTraitor,
+  pairKey,
+  setRelation,
+} from '../state/diplomacy-store.js';
+import {
+  countAliveNations,
+  evaluateAllianceAcceptance,
+  isActivelyAtWar,
+  pushPlayerOffer,
+  signAlliance,
+} from './diplomacy.js';
+
+export function getAttitudeLabel(rel) {
+  if (rel >= 28) return 'Amical';
+  if (rel >= 10) return 'Cordial';
+  if (rel <= -32) return 'Hostile';
+  if (rel <= -12) return 'Méfiant';
+  return 'Neutre';
+}
+
+export function inspectDiplomacyTarget(state, targetId) {
+  const player = state.player;
+  const target = state.getEntity(targetId);
+  if (!player || !player.alive || !isDiplomaticNation(target) || target.isPlayer) {
+    return { eligible: false };
+  }
+
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  const rel = getRelation(dip, player.id, target.id);
+  const alliance = getAlliance(dip, player.id, target.id);
+  const truce = getTruce(dip, player.id, target.id, now);
+  const truceRemaining = truce ? Math.max(0, truce.until - now) : 0;
+  const cdUntil = dip.cooldowns.get(dirKey(player.id, target.id)) || 0;
+  const cooldownRemaining = cdUntil > now ? cdUntil - now : 0;
+  const playerTraitorRem = getTraitorRemaining(dip, player.id, now);
+  const allyIds = getAllyIds(dip, target.id);
+  const allianceRemaining = alliance ? Math.max(0, alliance.expiresAt - now) : 0;
+  const canRenew = Boolean(alliance && allianceRemaining <= ALLIANCE_RENEW_WINDOW && countAliveNations(state) > 2);
+
+  let canPropose = false;
+  let proposeMeta = '';
+  if (!alliance) {
+    if (playerTraitorRem > 0) proposeMeta = `Traître ${Math.ceil(playerTraitorRem)}s`;
+    else if (truceRemaining > 0) proposeMeta = `Trêve ${Math.ceil(truceRemaining)}s`;
+    else if (cooldownRemaining > 0) proposeMeta = `Attente ${Math.ceil(cooldownRemaining)}s`;
+    else if (getAllyCount(dip, player.id) >= MAX_ALLIES) proposeMeta = `Max ${MAX_ALLIES}`;
+    else if (allyIds.length >= MAX_ALLIES) proposeMeta = 'Complet';
+    else if (countAliveNations(state) <= 2) proposeMeta = 'Duel final';
+    else if (isActivelyAtWar(player, target)) proposeMeta = 'En guerre';
+    else {
+      const evalRes = evaluateAllianceAcceptance(state, player, target, false);
+      canPropose = evalRes.chance > 0;
+      proposeMeta = evalRes.label;
+    }
+  }
+
+  return {
+    eligible: true,
+    targetId: target.id,
+    targetName: target.name,
+    relation: Math.round(rel),
+    attitudeLabel: getAttitudeLabel(rel),
+    allied: Boolean(alliance),
+    allianceRemaining,
+    canRenew,
+    truceRemaining,
+    truceReason: truce ? truce.reason : null,
+    canPropose,
+    proposeMeta,
+    targetIsTraitor: isTraitor(dip, target.id, now),
+    allyIds,
+  };
+}
+
+function recordDefenseCall(dip, allyId, aggressorId, defenderId, now) {
+  let map = dip.defenseCalls.get(allyId);
+  if (!map) {
+    map = new Map();
+    dip.defenseCalls.set(allyId, map);
+  }
+  map.set(aggressorId, { defenderId, expiresAt: now + 35 });
+}
+
+export function onHostileAction(state, attacker, defender, mode = 'declare', toast = null) {
+  if (!isDiplomaticNation(attacker) || !isDiplomaticNation(defender) || attacker.id === defender.id) return;
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+
+  adjustRelation(dip, attacker.id, defender.id, mode === 'declare' ? REL_ATTACK_DECLARE : REL_ATTACK_CAPTURE);
+
+  // L'ennemi de mon ennemi : si le défenseur attaquait une nation tierce, celle-ci apprécie l'attaquant
+  const helpStep = mode === 'declare' ? REL_HELP_ENEMY_DECLARE : REL_HELP_ENEMY_CAPTURE;
+  for (let i = 0; i < state.entities.length; i++) {
+    const other = state.entities[i];
+    if (!isDiplomaticNation(other) || other.id === attacker.id || other.id === defender.id) continue;
+    const defAttackingOther =
+      other.incomingFrom.has(defender.id) || defender.waves.some((w) => w.targetOwnerId === other.id);
+    if (!defAttackingOther) continue;
+
+    const cKey = `${attacker.id}>${defender.id}>${other.id}`;
+    const already = dip.helpGainByConflict.get(cKey) || 0;
+    if (already >= 30) continue;
+    const gain = Math.min(30 - already, helpStep);
+    dip.helpGainByConflict.set(cKey, already + gain);
+    adjustRelation(dip, attacker.id, other.id, gain);
+  }
+
+  // Réaction des alliés du défenseur (dilemme de triangle ou appel défensif)
+  const defAllies = getAllyIds(dip, defender.id);
+  for (let i = 0; i < defAllies.length; i++) {
+    const allyId = defAllies[i];
+    if (allyId === attacker.id) continue;
+    const ally = state.getEntity(allyId);
+    if (!isDiplomaticNation(ally)) continue;
+
+    adjustRelation(dip, attacker.id, allyId, mode === 'declare' ? REL_ATTACK_ALLY_DECLARE : REL_ATTACK_ALLY_CAPTURE);
+
+    if (areAllied(dip, allyId, attacker.id)) {
+      const relDef = getRelation(dip, allyId, defender.id) + 12;
+      const relAtt = getRelation(dip, allyId, attacker.id);
+      const dropTarget = relDef >= relAtt ? attacker : defender;
+      const dropKey = pairKey(allyId, dropTarget.id);
+      dip.alliances.delete(dropKey);
+      dip.truces.set(dropKey, {
+        a: Math.min(allyId, dropTarget.id),
+        b: Math.max(allyId, dropTarget.id),
+        until: now + ALLIANCE_EXPIRE_TRUCE,
+        reason: 'conflict',
+      });
+      state.territoryDirty = true;
+      if (toast && (dropTarget.isPlayer || ally.isPlayer)) {
+        toast(`${ally.name} rompt son alliance avec ${dropTarget.name} · Trêve ${ALLIANCE_EXPIRE_TRUCE}s`, {
+          icon: 'betrayal',
+          tone: 'warning',
+        });
+      }
+      if (dropTarget.id === attacker.id) recordDefenseCall(dip, allyId, attacker.id, defender.id, now);
+    } else if (mode === 'declare') {
+      recordDefenseCall(dip, allyId, attacker.id, defender.id, now);
+    }
+  }
+}
+
+export function updateDiplomacy(state, _stepDt, toast) {
+  if (state._simTick % 15 !== 0) return;
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+
+  dip.offers = dip.offers.filter((o) => o.expiresAt > now);
+  for (const [k, t] of dip.truces.entries()) {
+    if (t.until <= now) dip.truces.delete(k);
+  }
+  for (const [id, until] of dip.traitorUntil.entries()) {
+    if (until <= now) dip.traitorUntil.delete(id);
+  }
+  for (const [allyId, calls] of dip.defenseCalls.entries()) {
+    for (const [aggId, info] of calls.entries()) {
+      if (info.expiresAt <= now) calls.delete(aggId);
+    }
+    if (calls.size === 0) dip.defenseCalls.delete(allyId);
+  }
+
+  for (const [key, alliance] of Array.from(dip.alliances.entries())) {
+    const entA = state.getEntity(alliance.a);
+    const entB = state.getEntity(alliance.b);
+    if (!isDiplomaticNation(entA) || !isDiplomaticNation(entB)) {
+      dip.alliances.delete(key);
+      continue;
+    }
+
+    if (now >= alliance.expiresAt) {
+      dip.alliances.delete(key);
+      dip.offers = dip.offers.filter((o) => pairKey(o.fromId, o.toId) !== key);
+      dip.truces.set(key, { a: alliance.a, b: alliance.b, until: now + ALLIANCE_EXPIRE_TRUCE, reason: 'expired' });
+      state.territoryDirty = true;
+      if (toast && (entA.isPlayer || entB.isPlayer)) {
+        const other = entA.isPlayer ? entB : entA;
+        toast(`Alliance avec ${other.name} expirée · Trêve ${ALLIANCE_EXPIRE_TRUCE}s`, {
+          icon: 'truce',
+          tone: 'warning',
+        });
+      }
+      continue;
+    }
+
+    if (!alliance.renewOffered && alliance.expiresAt - now <= ALLIANCE_RENEW_WINDOW) {
+      alliance.renewOffered = true;
+      if (entA.isPlayer || entB.isPlayer) {
+        const aiEnt = entA.isPlayer ? entB : entA;
+        const player = entA.isPlayer ? entA : entB;
+        if (evaluateAllianceAcceptance(state, player, aiEnt, true).accept) {
+          pushPlayerOffer(state, aiEnt, 'renewal', toast);
+        }
+      } else if (
+        evaluateAllianceAcceptance(state, entA, entB, true).accept &&
+        evaluateAllianceAcceptance(state, entB, entA, true).accept
+      ) {
+        signAlliance(state, entA, entB, null, true);
+      }
+    }
+  }
+
+  for (const [key, val] of Array.from(dip.relations.entries())) {
+    const [aStr, bStr] = key.split(':');
+    const aId = Number(aStr);
+    const bId = Number(bStr);
+    if (areAllied(dip, aId, bId)) continue;
+    const entA = state.getEntity(aId);
+    const entB = state.getEntity(bId);
+    if (!entA || !entB || !entA.alive || !entB.alive) {
+      dip.relations.delete(key);
+      continue;
+    }
+    if (isActivelyAtWar(entA, entB)) continue;
+    const next = val > 0 ? Math.max(0, val - RELATION_DECAY_PER_SEC) : Math.min(0, val + RELATION_DECAY_PER_SEC);
+    setRelation(dip, aId, bId, next);
+  }
+
+  if (now - dip._lastBorderTick >= 5) {
+    dip._lastBorderTick = now;
+    dip.helpGainByConflict.clear();
+    const totalLand = Math.max(1, state.map ? state.map.totalPassableLand : 1);
+    const nations = state.entities.filter((e) => isDiplomaticNation(e));
+    for (let i = 0; i < nations.length; i++) {
+      const a = nations[i];
+      const aShare = a.tileCount / totalLand;
+      for (let j = i + 1; j < nations.length; j++) {
+        const b = nations[j];
+        if (areAllied(dip, a.id, b.id) || isActivelyAtWar(a, b)) continue;
+        const bShare = b.tileCount / totalLand;
+        if (aShare >= HEGEMON_LAND_SHARE || bShare >= HEGEMON_LAND_SHARE) {
+          const cur = getRelation(dip, a.id, b.id);
+          if (cur > -32) adjustRelation(dip, a.id, b.id, -1.6);
+        } else if (!isTraitor(dip, a.id, now) && !isTraitor(dip, b.id, now)) {
+          const dist = Math.hypot(a.labelX - b.labelX, a.labelY - b.labelY);
+          const cur = getRelation(dip, a.id, b.id);
+          if (dist < 140 && cur >= -5 && cur < REL_PEACE_BORDER_CAP) {
+            adjustRelation(dip, a.id, b.id, REL_PEACE_BORDER_PER_SEC * 5);
+          }
+        }
+      }
+    }
+  }
+}

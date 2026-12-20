@@ -1,0 +1,196 @@
+/**
+ * Rôle : Grille océanique grossière 3×3, bassins navigables et visibilité en ligne droite sur mer.
+ * Exports : NavalGrid.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, src/game/naval-coasts.js.
+ */
+
+import { DX4, DY4, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
+import { isNavigableOcean } from '../config/terrain.js';
+import { findDepartureCoast, findLandingCoast } from './naval-coasts.js';
+
+export const CELL_STEP = 3;
+
+export class NavalGrid {
+  constructor(mapData) {
+    this.map = mapData;
+    this.width = mapData.width;
+    this.height = mapData.height;
+    this.cw = Math.ceil(this.width / CELL_STEP);
+    this.ch = Math.ceil(this.height / CELL_STEP);
+
+    const cSize = this.cw * this.ch;
+    this.nav = new Uint8Array(cSize);
+    this.coastPenalty = new Float32Array(cSize);
+    this.anchorX = new Uint16Array(cSize);
+    this.anchorY = new Uint16Array(cSize);
+    this.oceanComp = new Uint16Array(cSize);
+
+    this._landVisit = new Uint32Array(this.width * this.height);
+    this._landStamp = 1;
+
+    this._buildCoarseGrid();
+  }
+
+  _buildCoarseGrid() {
+    const { width, height, terrain, coastDist } = this.map;
+    const { cw, ch, nav, coastPenalty, anchorX, anchorY, oceanComp } = this;
+
+    for (let cy = 0; cy < ch; cy++) {
+      const y0 = cy * CELL_STEP;
+      const y1 = Math.min(height, y0 + CELL_STEP);
+      for (let cx = 0; cx < cw; cx++) {
+        const x0 = cx * CELL_STEP;
+        const x1 = Math.min(width, x0 + CELL_STEP);
+
+        let bestCd = -1;
+        let bx = x0;
+        let by = y0;
+        let oceanPixels = 0;
+
+        for (let y = y0; y < y1; y++) {
+          const row = y * width;
+          for (let x = x0; x < x1; x++) {
+            const idx = row + x;
+            if (isNavigableOcean(terrain[idx])) {
+              oceanPixels++;
+              const cd = coastDist[idx];
+              if (cd > bestCd) {
+                bestCd = cd;
+                bx = x;
+                by = y;
+              }
+            }
+          }
+        }
+
+        const cIdx = cy * cw + cx;
+        if (oceanPixels > 0) {
+          nav[cIdx] = 1;
+          anchorX[cIdx] = bx;
+          anchorY[cIdx] = by;
+          coastPenalty[cIdx] = bestCd <= 1 ? 0.55 : bestCd === 2 ? 0.2 : 0;
+        }
+      }
+    }
+
+    const queue = new Int32Array(cw * ch);
+    let compId = 0;
+
+    for (let i = 0; i < cw * ch; i++) {
+      if (!nav[i] || oceanComp[i] !== 0) continue;
+      compId++;
+      let head = 0;
+      let tail = 0;
+      oceanComp[i] = compId;
+      queue[tail++] = i;
+
+      while (head < tail) {
+        const cur = queue[head++];
+        const cx = cur % cw;
+        const cy = (cur / cw) | 0;
+        const ax = anchorX[cur];
+        const ay = anchorY[cur];
+
+        for (let d = 0; d < 4; d++) {
+          const nx = cx + DX4[d];
+          const ny = cy + DY4[d];
+          if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
+          const nIdx = ny * cw + nx;
+          if (!nav[nIdx] || oceanComp[nIdx] !== 0) continue;
+          if (!this.lineIsOcean(ax, ay, anchorX[nIdx], anchorY[nIdx])) continue;
+
+          oceanComp[nIdx] = compId;
+          queue[tail++] = nIdx;
+        }
+      }
+    }
+  }
+
+  getOceanComponentAt(seaX, seaY) {
+    const cx = Math.max(0, Math.min(this.cw - 1, (seaX / CELL_STEP) | 0));
+    const cy = Math.max(0, Math.min(this.ch - 1, (seaY / CELL_STEP) | 0));
+    const cIdx = cy * this.cw + cx;
+    if (this.oceanComp[cIdx] !== 0) return this.oceanComp[cIdx];
+
+    for (let d = 0; d < 8; d++) {
+      const nx = cx + NAVAL_DX8[d];
+      const ny = cy + NAVAL_DY8[d];
+      if (nx < 0 || nx >= this.cw || ny < 0 || ny >= this.ch) continue;
+      const comp = this.oceanComp[ny * this.cw + nx];
+      if (comp !== 0) return comp;
+    }
+    return 0;
+  }
+
+  lineIsOcean(x0, y0, x1, y1) {
+    const { width, height, terrain } = this.map;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    if (steps === 0) {
+      if (x0 < 0 || x0 >= width || y0 < 0 || y0 >= height) return false;
+      return isNavigableOcean(terrain[(y0 | 0) * width + (x0 | 0)]);
+    }
+
+    const inv = 1 / steps;
+    for (let s = 0; s <= steps; s++) {
+      const px = Math.round(x0 + dx * s * inv);
+      const py = Math.round(y0 + dy * s * inv);
+      if (px < 0 || px >= width || py < 0 || py >= height) return false;
+      if (!isNavigableOcean(terrain[py * width + px])) return false;
+    }
+    return true;
+  }
+
+  nearestNavCell(seaX, seaY) {
+    const cx = Math.max(0, Math.min(this.cw - 1, (seaX / CELL_STEP) | 0));
+    const cy = Math.max(0, Math.min(this.ch - 1, (seaY / CELL_STEP) | 0));
+    const cIdx = cy * this.cw + cx;
+    if (this.nav[cIdx]) return cIdx;
+
+    for (let d = 0; d < 8; d++) {
+      const nx = cx + NAVAL_DX8[d];
+      const ny = cy + NAVAL_DY8[d];
+      if (nx < 0 || nx >= this.cw || ny < 0 || ny >= this.ch) continue;
+      const nIdx = ny * this.cw + nx;
+      if (this.nav[nIdx]) return nIdx;
+    }
+    return -1;
+  }
+
+  getEntityOceanComponents(ent, ownerGrid) {
+    const { width, height, terrain } = this.map;
+    const comps = new Set();
+    const minY = Math.max(0, ent.minY);
+    const maxY = Math.min(height - 1, ent.maxY);
+    const minX = Math.max(0, ent.minX);
+    const maxX = Math.min(width - 1, ent.maxX);
+
+    for (let y = minY; y <= maxY; y++) {
+      const row = y * width;
+      for (let x = minX; x <= maxX; x++) {
+        if (ownerGrid[row + x] !== ent.id) continue;
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DX4[d];
+          const ny = y + DY4[d];
+          if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+          if (isNavigableOcean(terrain[ny * width + nx])) {
+            const c = this.getOceanComponentAt(nx, ny);
+            if (c !== 0) comps.add(c);
+          }
+        }
+      }
+    }
+    return comps;
+  }
+
+  findDepartureCoast(attacker, targetX, targetY, ownerGrid, requiredOceanComp) {
+    return findDepartureCoast(this, attacker, targetX, targetY, ownerGrid, requiredOceanComp);
+  }
+
+  findLandingCoast(targetX, targetY, targetOwnerId, ownerGrid, allowedOceanComps, fromX, fromY, targetEntity = null) {
+    return findLandingCoast(
+      this, targetX, targetY, targetOwnerId, ownerGrid, allowedOceanComps, fromX, fromY, targetEntity
+    );
+  }
+}

@@ -1,0 +1,229 @@
+/**
+ * Rôle : Gestion élémentaire des entités (création, reset, possession de tuiles, stats, alertes).
+ * Exports : createEntityRecord, resetEntityState, wipeEntityTiles, assignTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
+ * Dépendances : src/config/factions.js, src/config/terrain.js.
+ */
+
+import { BOT_GROWTH_MULT, brightenRGB, DIFFICULTY_PRESETS } from '../config/factions.js';
+import { getTerrainMeta } from '../config/terrain.js';
+
+export function createEntityRecord(state, { id, name, type, isPlayer = false, palette }) {
+  const w = state.map.width;
+  const h = state.map.height;
+  const profile = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+  const [openMin, openMax] = profile.openingDelay || [1.2, 2.6];
+  const ent = {
+    id,
+    name,
+    type,
+    isPlayer,
+    alive: false,
+    palette: {
+      fill: palette.fill,
+      border: palette.border,
+      wave: palette.wave || brightenRGB(palette.border, 42),
+      hex: palette.hex,
+    },
+    tileCount: 0,
+    weightedTiles: 0,
+    troops: 0,
+    maxTroops: 3000,
+    peakMaxTroops: 0,
+    growthPerSec: 0,
+    growthEfficiency: 0,
+    sumX: 0,
+    sumY: 0,
+    centerX: 0,
+    centerY: 0,
+    labelX: 0,
+    labelY: 0,
+    labelDirty: true,
+    minX: w,
+    maxX: 0,
+    minY: h,
+    maxY: 0,
+    waves: [],
+    compCounts: new Map(),
+    aiTimer: openMin + state.rng() * (openMax - openMin),
+    incomingFrom: new Map(),
+    botMaxTiles: 760 + Math.floor(state.rng() * 680),
+    personality: 0.78 + state.rng() * 0.44,
+    archetype: null,
+    restlessness: 0,
+  };
+  state.entities.push(ent);
+  state.entityById.set(id, ent);
+  return ent;
+}
+
+export function resetEntityState(ent, mapWidth, mapHeight) {
+  ent.alive = false;
+  ent.tileCount = 0;
+  ent.weightedTiles = 0;
+  ent.troops = 0;
+  ent.peakMaxTroops = 0;
+  ent.sumX = 0;
+  ent.sumY = 0;
+  ent.centerX = 0;
+  ent.centerY = 0;
+  ent.labelX = 0;
+  ent.labelY = 0;
+  ent.labelDirty = false;
+  ent.minX = mapWidth;
+  ent.maxX = 0;
+  ent.minY = mapHeight;
+  ent.maxY = 0;
+  ent.waves = [];
+  ent.compCounts.clear();
+  ent.incomingFrom.clear();
+}
+
+export function wipeEntityTiles(state, ent) {
+  if (ent.tileCount === 0) return;
+  const w = state.map.width;
+  for (let y = ent.minY; y <= ent.maxY; y++) {
+    const row = y * w;
+    for (let x = ent.minX; x <= ent.maxX; x++) {
+      if (state.ownerGrid[row + x] === ent.id) {
+        state.ownerGrid[row + x] = 0;
+      }
+    }
+  }
+  resetEntityState(ent, w, state.map.height);
+}
+
+export function assignTile(state, idx, x, y, newOwner) {
+  const prevId = state.ownerGrid[idx];
+  if (prevId === newOwner.id) return;
+
+  const capW = getTerrainMeta(state.map.terrain[idx]).capWeight || 1.0;
+  const compId = state.map.landComponent ? state.map.landComponent[idx] : 0;
+
+  if (prevId !== 0) {
+    const prevOwner = state.entityById.get(prevId);
+    if (prevOwner) {
+      prevOwner.tileCount = Math.max(0, prevOwner.tileCount - 1);
+      prevOwner.weightedTiles = Math.max(0, prevOwner.weightedTiles - capW);
+      prevOwner.sumX -= x;
+      prevOwner.sumY -= y;
+      prevOwner.labelDirty = true;
+      if (compId > 0) {
+        const prevC = prevOwner.compCounts.get(compId) || 0;
+        if (prevC <= 1) prevOwner.compCounts.delete(compId);
+        else prevOwner.compCounts.set(compId, prevC - 1);
+      }
+      if (prevOwner.tileCount > 0) {
+        prevOwner.centerX = prevOwner.sumX / prevOwner.tileCount;
+        prevOwner.centerY = prevOwner.sumY / prevOwner.tileCount;
+      }
+    }
+  }
+
+  state.ownerGrid[idx] = newOwner.id;
+  newOwner.tileCount++;
+  newOwner.weightedTiles += capW;
+  if (compId > 0) {
+    newOwner.compCounts.set(compId, (newOwner.compCounts.get(compId) || 0) + 1);
+  }
+  newOwner.sumX += x;
+  newOwner.sumY += y;
+  newOwner.centerX = newOwner.sumX / newOwner.tileCount;
+  newOwner.centerY = newOwner.sumY / newOwner.tileCount;
+  newOwner.labelDirty = true;
+  if (x < newOwner.minX) newOwner.minX = x;
+  if (x > newOwner.maxX) newOwner.maxX = x;
+  if (y < newOwner.minY) newOwner.minY = y;
+  if (y > newOwner.maxY) newOwner.maxY = y;
+
+  state.territoryDirty = true;
+}
+
+export function recomputeEntityStats(state, ent) {
+  if (!ent.alive) {
+    ent.growthPerSec = 0;
+    ent.growthEfficiency = 0;
+    return;
+  }
+
+  const isBot = ent.type === 'bot';
+
+  const effectiveArea = Math.max(0, ent.weightedTiles);
+  ent.maxTroops = isBot
+    ? Math.round(1280 + effectiveArea * 6.5)
+    : Math.round(2000 + effectiveArea * 9.0);
+  if (ent.maxTroops > (ent.peakMaxTroops || 0)) {
+    ent.peakMaxTroops = ent.maxTroops;
+  }
+
+  const ratio = ent.maxTroops > 0 ? Math.min(1, ent.troops / ent.maxTroops) : 0;
+  // Pic d'efficacité de croissance autour de 40-50% de capacité + rebond doux sous 22% pour tous
+  const bell = Math.max(0.12, 4 * ratio * (1 - ratio));
+  const lowBoost = ratio < 0.22 ? 0.3 * (1 - ratio / 0.22) + 0.08 : 0;
+  ent.growthEfficiency = Math.min(1, bell + lowBoost);
+
+  // Symétrie stricte : joueur et toutes les nations IA partagent exactement 1.0x
+  const mult = isBot ? BOT_GROWTH_MULT : 1.0;
+
+  let effectiveFronts = 0;
+  for (let i = 0; i < ent.waves.length; i++) {
+    const tid = ent.waves[i].targetOwnerId;
+    if (tid === 0) continue;
+    effectiveFronts += ent.incomingFrom.has(tid) ? 0.35 : 1.0;
+  }
+  const extraFronts = Math.max(0, effectiveFronts - 1);
+  const warLoad = (effectiveFronts > 0 ? 0.06 : 0) + extraFronts * 0.11;
+  const overextensionDrag = 1 / (1 + warLoad);
+
+  const baseRate = isBot
+    ? (10.6 + Math.pow(ent.tileCount, 0.67) * 1.08) * mult
+    : (15.5 + Math.pow(ent.tileCount, 0.68) * 1.58) * mult;
+
+  ent.growthPerSec =
+    ent.troops >= ent.maxTroops
+      ? 0
+      : baseRate * (0.24 + 0.88 * ent.growthEfficiency) * overextensionDrag;
+}
+
+export function recordIncomingAttack(state, defender, attacker, fx, fy) {
+  if (!defender || !attacker) return;
+  const existing = defender.incomingFrom.get(attacker.id);
+  if (existing) {
+    existing.lastTick = state._simTick;
+    existing.x = fx;
+    existing.y = fy;
+    return;
+  }
+
+  let reactDelayTicks;
+  if (defender.type === 'bot') {
+    reactDelayTicks = 24 + Math.floor(state.rng() * 30);
+  } else {
+    const profile = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+    const distracted = defender.waves.some(
+      (w) => w.targetOwnerId !== 0 && w.targetOwnerId !== attacker.id
+    );
+    const rawTicks = 24 + Math.floor(state.rng() * 44) + (distracted ? 34 : 0);
+    reactDelayTicks = Math.max(12, Math.round(rawTicks * (profile.reactDelayMult || 1)));
+  }
+
+  defender.incomingFrom.set(attacker.id, {
+    firstTick: state._simTick,
+    lastTick: state._simTick,
+    reactDelayTicks,
+    x: fx,
+    y: fy,
+  });
+}
+
+export function cleanStaleAlerts(state) {
+  if (state._simTick % 10 !== 0) return;
+  for (let i = 0; i < state.entities.length; i++) {
+    const ent = state.entities[i];
+    if (!ent.alive || ent.incomingFrom.size === 0) continue;
+    for (const [attId, alert] of ent.incomingFrom.entries()) {
+      if (state._simTick - alert.lastTick > 75) {
+        ent.incomingFrom.delete(attId);
+      }
+    }
+  }
+}

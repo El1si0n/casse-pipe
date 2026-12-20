@@ -1,0 +1,133 @@
+/**
+ * Rôle : Contrôleur des panneaux latéraux (menu compact en partie, légende, classement).
+ * Exports : createPopoversController.
+ * Dépendances : src/core/format.js, src/ui/legend.js.
+ */
+
+import { formatTroops } from '../core/format.js';
+import { createLegendController } from './legend.js';
+
+export function createPopoversController({ dom, engine, onNewMap, onGoHome, syncUIState }) {
+  const legend = createLegendController(dom);
+
+  function populateLegend() {
+    legend.populate();
+  }
+
+  function closeSidePopovers() {
+    dom.ingameMenuPopover.classList.add('is-hidden');
+    dom.legendPopover.classList.add('is-hidden');
+    dom.rankingPopover.classList.add('is-hidden');
+    dom.btnIngameMenu.classList.remove('is-active');
+    dom.btnLegend.classList.remove('is-active');
+    dom.btnRanking.classList.remove('is-active');
+    dom.btnIngameMenu.setAttribute('aria-expanded', 'false');
+    dom.btnLegend.setAttribute('aria-expanded', 'false');
+    dom.btnRanking.setAttribute('aria-expanded', 'false');
+  }
+
+  function hasOpenPopover() {
+    return (
+      !dom.ingameMenuPopover.classList.contains('is-hidden') ||
+      !dom.legendPopover.classList.contains('is-hidden') ||
+      !dom.rankingPopover.classList.contains('is-hidden')
+    );
+  }
+
+  function updateRankingUI() {
+    if (!engine.map || engine.state === 'MENU') return;
+    const board = engine.getLeaderboard();
+    const totalLand = Math.max(1, engine.map.totalPassableLand);
+
+    const playerRankIdx = board.findIndex((e) => e.isPlayer);
+    dom.hudRankLabel.textContent = playerRankIdx !== -1 ? `#${playerRankIdx + 1}` : `#${board.length}`;
+
+    if (dom.rankingPopover.classList.contains('is-hidden')) return;
+
+    const nationAlive = board.filter((e) => e.type !== 'bot').length;
+    dom.rankingAliveCount.textContent = `${nationAlive} nations · ${board.length} actives`;
+
+    const topRows = board.slice(0, 6);
+    if (!topRows.some((e) => e.isPlayer) && playerRankIdx !== -1) {
+      topRows.push(board[playerRankIdx]);
+    }
+
+    let html = '';
+    for (let i = 0; i < topRows.length; i++) {
+      const ent = topRows[i];
+      const rankNum = board.indexOf(ent) + 1;
+      const pct = ((ent.tileCount / totalLand) * 100).toFixed(1);
+      const cls = `rank-row${ent.isPlayer ? ' is-player' : ''}${rankNum === 1 ? ' is-leader' : ''}`;
+      let badge = '';
+      if (engine.state === 'PLAYING' && !ent.isPlayer && ent.type !== 'bot') {
+        if (engine.areAlliedWithPlayer(ent.id)) {
+          badge = '<span class="rank-badge is-ally">Allié</span>';
+        } else if (engine.getTruceRemainingWithPlayer(ent.id) > 0) {
+          badge = '<span class="rank-badge is-truce">Trêve</span>';
+        }
+      }
+      html += `
+        <div class="${cls}">
+          <span class="rank-pos tabular">${rankNum}</span>
+          <span class="rank-dot" style="background:${ent.palette.hex}"></span>
+          <span class="rank-name">${ent.name}</span>
+          ${badge}
+          <span class="rank-troops tabular">${formatTroops(ent.troops)}</span>
+          <span class="rank-pct tabular">${pct}%</span>
+        </div>
+      `;
+    }
+    dom.rankingList.innerHTML = html;
+  }
+
+  dom.btnIngameMenu.addEventListener('click', () => {
+    const wasHidden = dom.ingameMenuPopover.classList.contains('is-hidden');
+    closeSidePopovers();
+    if (wasHidden) {
+      dom.ingameMenuPopover.classList.remove('is-hidden');
+      dom.btnIngameMenu.classList.add('is-active');
+      dom.btnIngameMenu.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  dom.btnMenuResume.addEventListener('click', () => {
+    closeSidePopovers();
+    if (engine.paused) {
+      engine.paused = false;
+      syncUIState();
+    }
+  });
+
+  dom.btnMenuNewmap.addEventListener('click', () => {
+    closeSidePopovers();
+    onNewMap();
+  });
+
+  dom.btnMenuHome.addEventListener('click', () => {
+    closeSidePopovers();
+    onGoHome();
+  });
+
+  dom.btnLegend.addEventListener('click', () => {
+    const wasHidden = dom.legendPopover.classList.contains('is-hidden');
+    closeSidePopovers();
+    if (wasHidden) {
+      dom.legendPopover.classList.remove('is-hidden');
+      dom.btnLegend.classList.add('is-active');
+      dom.btnLegend.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  dom.btnRanking.addEventListener('click', () => {
+    const wasHidden = dom.rankingPopover.classList.contains('is-hidden');
+    closeSidePopovers();
+    if (wasHidden) {
+      dom.rankingPopover.classList.remove('is-hidden');
+      dom.btnRanking.classList.add('is-active');
+      dom.btnRanking.setAttribute('aria-expanded', 'true');
+      updateRankingUI();
+    }
+  });
+
+  return { populateLegend, closeSidePopovers, hasOpenPopover, updateRankingUI };
+}

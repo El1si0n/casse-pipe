@@ -1,0 +1,175 @@
+/**
+ * Rôle : Reset global, canvas plein écran, surface verre dépoli et boutons utilitaires partagés.
+ * Portée : base, #map-canvas, .glass-surface, .icon-btn, .primary-btn, .secondary-btn.
+ * Dépendances : styles/tokens.css.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #dfe8f2;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+button,
+input {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 1.5px solid rgba(255, 255, 255, 0.42);
+  outline-offset: 2px;
+}
+
+button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+#map-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  contain: strict;
+  background:
+    radial-gradient(62% 48% at 24% 30%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(58% 46% at 74% 38%, rgba(253, 254, 255, 0.65) 0%, rgba(253, 254, 255, 0) 72%),
+    radial-gradient(66% 52% at 50% 78%, rgba(186, 200, 216, 0.48) 0%, rgba(186, 200, 216, 0) 74%),
+    linear-gradient(180deg, #eef3f9 0%, #dfe8f2 55%, #cfdbe8 100%);
+  cursor: grab;
+  touch-action: none;
+}
+
+#map-canvas.is-dragging {
+  cursor: grabbing;
+}
+
+#map-canvas.is-spawn-valid {
+  cursor: crosshair;
+}
+
+#map-canvas.is-spawn-invalid {
+  cursor: not-allowed;
+}
+
+.glass-surface {
+  background: var(--surface-glass);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-hud), var(--highlight-top);
+}
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: var(--surface-control);
+  border: 1px solid var(--border-hairline);
+  transition:
+    background-color var(--duration-fast) var(--ease-apple),
+    color var(--duration-fast) var(--ease-apple),
+    transform var(--duration-fast) var(--ease-apple);
+  flex-shrink: 0;
+}
+
+.icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.icon-btn.is-active {
+  background: #f5f5f7;
+  border-color: transparent;
+  color: #090c11;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+.icon-btn.is-active:hover {
+  background: #ffffff;
+  color: #090c11;
+}
+
+.icon-btn:active {
+  transform: scale(0.94);
+}
+
+.primary-btn {
+  width: 100%;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--accent-blue);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: var(--shadow-blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition:
+    background-color var(--duration-fast) var(--ease-apple),
+    transform var(--duration-fast) var(--ease-apple);
+}
+
+.primary-btn:hover {
+  background: var(--accent-blue-hover);
+}
+
+.primary-btn:active {
+  transform: scale(0.985);
+}
+
+.secondary-btn {
+  width: 100%;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--surface-control);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color var(--duration-fast) var(--ease-apple),
+    transform var(--duration-fast) var(--ease-apple);
+}
+
+.secondary-btn:hover {
+  background: var(--surface-hover);
+}

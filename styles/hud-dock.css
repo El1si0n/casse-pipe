@@ -1,0 +1,146 @@
+/**
+ * Rôle : Dock inférieur en partie, jauge segmentée d'efficacité et curseur offensif.
+ * Portée : .hud-dock, .dock-*, .seg-*, .ratio-control, .apple-slider.
+ * Dépendances : styles/tokens.css, styles/base.css.
+ */
+
+.hud-dock {
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: var(--radius-pill);
+  padding: 10px 14px 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  transition:
+    opacity var(--duration-med) var(--ease-apple),
+    transform var(--duration-med) var(--ease-apple);
+}
+
+.hud-dock.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 14px);
+}
+
+.dock-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.dock-label-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dock-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+.dock-value {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.dock-sub {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-secondary);
+}
+
+.seg-meter {
+  height: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.seg-pill {
+  width: 15px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.11);
+  transition: background-color var(--duration-fast) var(--ease-apple);
+}
+
+.seg-pill.is-blue {
+  background: var(--accent-blue);
+}
+
+.seg-pill.is-amber {
+  background: var(--accent-amber);
+}
+
+.dock-divider {
+  width: 1px;
+  height: 28px;
+  background: var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.ratio-control {
+  height: 12px;
+  display: flex;
+  align-items: center;
+}
+
+.apple-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 112px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+
+.apple-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f5f5f7;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+  transition: transform var(--duration-fast) var(--ease-apple);
+}
+
+.apple-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+.apple-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f5f5f7;
+  border: none;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+}
+
+.dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock-actions .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}

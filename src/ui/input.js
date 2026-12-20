@@ -1,0 +1,209 @@
+/**
+ * Rôle : Gestion des entrées souris (dont suivi menu), molette, menu contextuel, redimensionnement et clavier.
+ * Exports : bindInputs, updateKeyboardPan.
+ * Dépendances : src/config/constants.js (écouteurs DOM).
+ */
+
+import { SPEED_STEPS } from '../config/constants.js';
+
+export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, contextMenu, resizeCanvas }) {
+  const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  function resetMenuLook() {
+    camera.setMenuLook(0, 0);
+  }
+
+  function updateMenuLook(clientX, clientY) {
+    if (reducedMotionQuery && reducedMotionQuery.matches) {
+      resetMenuLook();
+      return;
+    }
+    const viewW = app.viewport.width || window.innerWidth || 1;
+    const viewH = app.viewport.height || window.innerHeight || 1;
+    camera.setMenuLook((clientX / viewW) * 2 - 1, (clientY / viewH) * 2 - 1);
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    updateMenuLook(e.clientX, e.clientY);
+  });
+
+  document.documentElement.addEventListener('mouseleave', resetMenuLook);
+  window.addEventListener('blur', resetMenuLook);
+  if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
+    reducedMotionQuery.addEventListener('change', (e) => {
+      if (e.matches) resetMenuLook();
+    });
+  }
+
+  dom.canvas.addEventListener('pointerdown', (e) => {
+    if (engine.state === 'MENU' || e.button === 2) return;
+    if (contextMenu.isOpen()) {
+      contextMenu.closeMapContextMenu();
+      return;
+    }
+    dom.canvas.setPointerCapture(e.pointerId);
+    app.pointer.down = true;
+    app.pointer.button = e.button;
+    app.pointer.startX = e.clientX;
+    app.pointer.startY = e.clientY;
+    app.pointer.lastX = e.clientX;
+    app.pointer.lastY = e.clientY;
+    app.pointer.moved = false;
+  });
+
+  dom.canvas.addEventListener('pointermove', (e) => {
+    if (app.pointer.down) {
+      const dx = e.clientX - app.pointer.lastX;
+      const dy = e.clientY - app.pointer.lastY;
+      if (!app.pointer.moved && Math.hypot(e.clientX - app.pointer.startX, e.clientY - app.pointer.startY) > 6) {
+        app.pointer.moved = true;
+      }
+      if (app.pointer.moved) {
+        camera.panScreen(dx, dy);
+        hud.updateCanvasCursor();
+      }
+      app.pointer.lastX = e.clientX;
+      app.pointer.lastY = e.clientY;
+    }
+    hud.updateTerrainInspector(e.clientX, e.clientY);
+  });
+
+  dom.canvas.addEventListener('pointerup', (e) => {
+    if (!app.pointer.down) return;
+    const wasClick = !app.pointer.moved && app.pointer.button === 0;
+    app.pointer.down = false;
+    app.pointer.moved = false;
+    hud.updateCanvasCursor();
+
+    if (!wasClick || !engine.map) return;
+
+    const world = camera.screenToWorld(e.clientX, e.clientY, app.viewport.width, app.viewport.height);
+    if (engine.state === 'SPAWN') {
+      if (engine.spawnAt(world.x, world.y)) {
+        renderer.updateTerritoryOverlay(engine);
+        camera.flyTo(
+          engine.player.labelX,
+          engine.player.labelY,
+          Math.max(camera.zoom * 1.24, 3.0),
+          0.95
+        );
+        hud.syncUIState();
+        hud.updateHudMetrics();
+      }
+    } else if (engine.state === 'PLAYING') {
+      if (engine.launchExpansion(world.x, world.y)) {
+        hud.updateHudMetrics();
+      }
+    }
+  });
+
+  dom.canvas.addEventListener('pointercancel', () => {
+    app.pointer.down = false;
+    app.pointer.moved = false;
+    hud.updateCanvasCursor();
+  });
+
+  dom.canvas.addEventListener('pointerleave', () => {
+    if (!app.pointer.down) hud.updateTerrainInspector(null, null);
+  });
+
+  dom.canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (engine.state === 'PLAYING') {
+      contextMenu.openMapContextMenu(e.clientX, e.clientY);
+    }
+  });
+
+  dom.canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (engine.state === 'MENU') return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      camera.zoomAt(e.clientX, e.clientY, app.viewport.width, app.viewport.height, factor);
+    },
+    { passive: false }
+  );
+
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement === dom.seedInput) return;
+
+    const key = e.key.toLowerCase();
+    app.keysPressed.add(key);
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (engine.state === 'PLAYING') {
+        engine.paused = !engine.paused;
+        hud.syncUIState();
+      }
+    } else if (key === 'v' && engine.state !== 'MENU') {
+      engine.toggleViewMode();
+      renderer.updateTerritoryOverlay(engine);
+      hud.syncUIState();
+    } else if (e.code === 'Tab' && engine.state !== 'MENU') {
+      e.preventDefault();
+      dom.btnRanking.click();
+    } else if (key === 'escape') {
+      if (contextMenu.isOpen()) {
+        contextMenu.closeMapContextMenu();
+      } else if (popovers.hasOpenPopover()) {
+        popovers.closeSidePopovers();
+      } else if (engine.state !== 'MENU') {
+        dom.btnIngameMenu.click();
+      }
+    } else if (key === 'p' && engine.state === 'PLAYING') {
+      engine.paused = !engine.paused;
+      hud.syncUIState();
+    } else if (key === 'c' && engine.state !== 'MENU') {
+      hud.centerCameraOnPlayer();
+    } else if (key === 'r' && engine.state !== 'MENU') {
+      dom.btnNewMap.click();
+    } else if (key === 't' && engine.state === 'PLAYING') {
+      const next = Math.max(10, Math.round(engine.attackRatio * 100) - 10);
+      dom.attackSlider.value = String(next);
+      engine.attackRatio = next / 100;
+      hud.updateHudMetrics();
+    } else if (key === 'y' && engine.state === 'PLAYING') {
+      const next = Math.min(90, Math.round(engine.attackRatio * 100) + 10);
+      dom.attackSlider.value = String(next);
+      engine.attackRatio = next / 100;
+      hud.updateHudMetrics();
+    } else if (engine.state === 'PLAYING' && (e.code === 'Digit1' || e.code === 'Numpad1')) {
+      engine.speed = SPEED_STEPS[0];
+      hud.syncUIState();
+    } else if (engine.state === 'PLAYING' && (e.code === 'Digit2' || e.code === 'Numpad2')) {
+      engine.speed = SPEED_STEPS[1];
+      hud.syncUIState();
+    } else if (engine.state === 'PLAYING' && (e.code === 'Digit3' || e.code === 'Numpad3')) {
+      engine.speed = SPEED_STEPS[2];
+      hud.syncUIState();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    app.keysPressed.delete(e.key.toLowerCase());
+  });
+
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    if (engine.map && engine.state === 'MENU') {
+      camera.fitMap(engine.map.width, engine.map.height, app.viewport.width, app.viewport.height, true, true);
+    }
+  });
+}
+
+export function updateKeyboardPan(app, engine, camera, dt) {
+  if (engine.state === 'MENU') return;
+  const panSpeed = 480 * dt;
+  let vx = 0;
+  let vy = 0;
+  if (app.keysPressed.has('q') || app.keysPressed.has('a') || app.keysPressed.has('arrowleft')) vx += 1;
+  if (app.keysPressed.has('d') || app.keysPressed.has('arrowright')) vx -= 1;
+  if (app.keysPressed.has('z') || app.keysPressed.has('w') || app.keysPressed.has('arrowup')) vy += 1;
+  if (app.keysPressed.has('s') || app.keysPressed.has('arrowdown')) vy -= 1;
+  if (vx !== 0 || vy !== 0) {
+    camera.panScreen(vx * panSpeed, vy * panSpeed);
+  }
+}
