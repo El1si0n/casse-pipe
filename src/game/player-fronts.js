@@ -66,7 +66,7 @@ export function getPlayerFronts(state) {
 
     const buckets = [];
     for (let s = 0; s < sectors.length; s++) {
-      buckets.push({ playerWave: 0, enemyWave: 0, playerWaveId: null, inClash: false });
+      buckets.push({ playerWave: 0, enemyWave: 0, playerWaveId: null, playerWaveIds: [], inClash: false });
     }
 
     for (let i = 0; i < playerWaves.length; i++) {
@@ -75,6 +75,7 @@ export function getPlayerFronts(state) {
       if (sIdx < 0) continue;
       buckets[sIdx].playerWave += pw.remainingTroops;
       if (buckets[sIdx].playerWaveId === null) buckets[sIdx].playerWaveId = pw.id;
+      buckets[sIdx].playerWaveIds.push(pw.id);
       if (pw.inClash) buckets[sIdx].inClash = true;
     }
 
@@ -106,6 +107,7 @@ export function getPlayerFronts(state) {
         enemyName: enemy.name,
         enemyColor: enemy.palette.hex,
         playerWaveId: b.playerWaveId,
+        playerWaveIds: b.playerWaveIds,
         playerWave: pWave,
         enemyWave: eWave,
         netDiff,

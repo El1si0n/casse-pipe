@@ -258,19 +258,19 @@ export function spawnPlayerAt(state, tx, ty, toast) {
 
   const startIdx = ty * width + tx;
   if (!isPassableTerrain(terrain[startIdx])) {
-    toast('Choisissez une terre praticable pour établir votre capitale', { icon: 'warning', tone: 'warning' });
+    toast('Choisissez une terre praticable pour établir votre capitale', { tone: 'warning', feedback: true });
     return false;
   }
   if (state.ownerGrid[startIdx] !== 0) {
     const occupant = state.getEntity(state.ownerGrid[startIdx]);
-    toast(`Territoire déjà occupé par ${occupant ? occupant.name : 'une faction'}`, { icon: 'warning', tone: 'warning' });
+    toast(`Territoire déjà occupé par ${occupant ? occupant.name : 'une faction'}`, { tone: 'warning', feedback: true });
     return false;
   }
 
   const claimed = seedCluster(state, state.player, tx, ty, 135);
   if (claimed < 16) {
     wipeEntityTiles(state, state.player);
-    toast('Zone trop étroite, choisissez un espace plus dégagé', { icon: 'warning', tone: 'warning' });
+    toast('Zone trop étroite, choisissez un espace plus dégagé', { tone: 'warning', feedback: true });
     return false;
   }
 

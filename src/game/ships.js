@@ -1,14 +1,14 @@
 /**
- * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime.
+ * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime (aller et retour).
  * Exports : computeShipSpeed, countActiveShips, hasActiveShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
- * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, amphibious.js.
+ * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js.
  */
 
 import { MAX_SHIPS_PER_ENTITY, MIN_NAVAL_TROOPS, SHIP_SPEED } from '../config/constants.js';
 import { isPassableTerrain } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
-import { landShip } from './amphibious.js';
+import { completeShipReturn, resolveShipArrival } from './naval-arrival.js';
 
 export function computeShipSpeed(troops) {
   const t = Math.max(MIN_NAVAL_TROOPS, troops || MIN_NAVAL_TROOPS);
@@ -211,7 +211,10 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
 
 export function updateShips(state, stepDt, toast) {
   if (state.ships.length === 0) return false;
-  let changed = false;
+  const changed = { value: false };
+  // Arrivées différées : un débarquement peut éliminer une nation ou déclarer une guerre,
+  // ce qui réaffecte ou raccourcit state.ships pendant le parcours.
+  let arrivals = null;
 
   for (let i = state.ships.length - 1; i >= 0; i--) {
     const ship = state.ships[i];
@@ -246,8 +249,21 @@ export function updateShips(state, stepDt, toast) {
 
     if (arrived) {
       state.ships.splice(i, 1);
-      if (landShip(state, ship, ownerEnt, toast)) changed = true;
+      if (!arrivals) arrivals = [];
+      arrivals.push(ship);
     }
   }
-  return changed;
+
+  if (arrivals) {
+    for (let k = 0; k < arrivals.length; k++) {
+      const ship = arrivals[k];
+      const ownerEnt = state.getEntity(ship.ownerId);
+      if (!ownerEnt || !ownerEnt.alive) continue;
+      const stayAtSea = ship.returning
+        ? completeShipReturn(state, ship, ownerEnt, toast)
+        : resolveShipArrival(state, ship, ownerEnt, toast, changed);
+      if (stayAtSea) state.ships.push(ship);
+    }
+  }
+  return changed.value;
 }

@@ -9,6 +9,7 @@ import { TERRAIN_META } from '../config/terrain.js';
 const CONTROL_LEGEND_ITEMS = [
   { label: "Attaquer / s'étendre", keys: ['Clic G'] },
   { label: 'Bateau / Diplomatie', keys: ['Clic D'] },
+  { label: 'Demi-tour / reprise (bateau, contingent)', keys: ['Clic G'] },
   { label: 'Déplacer la caméra', keys: ['Glisser', 'ZQSD'] },
   { label: 'Zoomer', keys: ['Molette'] },
   { label: 'Ratio offensif (±10%)', keys: ['T', 'Y'] },

@@ -1,12 +1,13 @@
 /**
  * Rôle : Détection des frontières, notation des tuiles, secteurs (grille 3 px) et appariement de vagues.
  * Exports : countOwnerNeighbors, scoreFrontierTile, computeFrontSectors, getCanonicalSectors, assignWaveToSector, buildSharedFrontier.
- * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/min-heap.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/min-heap.js, front-split.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
 import { MinHeap } from '../core/min-heap.js';
+import { splitLongFront } from './front-split.js';
 
 export function countOwnerNeighbors(state, x, y, entityId) {
   const { width, height } = state.map;
@@ -45,6 +46,10 @@ export function computeFrontSectors(state, a, b, includeEnemyPoints = false) {
 
   // Grille fine 3 px : sépare les vrais fronts multiples tout en pontant les rivières fines
   const CELL = 3;
+  // Clé numérique de cellule (décalée de 1 pour les voisins hors carte) : même ordre d'insertion
+  // que l'ancienne clé texte, donc mêmes secteurs, sans allouer de chaîne.
+  const keyStride = Math.ceil(width / CELL) + 2;
+  const cellKey = (cx, cy) => (cy + 1) * keyStride + (cx + 1);
   const cellMap = new Map();
   const seenEnemy = includeEnemyPoints ? new Set() : null;
 
@@ -75,7 +80,7 @@ export function computeFrontSectors(state, a, b, includeEnemyPoints = false) {
 
       const cx = (x / CELL) | 0;
       const cy = (y / CELL) | 0;
-      const key = `${cx},${cy}`;
+      const key = cellKey(cx, cy);
       let bucket = cellMap.get(key);
       if (!bucket) {
         bucket = { cx, cy, points: [], enemyPoints: [] };
@@ -108,7 +113,7 @@ export function computeFrontSectors(state, a, b, includeEnemyPoints = false) {
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           if (dx === 0 && dy === 0) continue;
-          const nKey = `${cur.cx + dx},${cur.cy + dy}`;
+          const nKey = cellKey(cur.cx + dx, cur.cy + dy);
           if (!visited.has(nKey) && cellMap.has(nKey)) {
             visited.add(nKey);
             queue.push(cellMap.get(nKey));
@@ -117,21 +122,26 @@ export function computeFrontSectors(state, a, b, includeEnemyPoints = false) {
       }
     }
 
-    let sumX = 0;
-    let sumY = 0;
-    for (let i = 0; i < pts.length; i++) {
-      sumX += pts[i].x;
-      sumY += pts[i].y;
+    // Une frontière continue mais très longue ou pliée compte comme plusieurs fronts
+    const parts = splitLongFront(pts, ePts);
+    for (let p = 0; p < parts.length; p++) {
+      const sp = parts[p].pts;
+      let sumX = 0;
+      let sumY = 0;
+      for (let i = 0; i < sp.length; i++) {
+        sumX += sp[i].x;
+        sumY += sp[i].y;
+      }
+      const avgX = sumX / sp.length;
+      const avgY = sumY / sp.length;
+      let bestPt = sp[0];
+      let bestDistSq = Infinity;
+      for (let i = 0; i < sp.length; i++) {
+        const d2 = (sp[i].x - avgX) ** 2 + (sp[i].y - avgY) ** 2;
+        if (d2 < bestDistSq) { bestDistSq = d2; bestPt = sp[i]; }
+      }
+      rawSectors.push({ x: bestPt.x, y: bestPt.y, count: sp.length, points: sp, enemyPoints: parts[p].ePts });
     }
-    const avgX = sumX / pts.length;
-    const avgY = sumY / pts.length;
-    let bestPt = pts[0];
-    let bestDistSq = Infinity;
-    for (let i = 0; i < pts.length; i++) {
-      const d2 = (pts[i].x - avgX) ** 2 + (pts[i].y - avgY) ** 2;
-      if (d2 < bestDistSq) { bestDistSq = d2; bestPt = pts[i]; }
-    }
-    rawSectors.push({ x: bestPt.x, y: bestPt.y, count: pts.length, points: pts, enemyPoints: ePts });
   }
 
   rawSectors.sort((s1, s2) => s2.count - s1.count);

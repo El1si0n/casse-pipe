@@ -1,0 +1,212 @@
+/**
+ * Rôle : Alimentation du compte rendu de partie (échantillons, faits du joueur) et synthèse finale pour l'écran de fin.
+ * Exports : sampleMatchRecord, recordPlayerOffensive, recordLanding, recordContingent, recordBetrayal, recordElimination, buildMatchReport.
+ * Dépendances : state/match-record.js, state/diplomacy-store.js.
+ */
+
+import { getAllyIds } from '../state/diplomacy-store.js';
+import { noteMatchEvent } from '../state/match-record.js';
+
+// Au-delà, les séries sont décimées de moitié et le pas doublé : la mémoire reste bornée.
+const MAX_SAMPLES = 1200;
+
+function compactSeries(arr) {
+  let j = 0;
+  for (let i = 0; i < arr.length; i += 2) arr[j++] = arr[i];
+  arr.length = j;
+}
+
+function compactRecord(rec) {
+  compactSeries(rec.times);
+  compactSeries(rec.playerTiles);
+  compactSeries(rec.playerTroops);
+  for (const series of rec.nations.values()) {
+    compactSeries(series.tiles);
+    compactSeries(series.troops);
+  }
+  rec.sampleInterval *= 2;
+}
+
+function syncAlliances(state, rec, now) {
+  const player = state.player;
+  const current = player && player.alive ? getAllyIds(state.diplomacy, player.id) : [];
+  for (const id of current) {
+    if (rec.openAlliances.has(id)) continue;
+    rec.openAlliances.set(id, now);
+    const ally = state.getEntity(id);
+    noteMatchEvent(rec, now, 'alliance', `Alliance avec ${ally ? ally.name : 'une nation'}`);
+  }
+  for (const [id, start] of rec.openAlliances) {
+    if (current.includes(id)) continue;
+    const ent = state.getEntity(id);
+    rec.closedAlliances.push({ name: ent ? ent.name : 'Nation', start, end: now });
+    rec.openAlliances.delete(id);
+  }
+}
+
+export function sampleMatchRecord(state) {
+  const rec = state.record;
+  const now = state.elapsedSeconds;
+  if (now < rec.nextSampleAt) return;
+  rec.nextSampleAt = now + rec.sampleInterval;
+
+  const player = state.player;
+  const pTiles = player && player.alive ? player.tileCount : 0;
+  const pTroops = player && player.alive ? Math.round(player.troops) : 0;
+  rec.times.push(now);
+  rec.playerTiles.push(pTiles);
+  rec.playerTroops.push(pTroops);
+  if (pTiles > rec.peakTiles) {
+    rec.peakTiles = pTiles;
+    rec.peakTilesAt = now;
+  }
+  if (pTroops > rec.peakTroops) rec.peakTroops = pTroops;
+
+  for (let i = 0; i < state.entities.length; i++) {
+    const ent = state.entities[i];
+    if (ent.type !== 'nation') continue;
+    let series = rec.nations.get(ent.id);
+    if (!series) {
+      series = { name: ent.name, hex: ent.palette.hex, tiles: [], troops: [], peak: 0 };
+      // Nation apparue en cours de partie : séries complétées par des zéros
+      for (let k = 0; k < rec.times.length - 1; k++) {
+        series.tiles.push(0);
+        series.troops.push(0);
+      }
+      rec.nations.set(ent.id, series);
+    }
+    const tiles = ent.alive ? ent.tileCount : 0;
+    series.tiles.push(tiles);
+    series.troops.push(ent.alive ? Math.round(ent.troops) : 0);
+    if (tiles > series.peak) series.peak = tiles;
+  }
+
+  syncAlliances(state, rec, now);
+  if (rec.times.length >= MAX_SAMPLES) compactRecord(rec);
+}
+
+export function recordPlayerOffensive(state, troops, target) {
+  const rec = state.record;
+  if (!target || (rec.biggestOffensive && rec.biggestOffensive.troops >= troops)) return;
+  rec.biggestOffensive = { troops, name: target.name, t: state.elapsedSeconds };
+}
+
+export function recordLanding(state, troops, tiles, target) {
+  const rec = state.record;
+  const now = state.elapsedSeconds;
+  if (tiles === 0) {
+    rec.landingsRepelled++;
+    noteMatchEvent(rec, now, 'landing-failed', 'Débarquement repoussé');
+    return;
+  }
+  rec.landings++;
+  const where = target ? `chez ${target.name}` : 'sur une côte libre';
+  noteMatchEvent(rec, now, 'landing', `Débarquement ${where}`);
+  if (!rec.biggestLanding || troops > rec.biggestLanding.troops) {
+    rec.biggestLanding = { troops, tiles, name: target ? target.name : null, t: now };
+  }
+}
+
+export function recordContingent(state, troops) {
+  state.record.contingentsSent++;
+  state.record.troopsSent += troops;
+}
+
+export function recordBetrayal(state, betrayer, victim) {
+  const rec = state.record;
+  const now = state.elapsedSeconds;
+  if (betrayer.isPlayer) {
+    rec.betrayalsCommitted++;
+    noteMatchEvent(rec, now, 'betrayal', `Vous trahissez ${victim.name}`);
+  } else if (victim.isPlayer) {
+    rec.betrayalsSuffered++;
+    noteMatchEvent(rec, now, 'betrayed', `${betrayer.name} vous trahit`);
+  }
+}
+
+export function recordElimination(state, defender, attacker) {
+  const rec = state.record;
+  const now = state.elapsedSeconds;
+  if (defender.isPlayer) {
+    noteMatchEvent(rec, now, 'defeat', `Conquis par ${attacker ? attacker.name : 'un rival'}`);
+    return;
+  }
+  if (!attacker || !attacker.isPlayer) return;
+  if (defender.type === 'bot') {
+    rec.tribesAnnexed++;
+    return;
+  }
+  rec.nationsEliminated.push(defender.name);
+  noteMatchEvent(rec, now, 'elimination', `${defender.name} vaincue`);
+}
+
+function pickWorstEnemy(state, rec) {
+  let best = null;
+  for (const [id, tiles] of rec.lostTo) {
+    if (best && tiles <= best.tiles) continue;
+    const ent = state.getEntity(id);
+    if (ent) best = { name: ent.name, hex: ent.palette.hex, tiles };
+  }
+  return best;
+}
+
+function pickLongestAlliance(state, rec, now) {
+  let best = null;
+  const consider = (name, start, end) => {
+    const seconds = end - start;
+    if (seconds >= 4 && (!best || seconds > best.seconds)) best = { name, seconds };
+  };
+  for (const a of rec.closedAlliances) consider(a.name, a.start, a.end);
+  for (const [id, start] of rec.openAlliances) {
+    const ent = state.getEntity(id);
+    consider(ent ? ent.name : 'Nation', start, now);
+  }
+  return best;
+}
+
+// Rivaux proposés sur les courbes : les nations au plus haut pic de territoire (3 affichées par défaut)
+function pickRivals(rec, count) {
+  return Array.from(rec.nations.values())
+    .filter((s) => s.peak > 0)
+    .sort((a, b) => b.peak - a.peak)
+    .slice(0, count);
+}
+
+export function buildMatchReport(state) {
+  sampleMatchRecord(state);
+  const rec = state.record;
+  const now = state.elapsedSeconds;
+  const totalLand = Math.max(1, state.map ? state.map.totalPassableLand : 1);
+  const player = state.player;
+
+  return {
+    outcome: state.matchOutcome,
+    seed: state.map ? state.map.seed : '',
+    elapsed: now,
+    totalLand,
+    territoryPct: player && player.alive ? (player.tileCount / totalLand) * 100 : 0,
+    peakPct: (rec.peakTiles / totalLand) * 100,
+    peakAt: rec.peakTilesAt,
+    peakTroops: rec.peakTroops,
+    times: rec.times,
+    player: { name: 'Vous', hex: player ? player.palette.hex : '#f5f5f7', tiles: rec.playerTiles, troops: rec.playerTroops },
+    rivals: pickRivals(rec, 12),
+    markers: rec.markers,
+    tilesExpanded: rec.tilesExpanded,
+    tilesConquered: rec.tilesConquered,
+    tilesLost: rec.tilesLost,
+    nationsEliminated: rec.nationsEliminated,
+    tribesAnnexed: rec.tribesAnnexed,
+    biggestOffensive: rec.biggestOffensive,
+    biggestLanding: rec.biggestLanding,
+    landings: rec.landings,
+    landingsRepelled: rec.landingsRepelled,
+    contingentsSent: rec.contingentsSent,
+    troopsSent: rec.troopsSent,
+    betrayalsCommitted: rec.betrayalsCommitted,
+    betrayalsSuffered: rec.betrayalsSuffered,
+    worstEnemy: pickWorstEnemy(state, rec),
+    longestAlliance: pickLongestAlliance(state, rec, now),
+    alliancesSigned: rec.closedAlliances.length + rec.openAlliances.size,
+  };
+}

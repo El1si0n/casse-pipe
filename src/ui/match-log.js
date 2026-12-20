@@ -1,15 +1,18 @@
 /**
- * Rôle : Journal de partie discret en bas à gauche (texte seul horodaté préfixé par ">", dégradé haut et hiérarchie joueur/monde).
- * Exports : createMatchLog.
+ * Rôle : Journal de partie discret en bas à gauche (texte horodaté préfixé par ">", hiérarchie joueur/monde, agrandi en pause).
+ * Exports : createMatchLog (append, clear, setVisible, setExpanded).
  * Dépendances : aucune (DOM navigateur).
  */
 
 const MAX_LOG_ENTRIES = 120;
 const DEDUP_WINDOW_MS = 1200;
+// Durée de la transition max-height de styles/match-log.css, plus une marge
+const RESIZE_PIN_MS = 620;
 
 export function createMatchLog(containerEl) {
   let lastMessage = '';
   let lastTimestamp = 0;
+  let pinFrame = 0;
 
   function isNearBottom() {
     return containerEl.scrollHeight - containerEl.scrollTop - containerEl.clientHeight <= 24;
@@ -80,6 +83,24 @@ export function createMatchLog(containerEl) {
     containerEl.classList.toggle('is-hidden', !visible);
   }
 
+  // Garde la dernière ligne visible pendant tout le redimensionnement (agrandi comme replié)
+  function pinToBottomDuringResize() {
+    cancelAnimationFrame(pinFrame);
+    const end = performance.now() + RESIZE_PIN_MS;
+    const step = (now) => {
+      containerEl.scrollTop = containerEl.scrollHeight;
+      if (now < end) pinFrame = requestAnimationFrame(step);
+    };
+    pinFrame = requestAnimationFrame(step);
+  }
+
+  // Agrandi pendant la pause pour relire la partie, recalé sur la dernière info à la reprise
+  function setExpanded(expanded) {
+    if (!containerEl || containerEl.classList.contains('is-expanded') === expanded) return;
+    containerEl.classList.toggle('is-expanded', expanded);
+    pinToBottomDuringResize();
+  }
+
   if (containerEl) {
     containerEl.addEventListener(
       'wheel',
@@ -91,5 +112,5 @@ export function createMatchLog(containerEl) {
     syncEmptyState();
   }
 
-  return { append, clear, setVisible };
+  return { append, clear, setVisible, setExpanded };
 }

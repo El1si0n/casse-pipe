@@ -1,10 +1,12 @@
 /**
- * Rôle : Résolution des débarquements amphibies (tête de pont côtière 1.35× sur côte ennemie et percée intérieure).
+ * Rôle : Résolution des débarquements amphibies (pertes à l'accostage, tête de pont réduite, 1.35× sur côte ennemie, percée intérieure).
  * Exports : landShip.
- * Dépendances : constants.js, terrain.js, min-heap.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, enclaves.js, frontiers.js.
+ * Dépendances : constants.js, terrain.js, min-heap.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, enclaves.js, frontiers.js, match-report.js.
  */
 
-import { DX4, DY4 } from '../config/constants.js';
+import {
+  BEACHHEAD_MAX_ENEMY, BEACHHEAD_MAX_FREE, DX4, DY4, LANDING_LOSS_ENEMY, LANDING_LOSS_FREE,
+} from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
 import { MinHeap } from '../core/min-heap.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
@@ -13,6 +15,7 @@ import { computeCombatHeatLevel, packCombatHeat } from './combat-clash.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { captureAdjacentEnclaves, handleElimination } from './enclaves.js';
 import { assignWaveToSector, buildSharedFrontier, getCanonicalSectors, scoreFrontierTile } from './frontiers.js';
+import { recordLanding } from './match-report.js';
 
 export function landShip(state, ship, attacker, toast) {
   const { width, height, terrain, landComponent } = state.map;
@@ -34,12 +37,13 @@ export function landShip(state, ship, attacker, toast) {
   if (defender) {
     onHostileAction(state, attacker, defender, 'declare', toast);
   }
-  const maxBeachhead = curOwnerId === 0 ? 24 : 22;
+  const maxBeachhead = curOwnerId === 0 ? BEACHHEAD_MAX_FREE : BEACHHEAD_MAX_ENEMY;
   const visited = new Set([landIdx]);
   const bfsQueue = [landIdx];
   const claimedTiles = [];
   let head = 0;
-  let remaining = ship.troops;
+  // Pertes à l'accostage : la mise à terre sous le feu coûte plus cher que sur une côte libre.
+  let remaining = ship.troops * (1 - (curOwnerId === 0 ? LANDING_LOSS_FREE : LANDING_LOSS_ENEMY));
 
   while (head < bfsQueue.length && claimedTiles.length < maxBeachhead && remaining >= 1) {
     const idx = bfsQueue[head++];
@@ -76,6 +80,7 @@ export function landShip(state, ship, attacker, toast) {
           defender.troops - Math.min(defender.troops, (remaining * 0.35) / Math.max(1, meta.defense))
         );
         state.clashGrid[idx] = landingHeat;
+        state.markDirtyIndex(idx);
       }
       remaining = 0;
       break;
@@ -102,6 +107,8 @@ export function landShip(state, ship, attacker, toast) {
       bfsQueue.push(nIdx);
     }
   }
+
+  if (attacker.isPlayer) recordLanding(state, ship.troops, claimedTiles.length, defender);
 
   if (claimedTiles.length === 0) {
     if (attacker.isPlayer && toast) toast('Débarquement repoussé sur la côte', { icon: 'ship', tone: 'danger' });

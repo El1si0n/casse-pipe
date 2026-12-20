@@ -27,6 +27,10 @@ export class NavalNavigator {
     this._heap = new TypedMinHeap(cSize);
   }
 
+  getOceanComponentAt(seaX, seaY) {
+    return this.grid.getOceanComponentAt(seaX, seaY);
+  }
+
   getEntityOceanComponents(ent, ownerGrid) {
     return this.grid.getEntityOceanComponents(ent, ownerGrid);
   }

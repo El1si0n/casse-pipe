@@ -1,165 +1,24 @@
 /**
- * Rôle : Notifications toast, écran de fin plein écran (Victoire/Défaite) et media queries responsives.
- * Portée : .hud-toast, .outcome-overlay, .outcome-*, @media.
+ * Rôle : Écran de fin sobre (Victoire/Défaite, actions, graine en bas à droite) et media queries responsives.
+ * Portée : .outcome-overlay, .outcome-*, .outcome-seed-*, @media.
  * Dépendances : styles/tokens.css, styles/base.css.
  */
-
-.hud-toast {
-  position: fixed;
-  bottom: 84px;
-  left: 50%;
-  transform: translate3d(-50%, 14px, 0) scale(0.92);
-  padding: 8px 14px;
-  border-radius: var(--radius-pill);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  will-change: transform, opacity, filter;
-}
-
-.toast-icon {
-  flex-shrink: 0;
-  will-change: transform, opacity;
-}
-
-.toast-icon.is-success {
-  color: #34c759;
-}
-
-.toast-icon.is-danger {
-  color: #ff6961;
-}
-
-.toast-icon.is-warning {
-  color: var(--accent-amber);
-}
-
-.toast-icon.is-neutral {
-  color: var(--text-primary);
-}
-
-.toast-label {
-  will-change: transform, opacity;
-}
-
-.hud-toast.is-visible {
-  opacity: 1;
-  visibility: visible;
-  transform: translate3d(-50%, 0, 0) scale(1);
-}
-
-.hud-toast.is-entering {
-  animation: toast-enter 380ms cubic-bezier(0.19, 1, 0.22, 1) both;
-}
-
-.hud-toast.is-entering .toast-icon {
-  animation: toast-icon-in 340ms cubic-bezier(0.19, 1, 0.22, 1) 30ms both;
-}
-
-.hud-toast.is-entering .toast-label {
-  animation: toast-label-in 320ms cubic-bezier(0.19, 1, 0.22, 1) 45ms both;
-}
-
-.hud-toast.is-swapping {
-  animation: toast-swap 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.hud-toast.is-swapping .toast-icon,
-.hud-toast.is-swapping .toast-label {
-  animation: toast-label-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.hud-toast.is-leaving {
-  animation: toast-exit 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-@keyframes toast-enter {
-  0% {
-    opacity: 0;
-    filter: blur(6px);
-    transform: translate3d(-50%, 14px, 0) scale(0.92);
-  }
-  100% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(-50%, 0, 0) scale(1);
-  }
-}
-
-@keyframes toast-swap {
-  0% {
-    transform: translate3d(-50%, 3px, 0) scale(0.975);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0) scale(1);
-  }
-}
-
-@keyframes toast-exit {
-  0% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(-50%, 0, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    filter: blur(4px);
-    transform: translate3d(-50%, -6px, 0) scale(0.95);
-  }
-}
-
-@keyframes toast-icon-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.72);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes toast-label-in {
-  0% {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hud-toast.is-entering,
-  .hud-toast.is-swapping,
-  .hud-toast.is-leaving,
-  .hud-toast .toast-icon,
-  .hud-toast .toast-label {
-    animation-duration: 1ms;
-  }
-}
 
 .outcome-overlay {
   position: fixed;
   inset: 0;
   z-index: 30;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: flex-start;
   padding: 36px;
+  overflow-y: auto;
   background: linear-gradient(
     to top,
-    rgba(9, 12, 17, 0.92) 0%,
-    rgba(9, 12, 17, 0.44) 34%,
+    rgba(9, 12, 17, 0.9) 0%,
+    rgba(9, 12, 17, 0.42) 34%,
     rgba(9, 12, 17, 0.04) 70%,
-    rgba(9, 12, 17, 0.14) 100%
+    rgba(9, 12, 17, 0.12) 100%
   );
   pointer-events: auto;
   transition:
@@ -178,6 +37,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  /* Marge automatique plutôt qu'un alignement en bas : le haut reste accessible au défilement */
+  margin-top: auto;
   transform: translateY(0);
   transition: transform var(--duration-med) var(--ease-apple);
 }
@@ -227,6 +88,17 @@
   background: rgba(255, 255, 255, 0.12);
 }
 
+.outcome-stats-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.outcome-stats-btn[aria-expanded='true'] {
+  background: #f5f5f7;
+  color: #090c11;
+}
+
 .outcome-link-btn {
   height: 42px;
   padding: 0 14px;
@@ -239,6 +111,47 @@
 
 .outcome-link-btn:hover {
   color: var(--text-primary);
+}
+
+.outcome-seed-btn {
+  position: absolute;
+  right: 36px;
+  bottom: 36px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  transition: color var(--duration-fast);
+}
+
+.outcome-seed-btn:hover {
+  color: var(--text-primary);
+}
+
+.outcome-seed-k {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.outcome-seed-v {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Écran étroit : la graine remonte en haut à droite pour libérer la rangée d'actions */
+@media (max-width: 900px) {
+  .outcome-seed-btn {
+    top: 20px;
+    right: 20px;
+    bottom: auto;
+  }
 }
 
 @media (max-width: 1180px) {

@@ -191,7 +191,7 @@ export function createContextMenuController({
     if (res.ok) {
       if (onActionCompleted) onActionCompleted();
     } else if (res.reason) {
-      showToast(res.reason, { icon: 'ship', tone: 'warning' });
+      showToast(res.reason, { tone: 'warning', feedback: true });
     }
   });
 

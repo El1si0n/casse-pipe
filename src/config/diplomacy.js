@@ -1,6 +1,6 @@
 /**
  * Rôle : Constantes et paramètres d'équilibrage du système d'alliances, relations, dilemmes et trahisons.
- * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, TRAITOR_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*.
+ * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, TRAITOR_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*, EMISSARY_*.
  * Dépendances : aucune.
  */
 
@@ -45,3 +45,13 @@ export const REINFORCE_COOLDOWN = 8;
 export const AI_REINFORCE_COOLDOWN = 22;
 export const CONTINGENT_SPEED = 10.2;
 export const MAX_CONTINGENTS_PER_ENTITY = 2;
+
+// Émissaires d'alliance : vitesse (≈ 1,6 × un contingent), risque d'interception par tuile de territoire hostile traversée
+export const EMISSARY_SPEED = 16.3;
+export const EMISSARY_MAX_AGE = 150;
+export const EMISSARY_RISK_PER_TILE = {
+  enemy: 0.016,
+  enemy_ally: 0.01,
+  hostile: 0.008,
+  tribe: 0.005,
+};

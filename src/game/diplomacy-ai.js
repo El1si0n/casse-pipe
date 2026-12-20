@@ -1,7 +1,7 @@
 /**
- * Rôle : Décisions diplomatiques de l'IA (dissuasion alliée, défense mutuelle, renforts, propositions et trahisons).
+ * Rôle : Décisions diplomatiques de l'IA (dissuasion alliée, défense mutuelle, renforts, propositions par émissaire et trahisons).
  * Exports : computeAlliedDeterrence, getDiplomacyThresholdShift, tryAIAllyDefense, runAIDiplomacy.
- * Dépendances : config/constants.js, config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, diplomacy-aid.js, orders.js, ships.js.
+ * Dépendances : config/constants.js, config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, emissaries.js, diplomacy-aid.js, orders.js, ships.js.
  */
 
 import { MAX_SHIPS_PER_ENTITY } from '../config/constants.js';
@@ -13,6 +13,7 @@ import {
   getAllyCount,
   getAllyIds,
   getRelation,
+  hasPendingEmissary,
   isDiplomaticNation,
   isTraitor,
 } from '../state/diplomacy-store.js';
@@ -22,9 +23,8 @@ import {
   countAliveNations,
   evaluateAllianceAcceptance,
   isActivelyAtWar,
-  pushPlayerOffer,
-  signAlliance,
 } from './diplomacy.js';
+import { sendEmissary } from './emissaries.js';
 import { launchEntityAttack } from './orders.js';
 import { countActiveShips, launchNavalInvasion } from './ships.js';
 
@@ -229,6 +229,7 @@ export function runAIDiplomacy(state, nation, scan, toast) {
     const other = state.entities[i];
     if (!isDiplomaticNation(other) || other.id === nation.id) continue;
     if (areAllied(dip, nation.id, other.id) || isActivelyAtWar(nation, other)) continue;
+    if (hasPendingEmissary(dip, nation.id, other.id)) continue;
     if (getAllyCount(dip, other.id) >= MAX_ALLIES || isTraitor(dip, other.id, now)) continue;
     if ((dip.cooldowns.get(dirKey(nation.id, other.id)) || 0) > now) continue;
 
@@ -249,9 +250,6 @@ export function runAIDiplomacy(state, nation, scan, toast) {
 
   if (!bestCandidate) return;
   dip.cooldowns.set(dirKey(nation.id, bestCandidate.id), now + AI_OFFER_COOLDOWN);
-  if (bestCandidate.isPlayer) {
-    pushPlayerOffer(state, nation, 'alliance', toast);
-  } else {
-    signAlliance(state, nation, bestCandidate, toast, false);
-  }
+  // La proposition voyage : l'offre n'arrive (carte du joueur ou verdict IA) qu'avec l'émissaire.
+  sendEmissary(state, nation, bestCandidate);
 }

@@ -1,0 +1,62 @@
+/**
+ * Rôle : Dépêches d'attaque adressées au joueur (nouvel agresseur et direction approximative du front).
+ * Exports : updatePlayerAlerts.
+ * Dépendances : aucune (lit GameState, player.incomingFrom et player.announcedAttacks).
+ */
+
+const DIRECTIONS = [
+  'à l’est',
+  'au sud-est',
+  'au sud',
+  'au sud-ouest',
+  'à l’ouest',
+  'au nord-ouest',
+  'au nord',
+  'au nord-est',
+];
+
+// Direction du front par rapport au centre du territoire, normalisée par son emprise
+function describeFront(player, x, y) {
+  const spanX = Math.max(1, player.maxX - player.minX);
+  const spanY = Math.max(1, player.maxY - player.minY);
+  const nx = (x - player.centerX) / spanX;
+  const ny = (y - player.centerY) / spanY;
+  if (Math.hypot(nx, ny) < 0.12) return 'au cœur de votre territoire';
+  const sector = ((Math.round(Math.atan2(ny, nx) / (Math.PI / 4)) % 8) + 8) % 8;
+  return DIRECTIONS[sector];
+}
+
+export function updatePlayerAlerts(state, toast) {
+  const player = state.player;
+  if (!toast || !player || !player.alive || state._simTick % 5 !== 0) return;
+
+  const announced = player.announcedAttacks;
+  for (const [attackerId, alert] of player.incomingFrom) {
+    if (announced.get(attackerId) === alert.firstTick) continue;
+    announced.set(attackerId, alert.firstTick);
+
+    const attacker = state.getEntity(attackerId);
+    if (!attacker || !attacker.alive) continue;
+
+    const isCounter = player.waves.some((w) => w.targetOwnerId === attackerId);
+    // Une tribu qui riposte à votre propre offensive n'apprend rien au joueur
+    if (isCounter && attacker.type === 'bot') continue;
+
+    const where = describeFront(player, alert.x, alert.y);
+    const msg = isCounter
+      ? `${attacker.name} contre-attaque ${where}`
+      : `${attacker.name} vous attaque ${where}`;
+    toast(msg, {
+      icon: 'attack',
+      tone: isCounter || attacker.type === 'bot' ? 'warning' : 'danger',
+      group: `attack:${attackerId}`,
+      focus: { entityId: attackerId, x: alert.x, y: alert.y },
+    });
+  }
+
+  if (announced.size > player.incomingFrom.size) {
+    for (const id of Array.from(announced.keys())) {
+      if (!player.incomingFrom.has(id)) announced.delete(id);
+    }
+  }
+}

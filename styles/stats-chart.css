@@ -1,0 +1,327 @@
+/**
+ * Rôle : Onglet Évolution des statistiques (barre d'outils, filtres d'événements, graphique SVG, frise d'événements, courbes activables, infobulle).
+ * Portée : .stats-toolbar, .stats-chip*, .stats-ev*, .stats-lane-*, .stats-chart*, .stats-series*, .stats-tooltip, .stats-tip-*, éléments SVG .stats-*.
+ * Dépendances : styles/tokens.css, styles/stats-window.css (pistes d'onglets .stats-seg).
+ */
+
+.stats-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+  flex: 0 0 auto;
+}
+
+.stats-event-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stats-chip {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+.stats-chip:hover {
+  color: var(--text-secondary);
+}
+
+.stats-chip.is-active {
+  color: var(--text-primary);
+  background: var(--surface-control);
+  border-color: var(--border-strong);
+}
+
+.stats-ev-icon {
+  flex: 0 0 auto;
+  transition: opacity var(--duration-fast);
+}
+
+.stats-chip:not(.is-active) .stats-ev-icon {
+  opacity: 0.35;
+}
+
+.stats-chip-count {
+  color: var(--text-tertiary);
+}
+
+.stats-chart-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 188px;
+  gap: 14px;
+}
+
+.stats-chart-host {
+  position: relative;
+  min-height: 0;
+  cursor: crosshair;
+}
+
+.stats-chart {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.stats-grid {
+  stroke: rgba(255, 255, 255, 0.05);
+}
+
+.stats-axis {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.stats-tick {
+  fill: var(--text-tertiary);
+  font-size: 10.5px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-empty {
+  fill: var(--text-secondary);
+  font-size: 12.5px;
+  font-family: var(--font-sans);
+}
+
+.stats-line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.75;
+  transition: opacity var(--duration-fast), stroke-width var(--duration-fast);
+}
+
+.stats-line.is-player {
+  stroke-width: 2.4;
+  opacity: 1;
+}
+
+.stats-chart.has-highlight .stats-line {
+  opacity: 0.12;
+}
+
+.stats-chart.has-highlight .stats-line.is-focus {
+  opacity: 1;
+  stroke-width: 2.6;
+}
+
+.stats-area {
+  fill: rgba(245, 245, 247, 0.06);
+}
+
+.stats-death {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* Frise d'événements : libellé sous l'axe, icônes au trait (jamais de ronds, réservés aux pays) */
+.stats-lane-label {
+  fill: var(--text-tertiary);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-family: var(--font-sans);
+}
+
+.stats-ev {
+  cursor: default;
+}
+
+.stats-ev-bg {
+  fill: transparent;
+  transition: fill var(--duration-fast);
+}
+
+.stats-ev.is-hover .stats-ev-bg {
+  fill: rgba(255, 255, 255, 0.12);
+}
+
+.stats-ev-count {
+  fill: var(--text-secondary);
+  font-size: 8.5px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-cursor {
+  stroke: rgba(245, 245, 247, 0.35);
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+.stats-cursor.is-hidden {
+  display: none;
+}
+
+.stats-probe {
+  stroke: #14161c;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.stats-series {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stats-series-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  transition: background-color var(--duration-fast), color var(--duration-fast);
+}
+
+.stats-series-row:hover {
+  background: var(--surface-hover);
+}
+
+.stats-series-row.is-on {
+  color: var(--text-primary);
+}
+
+.stats-series-row.is-player {
+  font-weight: 600;
+}
+
+.stats-series-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--c);
+  background: transparent;
+}
+
+.stats-series-row.is-on .stats-series-dot,
+.stats-tip-row .stats-series-dot {
+  background: var(--c);
+}
+
+.stats-series-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stats-series-val {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.stats-tooltip {
+  position: absolute;
+  z-index: 2;
+  min-width: 150px;
+  max-width: 240px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(12, 13, 18, 0.94);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-hud);
+  pointer-events: none;
+}
+
+.stats-tooltip.is-hidden {
+  display: none;
+}
+
+.stats-tip-time {
+  margin-bottom: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.stats-tip-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 7px;
+  padding: 1.5px 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.stats-tip-row.is-player {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.stats-tip-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stats-tip-val {
+  color: var(--text-primary);
+}
+
+.stats-tip-event {
+  display: grid;
+  grid-template-columns: 12px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  padding: 1.5px 0;
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+/* Même colonne d'icône que les pastilles de pays, quelle que soit l'infobulle */
+.stats-tip-row .stats-series-dot {
+  justify-self: center;
+}
+
+.stats-tip-event .stats-ev-icon {
+  display: block;
+}
+
+.stats-tip-ev-time {
+  color: var(--text-secondary);
+}
+
+.stats-tip-row + .stats-tip-event {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+@media (max-width: 720px) {
+  .stats-chart-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 96px;
+  }
+}

@@ -1,7 +1,7 @@
 /**
- * Rôle : Envoi, suivi de route A* pondérée, transit (terre/mer, attrition diplomatique) et livraison des contingents alliés.
- * Exports : countActiveContingents, getContingentAt, inspectReinforceTarget, sendContingent, updateContingents.
- * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, ships.js.
+ * Rôle : Envoi, suivi de route A* pondérée et transit (terre/mer, attrition diplomatique) des contingents alliés.
+ * Exports : getTerrainSpeedFactor, countActiveContingents, getContingentAt, inspectReinforceTarget, sendContingent, updateContingents.
+ * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, ships.js.
  */
 
 import {
@@ -17,10 +17,11 @@ import {
   findContingentDestination,
   isWaterTile,
 } from './contingent-endpoints.js';
+import { deliverContingent, deliverHome, findHomeTile, resolveContingentActors, startContingentReturn, trackContingentStall } from './contingent-fate.js';
 import { findContingentPath } from './contingent-path.js';
 import { computeShipSpeed } from './ships.js';
 
-function getTerrainSpeedFactor(tid) {
+export function getTerrainSpeedFactor(tid) {
   return tid === TERRAIN.VALLEY ? 0.82 : tid === TERRAIN.HIGHLANDS ? 0.62
     : tid === TERRAIN.RIVER ? 0.52 : tid === TERRAIN.MOUNTAIN ? 0.38
     : tid === TERRAIN.PEAK ? 0.26 : 1.0;
@@ -100,7 +101,7 @@ export function sendContingent(state, sender, target, ratio, toast = null) {
   const check = inspectReinforceTarget(state, sender, target, ratio);
   if (!check.ok) {
     if (sender && sender.isPlayer && toast && check.shortReason) {
-      toast(`Contingent impossible · ${check.shortReason}`, { icon: 'warning', tone: 'warning' });
+      toast(`Contingent impossible · ${check.shortReason}`, { tone: 'warning', feedback: true });
     }
     return check;
   }
@@ -128,12 +129,9 @@ export function sendContingent(state, sender, target, ratio, toast = null) {
     replanTimer: 1.6, underFire: 0, firePhase: 0, violatedIds: new Set(),
   });
 
-  if (toast) {
-    if (sender.isPlayer) {
-      toast(`Contingent envoyé à ${target.name} · ${formatTroops(budget)}`, { icon: 'troops', tone: 'neutral' });
-    } else if (target.isPlayer) {
-      toast(`${sender.name} vous envoie un contingent · ${formatTroops(budget)}`, { icon: 'troops', tone: 'success' });
-    }
+  // Seul l'envoyeur est informé au départ : popup, relations et bilan n'arrivent qu'à la livraison.
+  if (toast && sender.isPlayer) {
+    toast(`Contingent envoyé à ${target.name} · ${formatTroops(budget)}`, { logOnly: true });
   }
   return { ok: true, budget };
 }
@@ -145,14 +143,15 @@ export function updateContingents(state, stepDt, toast = null) {
 
   for (let i = dip.contingents.length - 1; i >= 0; i--) {
     const c = dip.contingents[i];
-    const sender = state.getEntity(c.fromId);
-    const receiver = state.getEntity(c.toId);
-
-    if (!isDiplomaticNation(receiver) || !isDiplomaticNation(sender) || !areAllied(dip, c.fromId, c.toId)) {
-      if (sender && sender.alive) sender.troops = Math.min(sender.maxTroops, sender.troops + Math.floor(c.troops * 0.85));
+    const actors = resolveContingentActors(state, c, toast);
+    if (!actors) {
       dip.contingents.splice(i, 1);
       continue;
     }
+    // sender/receiver : paire utilisée pour l'hostilité du terrain ; dest : pays où le contingent se rend.
+    const sender = actors.a;
+    const receiver = actors.b;
+    const dest = actors.dest;
 
     c.underFire = Math.max(0, c.underFire - stepDt);
     c.firePhase = (c.firePhase || 0) + stepDt;
@@ -179,10 +178,21 @@ export function updateContingents(state, stepDt, toast = null) {
 
     if (c.mode === 'land' && c.gather > 0) c.gather = Math.max(0, c.gather - stepDt * 1.35);
 
+    const stall = trackContingentStall(c, stepDt);
+    if (stall === 'return' && !c.orphan) {
+      startContingentReturn(state, c, sender, toast, `Contingent vers ${c.toName} bloqué : demi-tour`);
+      continue;
+    }
+    if (stall !== 'ok') {
+      dip.contingents.splice(i, 1);
+      deliverHome(c, sender, toast);
+      continue;
+    }
+
     c.replanTimer -= stepDt;
     if (c.replanTimer <= 0) {
       c.replanTimer = 1.6;
-      const nextDest = findContingentDestination(state, receiver, c.x, c.y);
+      const nextDest = c.returning ? findHomeTile(state, dest, c.x, c.y) : findContingentDestination(state, dest, c.x, c.y);
       const moved = Math.hypot(nextDest.x - c.targetX, nextDest.y - c.targetY);
       if (moved > 14 || pathAheadThreatened(state, c, sender, receiver)) {
         c.targetX = nextDest.x; c.targetY = nextDest.y;
@@ -206,7 +216,7 @@ export function updateContingents(state, stepDt, toast = null) {
       if (host.relPenalty && tileOwnerId && !c.violatedIds.has(tileOwnerId)) {
         c.violatedIds.add(tileOwnerId);
         adjustRelation(dip, sender.id, tileOwnerId, -4);
-        adjustRelation(dip, receiver.id, tileOwnerId, -2);
+        if (receiver.id !== sender.id) adjustRelation(dip, receiver.id, tileOwnerId, -2);
       }
 
       if (host.dpsRate > 0) {
@@ -217,7 +227,8 @@ export function updateContingents(state, stepDt, toast = null) {
         if (c.troops < 20) {
           dip.contingents.splice(i, 1);
           if (toast && (sender.isPlayer || receiver.isPlayer)) {
-            toast(`Contingent vers ${receiver.name} décimé en zone hostile`, { icon: 'troops', tone: 'danger' });
+            const where = c.returning ? 'sur le chemin du retour' : `vers ${c.toName}`;
+            toast(`Contingent ${where} décimé en zone hostile`, { icon: 'troops', tone: 'danger' });
           }
           continue;
         }
@@ -229,19 +240,11 @@ export function updateContingents(state, stepDt, toast = null) {
     const atLastSeg = !c.path || c.segIdx >= c.path.length - 1;
     if ((finalDist <= step + 2.8 && (c.mode === 'land' || !isWaterTile(curTid))) || (atLastSeg && finalDist <= 4.2)) {
       dip.contingents.splice(i, 1);
-      const net = Math.floor(c.troops * REINFORCE_EFFICIENCY);
-      const delivered = Math.min(net, Math.max(0, receiver.maxTroops - receiver.troops));
-      const excess = net - delivered;
-      receiver.troops += delivered;
-      if (excess > 10 && sender.alive) sender.troops = Math.min(sender.maxTroops, sender.troops + excess);
-      if (delivered >= 40) {
-        const rescueMult = receiver.incomingFrom.size > 0 ? 1.35 : 1.0;
-        const relGain = Math.min(28, Math.max(4, (4 + (delivered / Math.max(300, receiver.maxTroops)) * 52) * rescueMult));
-        adjustRelation(dip, sender.id, receiver.id, relGain);
-        if (toast && receiver.isPlayer) {
-          toast(`+${formatTroops(delivered)} renforts reçus de ${sender.name}`, { icon: 'troops', tone: 'success' });
-        }
+      if (c.returning) {
+        deliverHome(c, dest, toast);
+        continue;
       }
+      if (deliverContingent(state, c, dest, toast)) dip.contingents.splice(i, 0, c);
       continue;
     }
 

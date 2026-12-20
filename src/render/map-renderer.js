@@ -33,6 +33,7 @@ export class MapRenderer {
     this._dirtyUnitPixels = [];
     this._overlaysReady = false;
     this.frontPosCache = new Map();
+    this.frontPillHits = [];
     this.allyHighlight = new AllyHighlightLayer();
     this.spawnReveal = new SpawnRevealFX();
     this.fogTransition = new FogTransitionFX();
@@ -111,6 +112,7 @@ export class MapRenderer {
     const prevMap = this.map;
     this.map = mapData;
     this.frontPosCache.clear();
+    this.frontPillHits.length = 0;
 
     if (this.fogTransition.isHoldingCanvas(this.reliefCanvas)) {
       const tmp = this.reliefCanvas;
@@ -133,6 +135,15 @@ export class MapRenderer {
     this.fogTransition.onMapReady();
   }
 
+  /** Pastille de front sous le point d'écran (x, y), ou null. */
+  getFrontPillAt(x, y) {
+    for (let i = this.frontPillHits.length - 1; i >= 0; i--) {
+      const h = this.frontPillHits[i];
+      if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+    }
+    return null;
+  }
+
   triggerSpawnReveal(engine) {
     this._ensureGameplayOverlays();
     this.spawnReveal.start(
@@ -150,12 +161,24 @@ export class MapRenderer {
 
   updateTerritoryOverlay(engine) {
     this._ensureGameplayOverlays();
+    this._paintTerritories(engine, null);
+  }
+
+  // Repeinte depuis la boucle : limitée aux blocs marqués quand la simulation le permet.
+  refreshTerritoryOverlay(engine) {
+    const fresh = !this._overlaysReady;
+    this._ensureGameplayOverlays();
+    this._paintTerritories(engine, fresh ? null : engine.getTerritoryDirtyRegion());
+  }
+
+  _paintTerritories(engine, region) {
     paintTerritoryOverlay(
       this.map,
       engine,
       this.territoryCtx,
       this.territoryImageData,
-      this.territoryU32
+      this.territoryU32,
+      region
     );
     this.allyHighlight.invalidate();
     this.spawnReveal.refreshCapturedColors(this.map, engine, this.territoryU32);
@@ -180,6 +203,7 @@ export class MapRenderer {
         this.map,
         engine.ships,
         engine.contingents,
+        engine.emissaries,
         this.unitCtx,
         this.unitImageData,
         this.unitU32,
@@ -204,7 +228,8 @@ export class MapRenderer {
     hoverTile,
     contextMarker = null,
     focusEntityId = 0,
-    now = performance.now()
+    now = performance.now(),
+    pillHold = null
   ) {
     const isTactical = engine.viewMode === 'tactical';
 
@@ -275,7 +300,9 @@ export class MapRenderer {
             viewHeight,
             camera,
             engine,
-            this.frontPosCache
+            this.frontPosCache,
+            this.frontPillHits,
+            pillHold
           );
         }
         ctx.restore();

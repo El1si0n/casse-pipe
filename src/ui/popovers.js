@@ -1,13 +1,13 @@
 /**
  * Rôle : Contrôleur des panneaux latéraux (menu compact en partie, légende, classement).
  * Exports : createPopoversController.
- * Dépendances : src/core/format.js, src/ui/legend.js.
+ * Dépendances : src/core/format.js, src/ui/legend.js (holdConfirm injecté : appui long pour abandonner).
  */
 
 import { formatTroops } from '../core/format.js';
 import { createLegendController } from './legend.js';
 
-export function createPopoversController({ dom, engine, camera, onNewMap, onGoHome, syncUIState }) {
+export function createPopoversController({ dom, engine, camera, holdConfirm, onNewMap, onGoHome, syncUIState }) {
   const legend = createLegendController(dom);
 
   function populateLegend() {
@@ -15,6 +15,7 @@ export function createPopoversController({ dom, engine, camera, onNewMap, onGoHo
   }
 
   function closeSidePopovers() {
+    holdConfirm.cancel();
     dom.ingameMenuPopover.classList.add('is-hidden');
     dom.legendPopover.classList.add('is-hidden');
     dom.rankingPopover.classList.add('is-hidden');
@@ -36,16 +37,24 @@ export function createPopoversController({ dom, engine, camera, onNewMap, onGoHo
 
   function updateRankingUI() {
     if (!engine.map || engine.state === 'MENU') return;
-    const board = engine.getLeaderboard();
+    // Classement entre nations uniquement : les tribus neutres ne sont pas des rivales pour la victoire.
+    const board = engine.getLeaderboard().filter((e) => e.type !== 'bot');
     const totalLand = Math.max(1, engine.map.totalPassableLand);
 
     const playerRankIdx = board.findIndex((e) => e.isPlayer);
-    dom.hudRankLabel.textContent = playerRankIdx !== -1 ? `#${playerRankIdx + 1}` : `#${board.length}`;
+    let rankText = '#';
+    if (playerRankIdx !== -1) rankText = `#${playerRankIdx + 1}/${board.length}`;
+    else if (engine.state === 'PLAYING') rankText = 'Éliminé';
+    dom.hudRankLabel.textContent = rankText;
+    dom.btnRanking.title =
+      playerRankIdx !== -1
+        ? `Classement : ${playerRankIdx + 1}e sur ${board.length} nations (Tab)`
+        : 'Classement des nations (Tab)';
 
     if (dom.rankingPopover.classList.contains('is-hidden')) return;
 
-    const nationAlive = board.filter((e) => e.type !== 'bot').length;
-    dom.rankingAliveCount.textContent = `${nationAlive} nations · ${board.length} actives`;
+    const nationAlive = board.length;
+    dom.rankingAliveCount.textContent = nationAlive > 1 ? `${nationAlive} nations en lice` : `${nationAlive} nation en lice`;
 
     const topRows = board.slice(0, 6);
     if (!topRows.some((e) => e.isPlayer) && playerRankIdx !== -1) {
@@ -121,12 +130,12 @@ export function createPopoversController({ dom, engine, camera, onNewMap, onGoHo
     }
   });
 
-  dom.btnMenuNewmap.addEventListener('click', () => {
+  holdConfirm.bindButton(dom.btnMenuNewmap, () => {
     closeSidePopovers();
     onNewMap();
   });
 
-  dom.btnMenuHome.addEventListener('click', () => {
+  holdConfirm.bindButton(dom.btnMenuHome, () => {
     closeSidePopovers();
     onGoHome();
   });

@@ -1,10 +1,10 @@
 /**
  * Rôle : Constantes globales de simulation, version du jeu, seuils tactiques, paliers de vitesse et voisinages.
- * Exports : GAME_VERSION, SEA_LEVEL, TICK_STEP, VICTORY_LAND_RATIO, SPEED_STEPS, constantes navales/UI, DX4/DY4, HYDRO_*, NAVAL_*.
+ * Exports : GAME_VERSION, SEA_LEVEL, TICK_STEP, VICTORY_LAND_RATIO, SPEED_STEPS, *_ORDER, constantes navales/débarquement/UI, DX4/DY4, HYDRO_*, NAVAL_*.
  * Dépendances : aucune.
  */
 
-export const GAME_VERSION = '0.1.3';
+export const GAME_VERSION = '0.1.25';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;
@@ -16,12 +16,20 @@ export const MIN_ATTACK_TROOPS = 25;
 export const ATTACK_RATIO_MIN = 0.1;
 export const ATTACK_RATIO_MAX = 0.9;
 export const ATTACK_RATIO_STEP = 0.05;
-export const SHIP_SPEED = 11.2;
+export const SHIP_SPEED = 9.4;
+// Débarquement : pertes à l'accostage (part des troupes perdue) et taille maximale de la tête de pont
+export const LANDING_LOSS_ENEMY = 0.15;
+export const LANDING_LOSS_FREE = 0.08;
+export const BEACHHEAD_MAX_ENEMY = 14;
+export const BEACHHEAD_MAX_FREE = 18;
+// Appui long sur une pastille de front pour arrêter l'offensive (ms)
+export const FRONT_STOP_HOLD_MS = 420;
 export const SPEED_STEPS = [0.5, 1, 2];
 
 export const MAX_INLAND_ENCLAVE = 260;
 export const MAX_ENCIRCLED_POCKET = 360;
 
+export const ARCHETYPE_ORDER = ['continents', 'archipelago', 'pangea', 'fjords'];
 export const SIZE_ORDER = ['compact', 'standard', 'large'];
 export const DIFF_ORDER = ['calm', 'normal', 'hard'];
 export const SEED_WORDS = ['ALPES', 'NORD', 'FJORD', 'DELTA', 'CREST', 'RIFT', 'ATLAS', 'VAL'];

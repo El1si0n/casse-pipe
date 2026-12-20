@@ -1,11 +1,12 @@
 /**
  * Rôle : Gestion élémentaire des entités (création, reset, possession de tuiles, stats, alertes).
  * Exports : createEntityRecord, resetEntityState, wipeEntityTiles, assignTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
- * Dépendances : src/config/factions.js, src/config/terrain.js.
+ * Dépendances : src/config/factions.js, src/config/terrain.js, match-record.js.
  */
 
 import { BOT_GROWTH_MULT, brightenRGB, DIFFICULTY_PRESETS } from '../config/factions.js';
 import { getTerrainMeta } from '../config/terrain.js';
+import { noteTileTransfer } from './match-record.js';
 
 export function createEntityRecord(state, { id, name, type, isPlayer = false, palette }) {
   const w = state.map.width;
@@ -46,6 +47,7 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     compCounts: new Map(),
     aiTimer: openMin + state.rng() * (openMax - openMin),
     incomingFrom: new Map(),
+    announcedAttacks: new Map(),
     botMaxTiles: 760 + Math.floor(state.rng() * 680),
     personality: 0.78 + state.rng() * 0.44,
     archetype: null,
@@ -76,6 +78,7 @@ export function resetEntityState(ent, mapWidth, mapHeight) {
   ent.waves = [];
   ent.compCounts.clear();
   ent.incomingFrom.clear();
+  ent.announcedAttacks.clear();
 }
 
 export function wipeEntityTiles(state, ent) {
@@ -95,6 +98,7 @@ export function wipeEntityTiles(state, ent) {
 export function assignTile(state, idx, x, y, newOwner) {
   const prevId = state.ownerGrid[idx];
   if (prevId === newOwner.id) return;
+  if (state.state === 'PLAYING') noteTileTransfer(state.record, prevId, newOwner);
 
   const capW = getTerrainMeta(state.map.terrain[idx]).capWeight || 1.0;
   const compId = state.map.landComponent ? state.map.landComponent[idx] : 0;
@@ -135,7 +139,7 @@ export function assignTile(state, idx, x, y, newOwner) {
   if (y < newOwner.minY) newOwner.minY = y;
   if (y > newOwner.maxY) newOwner.maxY = y;
 
-  state.territoryDirty = true;
+  state.markDirtyTile(x, y);
 }
 
 export function recomputeEntityStats(state, ent) {

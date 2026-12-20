@@ -1,0 +1,316 @@
+/**
+ * Rôle : Fenêtre flottante des statistiques (en-tête déplaçable, onglets à curseur glissant, agrandissement animé, poignée, barres de défilement discrètes).
+ * Portée : .stats-window, .stats-head, .stats-title*, .stats-grip, .stats-tabs, .stats-tab, .stats-pill, .stats-icon-*, .stats-refresh, .stats-body, .stats-pane, .stats-resize.
+ * Dépendances : styles/tokens.css, styles/base.css (.glass-surface), src/ui/floating-window.js, src/ui/sliding-pill.js.
+ */
+
+.stats-window {
+  --morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 31;
+  transform-origin: 0 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--surface-glass-strong);
+  box-shadow: var(--shadow-card), var(--highlight-top);
+  pointer-events: auto;
+  overflow: hidden;
+  transition:
+    opacity 200ms var(--ease-apple),
+    translate 260ms var(--morph-ease),
+    scale 260ms var(--morph-ease),
+    visibility 0s;
+}
+
+.stats-window.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  translate: 0 10px;
+  scale: 0.985;
+  transition:
+    opacity 160ms var(--ease-apple),
+    translate 200ms var(--ease-apple),
+    scale 200ms var(--ease-apple),
+    visibility 0s 200ms;
+}
+
+.stats-window.is-maximized {
+  border-radius: var(--radius-md);
+}
+
+.stats-window.is-interacting {
+  transition: none;
+  user-select: none;
+}
+
+.stats-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--border-hairline);
+  cursor: grab;
+  touch-action: none;
+  flex: 0 0 auto;
+}
+
+.stats-window.is-interacting .stats-head {
+  cursor: grabbing;
+}
+
+.stats-window.is-maximized .stats-head {
+  cursor: default;
+}
+
+/* Titre : simple étiquette avec poignée, rien qui ressemble à un bouton */
+.stats-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--text-tertiary);
+}
+
+.stats-grip {
+  flex: 0 0 auto;
+  opacity: 0.7;
+  transition: opacity var(--duration-fast);
+}
+
+.stats-head:hover .stats-grip {
+  opacity: 1;
+}
+
+.stats-window.is-maximized .stats-grip {
+  opacity: 0.25;
+}
+
+.stats-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+/* Pistes d'onglets (en-tête et barre d'outils) : creusées, curseur ivoire glissant */
+.stats-tabs,
+.stats-seg {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(6, 7, 10, 0.6);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border-hairline);
+  cursor: default;
+}
+
+.stats-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  background: #f5f5f7;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+  transition: opacity 180ms var(--ease-apple);
+}
+
+.stats-tab,
+.stats-seg-btn {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition:
+    color 240ms var(--ease-apple),
+    transform 160ms var(--ease-apple);
+}
+
+.stats-tab:hover,
+.stats-seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.stats-tab:active,
+.stats-seg-btn:active {
+  transform: scale(0.96);
+}
+
+.stats-tab.is-active,
+.stats-seg-btn.is-active {
+  color: #090c11;
+  background: #f5f5f7;
+}
+
+.has-pill > .stats-tab.is-active,
+.has-pill > .stats-seg-btn.is-active {
+  background: transparent;
+}
+
+.stats-head-actions {
+  justify-self: end;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.stats-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.stats-icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.stats-icon-restore,
+.stats-icon-btn[aria-pressed='true'] .stats-icon-expand {
+  display: none;
+}
+
+.stats-icon-btn[aria-pressed='true'] .stats-icon-restore {
+  display: block;
+}
+
+.stats-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.stats-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 14px;
+}
+
+.stats-pane.is-hidden {
+  display: none;
+}
+
+.stats-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background:
+    linear-gradient(135deg, transparent 55%, rgba(255, 255, 255, 0.2) 55%, rgba(255, 255, 255, 0.2) 62%, transparent 62%),
+    linear-gradient(135deg, transparent 72%, rgba(255, 255, 255, 0.2) 72%, rgba(255, 255, 255, 0.2) 79%, transparent 79%);
+}
+
+.stats-window.is-maximized .stats-resize {
+  display: none;
+}
+
+/* Barres de défilement : fines, sans flèches, révélées au survol de la zone */
+.stats-window ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.stats-window ::-webkit-scrollbar-track,
+.stats-window ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.stats-window ::-webkit-scrollbar-button {
+  display: none;
+}
+
+.stats-window ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.07) padding-box;
+}
+
+.stats-window :hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.stats-window ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .stats-window * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+}
+
+/* Repère de fraîcheur des données : grisé tant que rien n'a changé, éclairé quand la partie a avancé */
+.stats-refresh {
+  height: 26px;
+  margin-right: 4px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  transition:
+    color var(--duration-fast),
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+.stats-refresh:disabled {
+  cursor: default;
+}
+
+.stats-refresh:disabled svg {
+  opacity: 0.45;
+}
+
+.stats-refresh.is-stale {
+  color: var(--text-primary);
+  background: var(--surface-control);
+  border-color: var(--border-strong);
+}
+
+.stats-refresh.is-stale:hover {
+  background: var(--surface-hover);
+}
+
+.stats-refresh.is-stale:active svg {
+  transform: rotate(-120deg);
+  transition: transform 200ms var(--ease-apple);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-window {
+    transition: none;
+  }
+}

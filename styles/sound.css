@@ -1,0 +1,62 @@
+/**
+ * Rôle : Contrôles du son (volumes du menu en partie et bouton sourdine de l'écran titre), masqués tant qu'aucun son n'est branché.
+ * Portée : .menu-sound*, .title-top-right, .title-sound-btn, .sound-icon-*.
+ * Dépendances : styles/tokens.css, styles/popovers.css, styles/hud-dock.css (.apple-slider).
+ */
+
+.menu-sound {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0;
+}
+
+.menu-sound-row {
+  height: 28px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.apple-slider.menu-sound-slider {
+  width: 96px;
+}
+
+.title-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title-sound-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: color var(--duration-fast) var(--ease-apple);
+}
+
+.title-sound-btn[hidden] {
+  display: none;
+}
+
+.title-sound-btn:hover {
+  color: var(--text-primary);
+}
+
+.title-sound-btn .sound-icon-off,
+.title-sound-btn.is-muted .sound-icon-on {
+  display: none;
+}
+
+.title-sound-btn.is-muted .sound-icon-off {
+  display: block;
+}

@@ -1,123 +1,196 @@
 /**
- * Rôle : Contrôleur DOM des propositions diplomatiques entrantes (alliances et renouvellements).
+ * Rôle : Cartes de décision diplomatique (offres d'alliance, renouvellements proposés, alliances en fin de course) avec barre de temps.
  * Exports : createDiplomacyUIController.
- * Dépendances : aucune (DOM navigateur).
+ * Dépendances : src/config/diplomacy.js, src/ui/entity-links.js (fourni par l'appelant).
  */
 
-export function createDiplomacyUIController({ dom, app, camera, engine, onResolved }) {
-  const cardsById = new Map();
+import { ALLIANCE_RENEW_WINDOW, PROPOSAL_LIFETIME } from '../config/diplomacy.js';
+
+const MAX_VISIBLE = 2;
+
+export function createDiplomacyUIController({ dom, app, engine, linker, onResolved }) {
+  const cardsByKey = new Map();
+  // Alliances que le joueur a choisi de laisser expirer : allyId -> temps de jeu de fin
+  const dismissedUntil = new Map();
+  let visibleCount = 0;
 
   function clear() {
-    cardsById.clear();
+    cardsByKey.clear();
+    dismissedUntil.clear();
+    visibleCount = 0;
     if (app) app.hoveredOfferEntityId = 0;
-    dom.diplomacyOffers.innerHTML = '';
-    dom.diplomacyOffers.classList.add('is-hidden');
+    dom.diplomacyOffers.textContent = '';
+    dom.decisionMore.classList.add('is-hidden');
   }
 
-  function createOfferCard(offer) {
+  function resolved() {
+    sync();
+    if (onResolved) onResolved();
+  }
+
+  function dismissAlliance(allyId, remaining) {
+    dismissedUntil.set(allyId, engine.elapsedSeconds + remaining + 1);
+  }
+
+  function createCard(decision) {
+    const ent = engine.getEntity(decision.entityId);
     const card = document.createElement('div');
-    card.className = 'dip-offer-card glass-surface';
-    card.dataset.offerId = String(offer.id);
+    card.className = `dip-offer-card glass-surface is-${decision.kind}`;
 
-    const desc =
-      offer.kind === 'renewal'
-        ? 'Souhaite renouveler votre alliance'
-        : 'Propose une alliance';
+    const top = document.createElement('div');
+    top.className = 'dip-offer-top';
+    if (ent) top.appendChild(linker.createLink(ent, null, true));
 
-    card.innerHTML = `
-      <div class="dip-offer-top">
-        <button type="button" class="dip-offer-sender" title="Centrer sur ${offer.fromName}">
-          <span class="dip-offer-dot" style="background:${offer.fromHex}"></span>
-          <span class="dip-offer-name">${offer.fromName}</span>
-        </button>
-        <span class="dip-offer-timer tabular">${Math.ceil(offer.remaining)}s</span>
-      </div>
-      <div class="dip-offer-desc">${desc}</div>
-      <div class="dip-offer-actions">
-        <button type="button" class="dip-offer-btn is-accept">Accepter</button>
-        <button type="button" class="dip-offer-btn is-decline">Refuser</button>
-      </div>
-    `;
+    const desc = document.createElement('div');
+    desc.className = 'dip-offer-desc';
 
-    const senderBtn = card.querySelector('.dip-offer-sender');
-    const timerEl = card.querySelector('.dip-offer-timer');
-    const acceptBtn = card.querySelector('.is-accept');
-    const declineBtn = card.querySelector('.is-decline');
+    const bar = document.createElement('div');
+    bar.className = 'dip-offer-bar';
+    const barFill = document.createElement('span');
+    barFill.className = 'dip-offer-bar-fill';
+    bar.appendChild(barFill);
 
-    card.addEventListener('pointerenter', () => {
-      if (app) app.hoveredOfferEntityId = offer.fromId;
-    });
-    card.addEventListener('pointerleave', () => {
-      if (app && app.hoveredOfferEntityId === offer.fromId) {
-        app.hoveredOfferEntityId = 0;
-      }
-    });
+    const hint = document.createElement('div');
+    hint.className = 'dip-offer-hint';
 
-    senderBtn.addEventListener('click', () => {
-      const ent = engine.getEntity(offer.fromId);
-      if (ent && ent.alive && camera) {
-        camera.centerOn(ent.labelX || ent.centerX, ent.labelY || ent.centerY, Math.max(camera.zoom, 2.2));
-      }
-    });
+    const actions = document.createElement('div');
+    actions.className = 'dip-offer-actions';
+    const primary = document.createElement('button');
+    primary.type = 'button';
+    primary.className = 'dip-offer-btn is-accept';
+    const secondary = document.createElement('button');
+    secondary.type = 'button';
+    secondary.className = 'dip-offer-btn is-decline';
+    actions.append(primary, secondary);
 
-    acceptBtn.addEventListener('click', () => {
-      if (app && app.hoveredOfferEntityId === offer.fromId) app.hoveredOfferEntityId = 0;
-      engine.respondToDiplomacyOffer(offer.id, true);
-      sync();
-      if (onResolved) onResolved();
-    });
-    declineBtn.addEventListener('click', () => {
-      if (app && app.hoveredOfferEntityId === offer.fromId) app.hoveredOfferEntityId = 0;
-      engine.respondToDiplomacyOffer(offer.id, false);
-      sync();
-      if (onResolved) onResolved();
-    });
+    card.append(top, desc, bar, hint, actions);
+    card.addEventListener('pointerenter', () => linker.setHovered(decision.entityId));
+    card.addEventListener('pointerleave', () => linker.clearHovered(decision.entityId));
 
-    return { card, timerEl, fromId: offer.fromId };
+    const entry = { card, desc, barFill, hint, primary, secondary, decision };
+    primary.addEventListener('click', () => onPrimary(entry));
+    secondary.addEventListener('click', () => onSecondary(entry));
+    return entry;
+  }
+
+  function onPrimary(entry) {
+    const d = entry.decision;
+    linker.clearHovered(d.entityId);
+    if (d.kind === 'expiring') {
+      if (d.cooldownRemaining > 0) return;
+      engine.proposePlayerAlliance(d.entityId);
+    } else {
+      engine.respondToDiplomacyOffer(d.offerId, true);
+    }
+    resolved();
+  }
+
+  function onSecondary(entry) {
+    const d = entry.decision;
+    linker.clearHovered(d.entityId);
+    if (d.kind === 'expiring') {
+      dismissAlliance(d.entityId, d.remaining);
+    } else {
+      if (d.kind === 'renewal') dismissAlliance(d.entityId, d.allianceRemaining);
+      engine.respondToDiplomacyOffer(d.offerId, false);
+    }
+    resolved();
+  }
+
+  function paint(entry) {
+    const d = entry.decision;
+    const secs = Math.max(1, Math.ceil(d.kind === 'expiring' ? d.remaining : d.allianceRemaining));
+    let ratio;
+    if (d.kind === 'alliance') {
+      entry.desc.textContent = 'Propose une alliance';
+      entry.hint.textContent = 'Sans réponse : refusée';
+      entry.primary.textContent = 'Accepter';
+      entry.secondary.textContent = 'Refuser';
+      ratio = d.remaining / PROPOSAL_LIFETIME;
+    } else if (d.kind === 'renewal') {
+      entry.desc.textContent = `Propose de renouveler · fin dans ${secs} s`;
+      entry.hint.textContent = 'Sans réponse : l’alliance expire';
+      entry.primary.textContent = 'Accepter';
+      entry.secondary.textContent = 'Laisser expirer';
+      ratio = d.remaining / PROPOSAL_LIFETIME;
+    } else {
+      entry.desc.textContent = `Votre alliance prend fin dans ${secs} s`;
+      entry.hint.textContent = '';
+      const waiting = d.cooldownRemaining > 0;
+      entry.primary.disabled = waiting;
+      entry.primary.textContent = waiting ? `Refusé · ${Math.ceil(d.cooldownRemaining)} s` : 'Renouveler';
+      entry.secondary.textContent = 'Ignorer';
+      ratio = d.remaining / ALLIANCE_RENEW_WINDOW;
+    }
+    entry.hint.classList.toggle('is-hidden', !entry.hint.textContent);
+    entry.barFill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio)).toFixed(3)})`;
+  }
+
+  function collectDecisions() {
+    const now = engine.elapsedSeconds;
+    const list = [];
+    const offers = engine.getPendingDiplomacyOffers();
+    for (let i = 0; i < offers.length; i++) {
+      const o = offers[i];
+      list.push({
+        key: `offer:${o.id}`,
+        kind: o.kind === 'renewal' ? 'renewal' : 'alliance',
+        offerId: o.id,
+        entityId: o.fromId,
+        remaining: o.remaining,
+        allianceRemaining: o.allianceRemaining,
+      });
+    }
+    const expiring = engine.getExpiringPlayerAlliances();
+    for (let i = 0; i < expiring.length; i++) {
+      const a = expiring[i];
+      if ((dismissedUntil.get(a.allyId) || 0) > now) continue;
+      list.push({
+        key: `expiring:${a.allyId}`,
+        kind: 'expiring',
+        entityId: a.allyId,
+        remaining: a.remaining,
+        cooldownRemaining: a.cooldownRemaining,
+      });
+    }
+    return list;
   }
 
   function sync() {
     if (engine.state !== 'PLAYING' || !engine.player || !engine.player.alive) {
-      if (cardsById.size > 0 || !dom.diplomacyOffers.classList.contains('is-hidden')) {
-        clear();
-      }
+      if (cardsByKey.size > 0) clear();
       return;
     }
 
-    const offers = engine.getPendingDiplomacyOffers();
-    if (offers.length === 0) {
-      if (cardsById.size > 0 || !dom.diplomacyOffers.classList.contains('is-hidden')) {
-        clear();
-      }
-      return;
-    }
+    const decisions = collectDecisions();
+    const visible = decisions.slice(0, MAX_VISIBLE);
+    const activeKeys = new Set();
 
-    dom.diplomacyOffers.classList.remove('is-hidden');
-    const activeIds = new Set();
-
-    for (let i = 0; i < offers.length; i++) {
-      const offer = offers[i];
-      activeIds.add(offer.id);
-      let entry = cardsById.get(offer.id);
+    for (let i = 0; i < visible.length; i++) {
+      const d = visible[i];
+      activeKeys.add(d.key);
+      let entry = cardsByKey.get(d.key);
       if (!entry) {
-        entry = createOfferCard(offer);
-        cardsById.set(offer.id, entry);
+        entry = createCard(d);
+        cardsByKey.set(d.key, entry);
         dom.diplomacyOffers.appendChild(entry.card);
-      } else {
-        entry.timerEl.textContent = `${Math.max(1, Math.ceil(offer.remaining))}s`;
       }
+      entry.decision = d;
+      paint(entry);
     }
 
-    for (const [id, entry] of Array.from(cardsById.entries())) {
-      if (!activeIds.has(id)) {
-        if (app && app.hoveredOfferEntityId === entry.fromId) {
-          app.hoveredOfferEntityId = 0;
-        }
-        entry.card.remove();
-        cardsById.delete(id);
-      }
+    for (const [key, entry] of Array.from(cardsByKey.entries())) {
+      if (activeKeys.has(key)) continue;
+      linker.clearHovered(entry.decision.entityId);
+      entry.card.remove();
+      cardsByKey.delete(key);
     }
+
+    visibleCount = visible.length;
+    const hidden = decisions.length - visible.length;
+    dom.decisionMore.textContent = hidden > 0 ? `+${hidden} en attente` : '';
+    dom.decisionMore.classList.toggle('is-hidden', hidden <= 0);
   }
 
-  return { sync, clear };
+  return { sync, clear, getVisibleCount: () => visibleCount };
 }

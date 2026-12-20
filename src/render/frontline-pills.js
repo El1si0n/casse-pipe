@@ -1,13 +1,14 @@
 /**
- * Rôle : Rendu des pastilles tactiques nettes par front (lissage, anti-chevauchement, style Apple Dark).
+ * Rôle : Rendu des pastilles tactiques par front (lissage, anti-chevauchement, fond léger, remplissage d'appui long) et zones cliquables.
  * Exports : renderFrontlineReadouts.
- * Dépendances : src/core/format.js.
+ * Dépendances : src/core/format.js, src/config/constants.js.
  */
 
+import { FRONT_STOP_HOLD_MS } from '../config/constants.js';
 import { formatTroops } from '../core/format.js';
 
 const FONT_NUM = '600 11.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif';
-const PILL_H = 20;
+const PILL_H = 18;
 
 function resolveSmoothedPositions(fronts, prevCache) {
   const pool = [];
@@ -81,7 +82,9 @@ function separateOverlappingPills(items, viewHeight) {
   }
 }
 
-export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engine, frontPosCache) {
+// hits reçoit les zones cliquables des pastilles ; hold = { key, t0 } pendant un appui long en cours.
+export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engine, frontPosCache, hits, hold) {
+  hits.length = 0;
   const fronts = engine.getPlayerFronts().filter((f) => f.type === 'combat');
   if (fronts.length === 0) {
     frontPosCache.clear();
@@ -95,7 +98,7 @@ export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engi
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const padX = 8;
+  const padX = 6;
   const items = [];
   for (let i = 0; i < fronts.length; i++) {
     const f = fronts[i];
@@ -120,6 +123,8 @@ export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engi
       pillH: PILL_H,
       label,
       color,
+      key: f.key,
+      waveIds: f.playerWaveIds || [],
     });
   }
 
@@ -131,11 +136,21 @@ export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engi
 
     ctx.beginPath();
     ctx.roundRect(rx, ry, pillW, pillH, pillH * 0.5);
-    ctx.fillStyle = 'rgba(10, 12, 17, 0.62)';
+    ctx.fillStyle = 'rgba(10, 12, 17, 0.28)';
     ctx.fill();
     ctx.lineWidth = 0.75;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
     ctx.stroke();
+
+    if (hold && hold.key === it.key) {
+      const k = Math.min(1, (performance.now() - hold.t0) / FRONT_STOP_HOLD_MS);
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(245, 245, 247, 0.5)';
+      ctx.fillRect(rx, ry, pillW * k, pillH);
+      ctx.restore();
+    }
+    hits.push({ key: it.key, waveIds: it.waveIds, x: rx, y: ry, w: pillW, h: pillH });
 
     ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
     ctx.shadowBlur = 4;

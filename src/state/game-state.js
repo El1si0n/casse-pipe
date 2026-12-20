@@ -1,7 +1,7 @@
 /**
- * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie).
+ * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie, compte rendu, blocs à repeindre).
  * Exports : GameState.
- * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js.
+ * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, match-record.js.
  */
 
 import { MAX_INLAND_ENCLAVE } from '../config/constants.js';
@@ -9,6 +9,10 @@ import { getPlayerPalette } from '../config/factions.js';
 import { createRng, hashSeed } from '../core/noise.js';
 import { createDiplomacyState } from './diplomacy-store.js';
 import { createEntityRecord, resetEntityState } from './entity-store.js';
+import { createMatchRecord } from './match-record.js';
+
+// Blocs de 32 px pour la repeinte partielle du calque des territoires.
+const DIRTY_BLOCK_SHIFT = 5;
 
 export class GameState {
   constructor() {
@@ -36,7 +40,13 @@ export class GameState {
     this.outcomeDismissed = false;
     this.eliminatedByPlayer = 0;
 
+    // territoryDirty : repeinte complète ; territoryPartialDirty : seuls les blocs marqués.
     this.territoryDirty = false;
+    this.territoryPartialDirty = false;
+    this.dirtyBlocks = null;
+    this.dirtyBlockCols = 0;
+    this.dirtyBlockRows = 0;
+    this._dirtyRegion = { blocks: null, cols: 0, rows: 0, shift: DIRTY_BLOCK_SHIFT };
     this._tickAccum = 0;
     this._simTick = 0;
     this._nextWaveId = 1;
@@ -50,6 +60,7 @@ export class GameState {
     this.ships = [];
     this._nextShipId = 1;
     this.diplomacy = createDiplomacyState();
+    this.record = createMatchRecord();
   }
 
   getEntity(id) {
@@ -86,6 +97,58 @@ export class GameState {
     }
     this._enclaveStamp = 1;
     this._playBuffersDirty = false;
+
+    const cols = (this.map.width + (1 << DIRTY_BLOCK_SHIFT) - 1) >> DIRTY_BLOCK_SHIFT;
+    const rows = (this.map.height + (1 << DIRTY_BLOCK_SHIFT) - 1) >> DIRTY_BLOCK_SHIFT;
+    if (!this.dirtyBlocks || this.dirtyBlockCols !== cols || this.dirtyBlockRows !== rows) {
+      this.dirtyBlocks = new Uint8Array(cols * rows);
+      this.dirtyBlockCols = cols;
+      this.dirtyBlockRows = rows;
+    }
+    this.territoryDirty = true;
+  }
+
+  // Changement de propriétaire en (x, y) : le pixel et le liseré de ses 4 voisins peuvent changer.
+  markDirtyTile(x, y) {
+    const blocks = this.dirtyBlocks;
+    if (!blocks) return;
+    const w = this.map.width;
+    const h = this.map.height;
+    const bx0 = (x > 0 ? x - 1 : 0) >> DIRTY_BLOCK_SHIFT;
+    const bx1 = (x < w - 1 ? x + 1 : x) >> DIRTY_BLOCK_SHIFT;
+    const by0 = (y > 0 ? y - 1 : 0) >> DIRTY_BLOCK_SHIFT;
+    const by1 = (y < h - 1 ? y + 1 : y) >> DIRTY_BLOCK_SHIFT;
+    for (let by = by0; by <= by1; by++) {
+      for (let bx = bx0; bx <= bx1; bx++) blocks[by * this.dirtyBlockCols + bx] = 1;
+    }
+    this.territoryPartialDirty = true;
+  }
+
+  // Changement de chaleur seul : seul le pixel lui-même change.
+  markDirtyIndex(idx) {
+    const blocks = this.dirtyBlocks;
+    if (!blocks) return;
+    const w = this.map.width;
+    const x = idx % w;
+    const y = (idx / w) | 0;
+    blocks[(y >> DIRTY_BLOCK_SHIFT) * this.dirtyBlockCols + (x >> DIRTY_BLOCK_SHIFT)] = 1;
+    this.territoryPartialDirty = true;
+  }
+
+  // Région à repeindre : null pour une repeinte complète, sinon la grille de blocs marqués.
+  getDirtyRegion() {
+    if (this.territoryDirty || !this.dirtyBlocks) return null;
+    const r = this._dirtyRegion;
+    r.blocks = this.dirtyBlocks;
+    r.cols = this.dirtyBlockCols;
+    r.rows = this.dirtyBlockRows;
+    return r;
+  }
+
+  clearTerritoryDirty() {
+    this.territoryDirty = false;
+    this.territoryPartialDirty = false;
+    if (this.dirtyBlocks) this.dirtyBlocks.fill(0);
   }
 
   initMapBuffers(
@@ -118,6 +181,7 @@ export class GameState {
     this.ships = [];
     this._nextShipId = 1;
     this.diplomacy = createDiplomacyState();
+    this.record = createMatchRecord();
 
     this.player = createEntityRecord(this, {
       id: 1,
@@ -143,6 +207,7 @@ export class GameState {
     this._playBuffersDirty = true;
     this.ships = [];
     this.diplomacy = createDiplomacyState();
+    this.record = createMatchRecord();
     this.entities = [this.player];
     this.entityById.clear();
     this.entityById.set(1, this.player);

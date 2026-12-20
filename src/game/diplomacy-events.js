@@ -1,6 +1,6 @@
 /**
- * Rôle : Réactions diplomatiques en combat, inspection de cible UI et mise à jour périodique.
- * Exports : getAttitudeLabel, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
+ * Rôle : Réactions diplomatiques en combat, inspection UI (cible, alliances à renouveler) et mise à jour périodique.
+ * Exports : getAttitudeLabel, listExpiringPlayerAlliances, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
  * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, diplomacy-dilemma.js.
  */
 
@@ -30,6 +30,7 @@ import {
   getRelation,
   getTraitorRemaining,
   getTruce,
+  hasPendingEmissary,
   isDiplomaticNation,
   isTraitor,
   pairKey,
@@ -54,6 +55,31 @@ export function getAttitudeLabel(rel) {
   if (rel <= -32) return 'Hostile';
   if (rel <= -12) return 'Méfiant';
   return 'Neutre';
+}
+
+// Alliances du joueur entrées dans la fenêtre de renouvellement sans offre IA en attente
+export function listExpiringPlayerAlliances(state) {
+  const player = state.player;
+  if (!player || !player.alive || countAliveNations(state) <= 2) return [];
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  const out = [];
+  for (const alliance of dip.alliances.values()) {
+    if (alliance.a !== player.id && alliance.b !== player.id) continue;
+    const remaining = alliance.expiresAt - now;
+    if (remaining <= 0 || remaining > ALLIANCE_RENEW_WINDOW) continue;
+    const allyId = alliance.a === player.id ? alliance.b : alliance.a;
+    if (dip.offers.some((o) => o.fromId === allyId && o.toId === player.id)) continue;
+    const ally = state.getEntity(allyId);
+    if (!ally || !ally.alive) continue;
+    const cdUntil = dip.cooldowns.get(dirKey(player.id, allyId)) || 0;
+    out.push({
+      allyId,
+      remaining,
+      cooldownRemaining: Math.max(0, cdUntil - now),
+    });
+  }
+  return out;
 }
 
 export function inspectDiplomacyTarget(state, targetId) {
@@ -86,6 +112,7 @@ export function inspectDiplomacyTarget(state, targetId) {
     else if (allyIds.length >= MAX_ALLIES) proposeMeta = 'Complet';
     else if (countAliveNations(state) <= 2) proposeMeta = 'Duel final';
     else if (isActivelyAtWar(player, target)) proposeMeta = 'En guerre';
+    else if (hasPendingEmissary(dip, player.id, target.id)) proposeMeta = 'Émissaire en route';
     else {
       const evalRes = evaluateAllianceAcceptance(state, player, target, false);
       canPropose = evalRes.chance > 0;

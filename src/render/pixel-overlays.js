@@ -1,11 +1,11 @@
 /**
- * Rôle : Mise à jour des overlays pixels (territoires, chaleur combat jaune→rouge, navires et contingents).
+ * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, chaleur combat jaune→rouge, navires, contingents et émissaires).
  * Exports : paintTerritoryOverlay, paintUnitOverlay.
  * Dépendances : src/core/format.js, src/render/unit-sprites.js.
  */
 
 import { packRGBA } from '../core/format.js';
-import { paintBoatSprite, paintLandContingent } from './unit-sprites.js';
+import { paintBoatSprite, paintEmissary, paintLandContingent } from './unit-sprites.js';
 
 const COMBAT_HEAT_LUT = (() => {
   const stops = [
@@ -35,14 +35,10 @@ const COMBAT_HEAT_LUT = (() => {
   return lut;
 })();
 
-export function paintTerritoryOverlay(map, engine, territoryCtx, territoryImageData, territoryU32) {
-  if (!map || !engine || !engine.ownerGrid) return;
-  const { width, height } = map;
-  const owner = engine.ownerGrid;
-  const frontHeat = engine.frontHeat;
-  const clashGrid = engine.clashGrid;
-  territoryU32.fill(0);
+// Au-delà de cette part de blocs marqués, une repeinte complète (un seul envoi) coûte moins cher.
+const PARTIAL_PAINT_MAX_SHARE = 0.55;
 
+function buildTerritoryLUTs(engine) {
   let maxId = 1;
   for (let i = 0; i < engine.entities.length; i++) {
     if (engine.entities[i].id > maxId) maxId = engine.entities[i].id;
@@ -62,13 +58,26 @@ export function paintTerritoryOverlay(map, engine, territoryCtx, territoryImageD
     borderLUT[ent.id] = packRGBA(p.border[0], p.border[1], p.border[2], borderAlpha);
     waveLUT[ent.id] = packRGBA(p.wave[0], p.wave[1], p.wave[2], 252);
   }
+  return { fillLUT, borderLUT, waveLUT };
+}
 
-  for (let y = 0; y < height; y++) {
+// Peint le rectangle [x0, x1) × [y0, y1) ; les pixels sans propriétaire sont remis à zéro.
+function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
+  const { width, height } = map;
+  const owner = engine.ownerGrid;
+  const frontHeat = engine.frontHeat;
+  const clashGrid = engine.clashGrid;
+  const { fillLUT, borderLUT, waveLUT } = luts;
+
+  for (let y = y0; y < y1; y++) {
     const row = y * width;
-    for (let x = 0; x < width; x++) {
+    for (let x = x0; x < x1; x++) {
       const idx = row + x;
       const id = owner[idx];
-      if (id === 0) continue;
+      if (id === 0) {
+        territoryU32[idx] = 0;
+        continue;
+      }
 
       const clash = clashGrid[idx];
       if (clash > 0) {
@@ -87,11 +96,52 @@ export function paintTerritoryOverlay(map, engine, territoryCtx, territoryImageD
       else territoryU32[idx] = fillLUT[id];
     }
   }
-
-  territoryCtx.putImageData(territoryImageData, 0, 0);
 }
 
-export function paintUnitOverlay(map, ships, contingents, unitCtx, unitImageData, unitU32, dirtyPixels) {
+function countDirtyBlocks(blocks) {
+  let n = 0;
+  for (let i = 0; i < blocks.length; i++) n += blocks[i];
+  return n;
+}
+
+// region : null pour tout repeindre, sinon { blocks, cols, rows, shift } (blocs marqués à 1).
+export function paintTerritoryOverlay(map, engine, territoryCtx, territoryImageData, territoryU32, region = null) {
+  if (!map || !engine || !engine.ownerGrid) return;
+  const { width, height } = map;
+  const luts = buildTerritoryLUTs(engine);
+
+  const usePartial =
+    region && region.blocks && countDirtyBlocks(region.blocks) <= region.blocks.length * PARTIAL_PAINT_MAX_SHARE;
+
+  if (!usePartial) {
+    paintTerritoryRect(map, engine, territoryU32, luts, 0, 0, width, height);
+    territoryCtx.putImageData(territoryImageData, 0, 0);
+    return;
+  }
+
+  const { blocks, cols, rows, shift } = region;
+  const size = 1 << shift;
+  for (let by = 0; by < rows; by++) {
+    let bx = 0;
+    while (bx < cols) {
+      if (!blocks[by * cols + bx]) {
+        bx++;
+        continue;
+      }
+      // Fusion des blocs consécutifs d'une même rangée en un seul envoi.
+      const runStart = bx;
+      while (bx < cols && blocks[by * cols + bx]) bx++;
+      const x0 = runStart << shift;
+      const y0 = by << shift;
+      const x1 = Math.min(width, bx << shift);
+      const y1 = Math.min(height, y0 + size);
+      paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1);
+      territoryCtx.putImageData(territoryImageData, 0, 0, x0, y0, x1 - x0, y1 - y0);
+    }
+  }
+}
+
+export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, unitImageData, unitU32, dirtyPixels) {
   if (!map || !unitU32) return;
   const { width, height } = map;
   const hadDirty = dirtyPixels.length > 0;
@@ -128,6 +178,10 @@ export function paintUnitOverlay(map, ships, contingents, unitCtx, unitImageData
         paintLandContingent(paintDot, map, c);
       }
     }
+  }
+
+  if (emissaries && emissaries.length > 0) {
+    for (let i = 0; i < emissaries.length; i++) paintEmissary(paintDot, map, emissaries[i]);
   }
 
   if (hadDirty || dirtyPixels.length > 0) {

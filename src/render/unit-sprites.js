@@ -1,6 +1,6 @@
 /**
- * Rôle : Sprites pixel art 8 directions pour navires (sillage en ligne) et colonnes terrestres (regroupement sur terre).
- * Exports : computeUnitPixels, paintBoatSprite, paintLandContingent.
+ * Rôle : Sprites pixel art 8 directions pour navires (sillage en ligne) et colonnes terrestres (regroupement sur terre) et émissaires isolés.
+ * Exports : computeUnitPixels, paintBoatSprite, paintLandContingent, paintEmissary.
  * Dépendances : src/config/terrain.js, src/core/format.js.
  */
 
@@ -241,4 +241,14 @@ export function paintLandContingent(paintDot, map, c) {
     }
     paintDot(wx, wy, col);
   }
+}
+
+// Émissaire : 1 px sur terre, 1 px en mer (+ 1 px d'écume derrière), aux couleurs de l'envoyeur.
+export function paintEmissary(paintDot, map, e) {
+  if (e.sea) {
+    paintBoatSprite(paintDot, map, e.x, e.y, e.dirX || 1, e.dirY || 0, 1, e.palette);
+    return;
+  }
+  const f = e.palette.fill;
+  paintDot(Math.floor(e.x), Math.floor(e.y), packRGBA(f[0], f[1], f[2], 255));
 }

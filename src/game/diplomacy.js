@@ -1,19 +1,21 @@
 /**
  * Rôle : Évaluation, signature, proposition, trahison et gestion des offres d'alliances.
- * Exports : countAliveNations, isActivelyAtWar, evaluateAllianceAcceptance, signAlliance, proposeAlliance, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
- * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js.
+ * Exports : countAliveNations, isActivelyAtWar, evaluateAllianceAcceptance, signAlliance, resolveAllianceProposal, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
+ * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js, src/game/match-report.js, src/game/naval-arrival.js.
  */
 
 import {
-  ALLIANCE_DURATION, ALLIANCE_RENEW_WINDOW, BETRAYAL_TRUCE,
+  ALLIANCE_DURATION, BETRAYAL_TRUCE,
   HEGEMON_LAND_SHARE, MAX_ALLIES, PROPOSAL_COOLDOWN, PROPOSAL_LIFETIME,
   REL_ALLIANCE_SIGNED, REL_BETRAY_GLOBAL, REL_BETRAY_VICTIM, REL_REFUSE_PENALTY, TRAITOR_DURATION,
 } from '../config/diplomacy.js';
 import {
-  adjustRelation, areAllied, dirKey, getAlliance, getAllyCount, getRelation,
+  adjustRelation, areAllied, dirKey, getAllyCount, getRelation,
   getTruceRemaining, isDiplomaticNation, isTraitor, pairKey, recordPlayerBetrayalMark,
 } from '../state/diplomacy-store.js';
 import { AI_ARCHETYPES } from './ai-profiles.js';
+import { recordBetrayal } from './match-report.js';
+import { startShipReturn } from './naval-arrival.js';
 
 export function countAliveNations(state) {
   let count = 0;
@@ -32,7 +34,7 @@ export function isActivelyAtWar(a, b) {
   );
 }
 
-function cancelResidualHostilities(state, entA, entB) {
+function cancelResidualHostilities(state, entA, entB, toast = null) {
   const refundWaves = (ent, targetId) => {
     for (let i = ent.waves.length - 1; i >= 0; i--) {
       if (ent.waves[i].targetOwnerId === targetId) {
@@ -44,15 +46,18 @@ function cancelResidualHostilities(state, entA, entB) {
   };
   refundWaves(entA, entB.id);
   refundWaves(entB, entA.id);
+  // Les navires en route l'un vers l'autre font demi-tour (retour visible au port le plus proche).
   for (let i = state.ships.length - 1; i >= 0; i--) {
     const s = state.ships[i];
+    if (s.returning) continue;
     if (
       (s.ownerId === entA.id && s.targetOwnerId === entB.id) ||
       (s.ownerId === entB.id && s.targetOwnerId === entA.id)
     ) {
       const owner = state.getEntity(s.ownerId);
-      if (owner && owner.alive) owner.troops = Math.min(owner.maxTroops, owner.troops + s.troops);
-      state.ships.splice(i, 1);
+      const other = s.ownerId === entA.id ? entB : entA;
+      const reason = `Paix avec ${other.name} : le bateau fait demi-tour`;
+      if (!owner || !owner.alive || !startShipReturn(state, s, owner, toast, reason)) state.ships.splice(i, 1);
     }
   }
 }
@@ -137,7 +142,7 @@ export function signAlliance(state, entA, entB, toast, isRenewal = false) {
     dip.playerBetrayers.delete(otherId);
   }
   adjustRelation(dip, entA.id, entB.id, isRenewal ? 6 : REL_ALLIANCE_SIGNED);
-  cancelResidualHostilities(state, entA, entB);
+  cancelResidualHostilities(state, entA, entB, toast);
   state.territoryDirty = true;
 
   if (toast) {
@@ -153,32 +158,23 @@ export function signAlliance(state, entA, entB, toast, isRenewal = false) {
   }
 }
 
-export function proposeAlliance(state, proposer, target, toast) {
+/**
+ * Verdict d'une proposition d'alliance une fois la demande parvenue à la cible (ou immédiat pour un renouvellement).
+ * Le joueur tire au sort selon la probabilité ; les IA acceptent de façon déterministe au seuil d'ouverture.
+ */
+export function resolveAllianceProposal(state, proposer, target, toast, isRenewal = false) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
-  if (!isDiplomaticNation(proposer) || !isDiplomaticNation(target) || proposer.id === target.id) {
-    return { ok: false, reason: 'Nation invalide' };
-  }
-
-  const existing = getAlliance(dip, proposer.id, target.id);
-  const isRenewal = Boolean(existing);
-  if (isRenewal && existing.expiresAt - now > ALLIANCE_RENEW_WINDOW) {
-    return { ok: false, reason: 'Renouvellement disponible dans les 30 dernières secondes' };
-  }
-
-  const cdKey = dirKey(proposer.id, target.id);
-  if (!isRenewal && (dip.cooldowns.get(cdKey) || 0) > now) {
-    return { ok: false, reason: 'Patientez avant de relancer une proposition' };
-  }
-
   const evalRes = evaluateAllianceAcceptance(state, proposer, target, isRenewal);
-  const accepted = evalRes.chance >= 1 || (evalRes.chance > 0 && state.rng() < evalRes.chance);
+  const accepted = proposer.isPlayer
+    ? evalRes.chance >= 1 || (evalRes.chance > 0 && state.rng() < evalRes.chance)
+    : evalRes.accept;
   if (accepted) {
     signAlliance(state, proposer, target, toast, isRenewal);
     return { ok: true };
   }
 
-  dip.cooldowns.set(cdKey, now + PROPOSAL_COOLDOWN);
+  dip.cooldowns.set(dirKey(proposer.id, target.id), now + PROPOSAL_COOLDOWN);
   adjustRelation(dip, proposer.id, target.id, REL_REFUSE_PENALTY);
   if (proposer.isPlayer && toast) {
     toast(evalRes.reason, { icon: 'betrayal', tone: 'danger' });
@@ -202,13 +198,14 @@ export function betrayAlliance(state, betrayer, victim, toast) {
   });
   dip.traitorUntil.set(betrayer.id, now + TRAITOR_DURATION);
   adjustRelation(dip, betrayer.id, victim.id, REL_BETRAY_VICTIM);
+  recordBetrayal(state, betrayer, victim);
 
   for (let i = 0; i < state.entities.length; i++) {
     const other = state.entities[i];
     if (!isDiplomaticNation(other) || other.id === betrayer.id || other.id === victim.id) continue;
     adjustRelation(dip, betrayer.id, other.id, REL_BETRAY_GLOBAL);
   }
-  cancelResidualHostilities(state, betrayer, victim);
+  cancelResidualHostilities(state, betrayer, victim, toast);
   state.territoryDirty = true;
 
   if (victim.isPlayer) {
@@ -272,11 +269,11 @@ export function respondToDiplomacyOffer(state, offerId, accepted, toast) {
 
   const isRenewal = offer.kind === 'renewal' && areAllied(dip, fromEnt.id, player.id);
   if (!isRenewal && (getAllyCount(dip, player.id) >= MAX_ALLIES || getAllyCount(dip, fromEnt.id) >= MAX_ALLIES)) {
-    if (toast) toast(`Limite de ${MAX_ALLIES} alliances atteinte`, { icon: 'warning', tone: 'warning' });
+    if (toast) toast(`Limite de ${MAX_ALLIES} alliances atteinte`, { tone: 'warning', feedback: true });
     return false;
   }
   if (!isRenewal && isTraitor(dip, player.id, state.elapsedSeconds)) {
-    if (toast) toast('Impossible de signer une alliance en étant traître', { icon: 'warning', tone: 'warning' });
+    if (toast) toast('Impossible de signer une alliance en étant traître', { tone: 'warning', feedback: true });
     return false;
   }
 

@@ -1,12 +1,23 @@
 /**
- * Rôle : Gestion des entrées souris (dont suivi menu), molette, menu contextuel, redimensionnement et clavier.
+ * Rôle : Gestion des entrées souris (dont suivi menu et appui long sur pastille de front), molette, menu contextuel, redimensionnement et clavier.
  * Exports : bindInputs, updateKeyboardPan.
  * Dépendances : src/config/constants.js (écouteurs DOM).
  */
 
-import { SPEED_STEPS } from '../config/constants.js';
+import { FRONT_STOP_HOLD_MS, SPEED_STEPS } from '../config/constants.js';
 
-export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, contextMenu, resizeCanvas }) {
+// Zoom proportionnel à l'amplitude de la molette : un cran de souris (~100 px) vaut ×1.14,
+// les nombreux petits deltas d'un pavé tactile restent doux.
+const WHEEL_ZOOM_PER_PX = Math.log(1.14) / 100;
+const WHEEL_MAX_DELTA_PX = 240;
+
+function wheelDeltaPixels(e) {
+  if (e.deltaMode === 1) return e.deltaY * 16;
+  if (e.deltaMode === 2) return e.deltaY * (window.innerHeight || 800);
+  return e.deltaY;
+}
+
+export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, contextMenu, resizeCanvas, newMapKey, onToggleMute }) {
   const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   function resetMenuLook() {
@@ -29,11 +40,31 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   });
 
   document.documentElement.addEventListener('mouseleave', resetMenuLook);
-  window.addEventListener('blur', resetMenuLook);
+  // Une touche relâchée hors de la fenêtre ne déclenche jamais keyup : on vide l'état au blur.
+  window.addEventListener('blur', () => {
+    resetMenuLook();
+    app.keysPressed.clear();
+    newMapKey.release();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) app.keysPressed.clear();
+  });
   if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
     reducedMotionQuery.addEventListener('change', (e) => {
       if (e.matches) resetMenuLook();
     });
+  }
+
+  // Appui long sur une pastille de front : arrête l'offensive du joueur sur ce secteur.
+  let pillPress = null;
+  function endPillPress() {
+    if (!pillPress) return;
+    clearTimeout(pillPress.timer);
+    const quick = performance.now() - pillPress.t0 < FRONT_STOP_HOLD_MS * 0.6;
+    const wasPending = app.pillHold !== null;
+    app.pillHold = null;
+    pillPress = null;
+    if (wasPending && quick) engine.toast('Maintenir pour arrêter', { tone: 'neutral', feedback: true });
   }
 
   dom.canvas.addEventListener('pointerdown', (e) => {
@@ -41,6 +72,28 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
     if (contextMenu.isOpen()) {
       contextMenu.closeMapContextMenu();
       return;
+    }
+    if (engine.state === 'PLAYING' && e.button === 0) {
+      const pill = renderer.getFrontPillAt(e.clientX, e.clientY);
+      if (pill) {
+        if (pill.waveIds.length === 0) return;
+        const t0 = performance.now();
+        app.pillHold = { key: pill.key, t0 };
+        pillPress = {
+          t0,
+          timer: setTimeout(() => {
+            app.pillHold = null;
+            if (engine.stopPlayerFront(pill.waveIds)) {
+              engine.toast('Offensive arrêtée', { tone: 'neutral', feedback: true });
+              hud.updateHudMetrics();
+            }
+          }, FRONT_STOP_HOLD_MS),
+        };
+        try {
+          dom.canvas.setPointerCapture(e.pointerId);
+        } catch {}
+        return;
+      }
     }
     dom.canvas.setPointerCapture(e.pointerId);
     app.pointer.down = true;
@@ -70,6 +123,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   });
 
   dom.canvas.addEventListener('pointerup', (e) => {
+    endPillPress();
     if (!app.pointer.down) return;
     const wasClick = !app.pointer.moved && app.pointer.button === 0;
     app.pointer.down = false;
@@ -92,6 +146,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
         hud.updateHudMetrics();
       }
     } else if (engine.state === 'PLAYING') {
+      if (engine.recallPlayerUnitAt(world.x + 0.5, world.y + 0.5)) return;
       if (engine.launchExpansion(world.x, world.y)) {
         hud.updateHudMetrics();
       }
@@ -99,6 +154,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   });
 
   dom.canvas.addEventListener('pointercancel', () => {
+    endPillPress();
     app.pointer.down = false;
     app.pointer.moved = false;
     hud.updateCanvasCursor();
@@ -120,7 +176,8 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
     (e) => {
       if (engine.state === 'MENU') return;
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      const delta = Math.max(-WHEEL_MAX_DELTA_PX, Math.min(WHEEL_MAX_DELTA_PX, wheelDeltaPixels(e)));
+      const factor = Math.exp(-delta * WHEEL_ZOOM_PER_PX);
       camera.zoomAt(e.clientX, e.clientY, app.viewport.width, app.viewport.height, factor);
     },
     { passive: false }
@@ -156,10 +213,12 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
     } else if (key === 'p' && engine.state === 'PLAYING') {
       engine.paused = !engine.paused;
       hud.syncUIState();
+    } else if (key === 'm' && !e.repeat && onToggleMute) {
+      onToggleMute();
     } else if (key === 'c' && engine.state !== 'MENU') {
       hud.centerCameraOnPlayer();
-    } else if (key === 'r' && engine.state !== 'MENU') {
-      dom.btnNewMap.click();
+    } else if (key === 'r' && engine.state !== 'MENU' && !e.repeat) {
+      newMapKey.press();
     } else if (key === 't' && engine.state === 'PLAYING') {
       const next = Math.max(10, Math.round(engine.attackRatio * 100) - 10);
       dom.attackSlider.value = String(next);
@@ -183,7 +242,9 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   });
 
   window.addEventListener('keyup', (e) => {
-    app.keysPressed.delete(e.key.toLowerCase());
+    const key = e.key.toLowerCase();
+    app.keysPressed.delete(key);
+    if (key === 'r') newMapKey.release();
   });
 
   window.addEventListener('resize', () => {

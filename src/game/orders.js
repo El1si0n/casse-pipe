@@ -1,7 +1,7 @@
 /**
  * Rôle : Lancement et annulation des ordres d'expansion pacifique et d'offensives terrestres.
  * Exports : cancelEntityWave, cancelPlayerWave, launchEntityAttack, launchPlayerExpansion.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, frontiers.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, frontiers.js, match-report.js.
  */
 
 import { MIN_ATTACK_TROOPS } from '../config/constants.js';
@@ -10,6 +10,7 @@ import { canAttackEntity } from '../state/diplomacy-store.js';
 import { recordIncomingAttack } from '../state/entity-store.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { assignWaveToSector, buildSharedFrontier } from './frontiers.js';
+import { recordPlayerOffensive } from './match-report.js';
 
 export function cancelEntityWave(state, ent, waveIndex) {
   if (!ent || !ent.alive || waveIndex < 0 || waveIndex >= ent.waves.length) return false;
@@ -58,6 +59,10 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
       noBorder: true,
       reason: `Aucune frontière commune avec ${targetEnt ? targetEnt.name : 'cette nation'}`,
     };
+  }
+
+  if (attacker.isPlayer && targetOwnerId !== 0) {
+    recordPlayerOffensive(state, budget, state.getEntity(targetOwnerId));
   }
 
   let existing = null;
@@ -133,7 +138,6 @@ export function launchPlayerExpansion(state, targetX, targetY, toast) {
 
   const targetIdx = targetY * width + targetX;
   if (!isPassableTerrain(terrain[targetIdx])) {
-    toast('Zone infranchissable', { icon: 'warning', tone: 'warning' });
     return false;
   }
 
@@ -147,7 +151,7 @@ export function launchPlayerExpansion(state, targetX, targetY, toast) {
       }
     }
     if (stopped) {
-      toast('Expansion arrêtée', { icon: 'stop', tone: 'neutral' });
+      toast('Expansion arrêtée', { tone: 'neutral', feedback: true });
       return true;
     }
     return false;
@@ -155,15 +159,7 @@ export function launchPlayerExpansion(state, targetX, targetY, toast) {
 
   const targetComp = landComponent ? landComponent[targetIdx] : 0;
   const toastBlocked = (res) => {
-    const icon =
-      res.blockedBy === 'ally'
-        ? 'alliance'
-        : res.blockedBy === 'truce'
-          ? 'truce'
-          : res.blockedBy === 'troops'
-            ? 'troops'
-            : 'warning';
-    toast(res.reason, { icon, tone: 'warning' });
+    toast(res.reason, { tone: 'warning', feedback: true });
   };
 
   if (targetOwnerId === 0) {
@@ -184,7 +180,6 @@ export function launchPlayerExpansion(state, targetX, targetY, toast) {
         return false;
       }
     }
-    toast('Clic droit pour envoyer un bateau', { icon: 'ship', tone: 'neutral' });
     return false;
   }
 
@@ -200,7 +195,6 @@ export function launchPlayerExpansion(state, targetX, targetY, toast) {
   );
   if (result.ok) return true;
   if (result.noBorder) {
-    toast('Clic droit pour envoyer un bateau', { icon: 'ship', tone: 'neutral' });
     return false;
   }
   if (result.reason) toastBlocked(result);

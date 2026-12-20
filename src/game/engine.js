@@ -1,7 +1,7 @@
 /**
  * Rôle : Façade coordinatrice GameEngine orchestrant la simulation à 15 ticks/s sur GameState.
  * Exports : GameEngine.
- * Dépendances : constants, state/*, world-setup, labels, player-fronts, orders, enclaves, combat*, diplomacy*, naval-pathfinder, ships, ai.
+ * Dépendances : constants, state/*, world-setup, labels, player-fronts, player-alerts, match-report, orders, enclaves, combat*, diplomacy*, emissaries, contingent-fate, naval-*, ships, ai.
  */
 
 import { TICK_STEP } from '../config/constants.js';
@@ -15,17 +15,17 @@ import { AIController } from './ai.js';
 import { decayFrontHeat, resolveFrontlineClashes } from './combat-clash.js';
 import { advanceAllWaves } from './combat.js';
 import { getContingentAt, inspectReinforceTarget, sendContingent, updateContingents } from './diplomacy-aid.js';
-import { inspectDiplomacyTarget, updateDiplomacy } from './diplomacy-events.js';
-import {
-  betrayAlliance,
-  isActivelyAtWar,
-  proposeAlliance,
-  respondToDiplomacyOffer,
-} from './diplomacy.js';
+import { inspectDiplomacyTarget, listExpiringPlayerAlliances, updateDiplomacy } from './diplomacy-events.js';
+import { betrayAlliance, isActivelyAtWar, respondToDiplomacyOffer } from './diplomacy.js';
+import { getEmissaryAt, proposeAlliance, updateEmissaries } from './emissaries.js';
+import { toggleContingentCourse } from './contingent-fate.js';
 import { checkMatchOutcome } from './enclaves.js';
 import { refreshDirtyLabels } from './labels.js';
+import { toggleShipCourse } from './naval-arrival.js';
 import { NavalNavigator } from './naval-pathfinder.js';
-import { launchPlayerExpansion } from './orders.js';
+import { buildMatchReport, sampleMatchRecord } from './match-report.js';
+import { cancelPlayerWave, launchPlayerExpansion } from './orders.js';
+import { updatePlayerAlerts } from './player-alerts.js';
 import { getPlayerFronts } from './player-fronts.js';
 import { getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips } from './ships.js';
 import { isValidSpawnTile, populateWorldFactions, spawnPlayerAt } from './world-setup.js';
@@ -66,8 +66,12 @@ export class GameEngine {
   get eliminatedByPlayer() { return this.world.eliminatedByPlayer; }
   get territoryDirty() { return this.world.territoryDirty; }
   set territoryDirty(v) { this.world.territoryDirty = v; }
+  get territoryNeedsPaint() { return this.world.territoryDirty || this.world.territoryPartialDirty; }
+  getTerritoryDirtyRegion() { return this.world.getDirtyRegion(); }
+  clearTerritoryDirty() { this.world.clearTerritoryDirty(); }
   get ships() { return this.world.ships; }
   get contingents() { return this.world.diplomacy.contingents; }
+  get emissaries() { return this.world.diplomacy.emissaries; }
 
   setToastHandler(fn) {
     this._onToast = fn;
@@ -159,6 +163,15 @@ export class GameEngine {
     return launchPlayerExpansion(this.world, targetX, targetY, this._toastFn);
   }
 
+  /** Arrête les offensives du joueur d'un front (clic long sur sa pastille) ; renvoie true si au moins une est annulée. */
+  stopPlayerFront(waveIds) {
+    let stopped = false;
+    for (let i = 0; i < waveIds.length; i++) {
+      if (cancelPlayerWave(this.world, waveIds[i])) stopped = true;
+    }
+    return stopped;
+  }
+
   inspectNavalTarget(rawX, rawY) {
     return inspectNavalTarget(this.world, rawX, rawY);
   }
@@ -173,6 +186,38 @@ export class GameEngine {
 
   getContingentAt(wx, wy, maxDist = 3.2) {
     return getContingentAt(this.world, wx, wy, maxDist);
+  }
+
+  getEmissaryAt(wx, wy, maxDist = 3.6) {
+    return getEmissaryAt(this.world, wx, wy, maxDist);
+  }
+
+  /**
+   * Clic gauche sur un bateau ou un contingent du joueur : demi-tour vers sa terre la plus proche,
+   * ou reprise de la route d'origine au clic suivant. Retourne true si le clic a visé une unité du joueur.
+   */
+  recallPlayerUnitAt(wx, wy) {
+    const p = this.world.player;
+    if (!this.isMatchInProgress()) return false;
+    const feedback = (res) => {
+      const msg = res === 'return' ? 'Demi-tour' : res === 'resume' ? 'Reprise de la route' : 'Retour imposé';
+      this.toast(msg, { tone: 'neutral', feedback: true });
+    };
+    const ship = getShipAt(this.world, wx, wy, 3.2);
+    if (ship && ship.ownerId === p.id) {
+      feedback(toggleShipCourse(this.world, ship, this._toastFn));
+      return true;
+    }
+    const c = getContingentAt(this.world, wx, wy, 3.2);
+    if (c && c.fromId === p.id) {
+      feedback(toggleContingentCourse(this.world, c, this._toastFn));
+      return true;
+    }
+    return false;
+  }
+
+  getMatchReport() {
+    return buildMatchReport(this.world);
   }
 
   getPlayerFronts() {
@@ -205,12 +250,21 @@ export class GameEngine {
     return getPendingDiplomacyOffers(this.world);
   }
 
+  getExpiringPlayerAlliances() {
+    return listExpiringPlayerAlliances(this.world);
+  }
+
   getPlayerBetrayalMark(entityId) {
     return getPlayerBetrayalMark(this.world.diplomacy, entityId, this.world.elapsedSeconds);
   }
 
   getActiveBetrayalTruceIds() {
     return getActiveBetrayalTruceIds(this.world);
+  }
+
+  isMatchInProgress() {
+    const p = this.world.player;
+    return this.world.state === 'PLAYING' && Boolean(p && p.alive) && !this.world.matchOutcome;
   }
 
   isAtWarWithPlayer(entityId) {
@@ -281,14 +335,18 @@ export class GameEngine {
 
     updateDiplomacy(w, stepDt, this._toastFn);
     updateContingents(w, stepDt, this._toastFn);
+    updateEmissaries(w, stepDt, this._toastFn);
     cleanStaleAlerts(w);
+    updatePlayerAlerts(w, this._toastFn);
 
-    if (anyTileChanged || heatChanged) w.territoryDirty = true;
+    // Les blocs touchés sont déjà marqués par assignTile et les écritures de chaleur.
+    if (anyTileChanged || heatChanged) w.territoryPartialDirty = true;
     if (anyTileChanged) {
       w.updateLeader();
       checkMatchOutcome(w, this._onOutcome);
     }
 
     refreshDirtyLabels(w);
+    sampleMatchRecord(w);
   }
 }

@@ -1,7 +1,7 @@
 /**
  * Rôle : Contrôleurs de l'écran titre (géographie, taille, difficulté IA, couleur joueur, graine et bouton Jouer).
  * Exports : initTitleScreen.
- * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js.
+ * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/ui/sliding-pill.js.
  */
 
 import { DIFF_ORDER, GAME_VERSION, SIZE_ORDER } from '../config/constants.js';
@@ -13,7 +13,9 @@ import {
   PLAYER_COLOR_PRESETS,
 } from '../config/factions.js';
 import { MAP_PRESETS } from '../config/map-presets.js';
+import { attachSlidingPill } from './sliding-pill.js';
 import { randomSeedString } from '../core/noise.js';
+import { saveMenuSettings } from '../state/app-store.js';
 
 export function initTitleScreen({
   dom,
@@ -112,9 +114,7 @@ export function initTitleScreen({
       btn.title = preset.label;
       btn.addEventListener('click', (e) => {
         app.config.playerColor = preset.id;
-        try {
-          window.localStorage.setItem('casse-pipe:playerColor', preset.id);
-        } catch {}
+        saveMenuSettings(app.config);
         engine.setPlayerColor(preset.id);
         syncPlayerColorUI();
         if (e.detail > 0) btn.blur();
@@ -137,53 +137,28 @@ export function initTitleScreen({
   updateDifficultyHint();
   populatePlayerColorPicker();
 
-  function syncAtlasTabPill(group, instant = false) {
-    const pill = group.querySelector('.atlas-tab-pill');
-    const active = group.querySelector('.atlas-tab.is-active');
-    if (!pill || !active) return;
-    const totalW = group.offsetWidth;
-    const left = active.offsetLeft;
-    const right = Math.max(0, totalW - (left + active.offsetWidth));
-    if (instant) pill.classList.add('is-instant');
-    pill.style.clipPath = `inset(0 ${right}px 0 ${left}px round 999px)`;
-    pill.style.opacity = '1';
-    if (instant) {
-      void pill.offsetWidth;
-      pill.classList.remove('is-instant');
-    }
-  }
-
   dom.atlasTabGroups.forEach((group) => {
-    const pill = document.createElement('span');
-    pill.className = 'atlas-tab-pill';
-    pill.setAttribute('aria-hidden', 'true');
-    group.prepend(pill);
-    group.classList.add('has-pill');
-    syncAtlasTabPill(group, true);
+    group.querySelectorAll('.atlas-tab').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.value === app.config.archetype);
+    });
+    const pill = attachSlidingPill(group, { itemSelector: '.atlas-tab', pillClass: 'atlas-tab-pill' });
 
     group.addEventListener('click', (e) => {
       const btn = e.target.closest('.atlas-tab');
       if (!btn || btn.classList.contains('is-active')) return;
       group.querySelectorAll('.atlas-tab').forEach((b) => b.classList.remove('is-active'));
       btn.classList.add('is-active');
-      syncAtlasTabPill(group, false);
+      pill.sync();
       app.config.archetype = btn.dataset.value;
+      saveMenuSettings(app.config);
       requestMapBuild('MENU', true);
     });
   });
 
-  window.addEventListener('resize', () => {
-    dom.atlasTabGroups.forEach((group) => syncAtlasTabPill(group, true));
-  });
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => {
-      dom.atlasTabGroups.forEach((group) => syncAtlasTabPill(group, true));
-    });
-  }
-
   dom.btnCycleSize.addEventListener('click', () => {
     const idx = SIZE_ORDER.indexOf(app.config.size);
     app.config.size = SIZE_ORDER[(idx + 1) % SIZE_ORDER.length];
+    saveMenuSettings(app.config);
     updateDifficultyHint();
     requestMapBuild('MENU', true);
   });
@@ -191,6 +166,7 @@ export function initTitleScreen({
   dom.btnCycleDiff.addEventListener('click', () => {
     const idx = DIFF_ORDER.indexOf(app.config.difficulty);
     app.config.difficulty = DIFF_ORDER[(idx + 1) % DIFF_ORDER.length];
+    saveMenuSettings(app.config);
     updateDifficultyHint();
     engine.setDifficulty(app.config.difficulty);
   });

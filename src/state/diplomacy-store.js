@@ -1,6 +1,6 @@
 /**
- * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, traîtres, offres et dilemmes).
- * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
+ * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, traîtres, offres, dilemmes, contingents et émissaires).
+ * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, hasPendingEmissary, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
  * Dépendances : src/config/diplomacy.js.
  */
 
@@ -18,10 +18,12 @@ export function createDiplomacyState() {
     aidCooldowns: new Map(),
     playerBetrayers: new Map(),
     contingents: [],
+    emissaries: [],
     offers: [],
     dilemmas: [],
     _nextOfferId: 1,
     _nextContingentId: 1,
+    _nextEmissaryId: 1,
     _lastBorderTick: 0,
   };
 }
@@ -58,6 +60,15 @@ export function setRelation(dip, idA, idB, value) {
 export function adjustRelation(dip, idA, idB, delta) {
   if (!dip || idA === idB || !delta) return 0;
   return setRelation(dip, idA, idB, getRelation(dip, idA, idB) + delta);
+}
+
+export function hasPendingEmissary(dip, idA, idB) {
+  if (!dip) return false;
+  for (let i = 0; i < dip.emissaries.length; i++) {
+    const e = dip.emissaries[i];
+    if ((e.fromId === idA && e.toId === idB) || (e.fromId === idB && e.toId === idA)) return true;
+  }
+  return false;
 }
 
 export function getAlliance(dip, idA, idB) {
@@ -144,6 +155,7 @@ export function getPendingDiplomacyOffers(state) {
   const now = state.elapsedSeconds;
   return state.diplomacy.offers.map((o) => {
     const from = state.getEntity(o.fromId);
+    const alliance = getAlliance(state.diplomacy, o.fromId, o.toId);
     return {
       id: o.id,
       fromId: o.fromId,
@@ -151,6 +163,7 @@ export function getPendingDiplomacyOffers(state) {
       fromHex: from ? from.palette.hex : '#f5f5f7',
       kind: o.kind,
       remaining: Math.max(0, o.expiresAt - now),
+      allianceRemaining: alliance ? Math.max(0, alliance.expiresAt - now) : 0,
     };
   });
 }
@@ -210,7 +223,8 @@ export function clearEntityDiplomacy(dip, entityId) {
   for (const calls of dip.defenseCalls.values()) {
     calls.delete(entityId);
   }
-  dip.contingents = dip.contingents.filter((c) => c.fromId !== entityId && c.toId !== entityId);
+  // Les émissaires de ou vers cette nation sont retirés par leur mise à jour (nation disparue).
+  // Les contingents en route ne sont pas effacés ici : la simulation décide de leur devenir (retour ou livraison).
   dip.offers = dip.offers.filter((o) => o.fromId !== entityId && o.toId !== entityId);
   dip.dilemmas = dip.dilemmas.filter(
     (d) => d.allyId !== entityId && d.attackerId !== entityId && d.defenderId !== entityId

@@ -1,7 +1,7 @@
 /**
  * Rôle : Point d'entrée principal assemblant moteur, carte, rendu, UI et boucle 60 fps.
  * Exports : aucun (script bootstrap ES Module).
- * Dépendances : core/noise, state/app-store, map/map-service, game/engine, render/*, ui/*.
+ * Dépendances : core/noise, state/app-store, map/map-service, game/engine, render/*, ui/* (dont notifications, écran de fin et hold-to-confirm).
  */
 
 import { formatClock } from './core/format.js';
@@ -12,11 +12,16 @@ import { Camera } from './render/camera.js';
 import { MapRenderer } from './render/map-renderer.js';
 import { createAppStore } from './state/app-store.js';
 import { createContextMenuController } from './ui/context-menu.js';
+import { createCursorHint } from './ui/cursor-hint.js';
 import { createDiplomacyUIController } from './ui/diplomacy-ui.js';
+import { createDispatchStack } from './ui/dispatches.js';
 import { queryDom } from './ui/dom.js';
+import { createEntityLinker } from './ui/entity-links.js';
+import { createHoldToConfirm } from './ui/hold-to-confirm.js';
 import { createHudController } from './ui/hud.js';
 import { bindInputs, updateKeyboardPan } from './ui/input.js';
 import { createMatchLog } from './ui/match-log.js';
+import { createOutcomeScreen } from './ui/outcome-screen.js';
 import { createPopoversController } from './ui/popovers.js';
 import { initTitleScreen } from './ui/title-screen.js';
 import { createToast } from './ui/toast.js';
@@ -28,7 +33,11 @@ const camera = new Camera();
 const engine = new GameEngine();
 const mapService = new MapService();
 const matchLog = createMatchLog(dom.matchLog);
-const showToast = createToast(dom.hudToast, {
+const linker = createEntityLinker({ app, camera, engine });
+const dispatches = createDispatchStack(dom.dispatchStack, linker);
+const showToast = createToast({
+  dispatches,
+  cursorHint: createCursorHint(dom.cursorHint),
   onLog: (msg, opts) => {
     if (engine.state !== 'PLAYING') return;
     matchLog.append(msg, {
@@ -68,7 +77,7 @@ function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = fal
         if (engine.state !== 'MENU') {
           renderer.updateTerritoryOverlay(engine);
         }
-        dom.outcomeOverlay.classList.add('is-hidden');
+        outcomeScreen.hide();
         matchLog.clear();
         showToast.hide();
         app.hoverTile = null;
@@ -109,6 +118,15 @@ function startNewSpawnMap() {
   requestMapBuild('SPAWN', true);
 }
 
+function replaySeed(seed) {
+  if (seed) {
+    dom.seedInput.value = seed;
+    titleScreen.syncSeedInputWidth();
+    app.config.seed = seed;
+  }
+  requestMapBuild('SPAWN', true);
+}
+
 function returnToMenu() {
   engine.setState('MENU');
   matchLog.clear();
@@ -119,10 +137,25 @@ function returnToMenu() {
   hud.syncUIState();
 }
 
+const holdConfirm = createHoldToConfirm({
+  isRisky: () => engine.isMatchInProgress(),
+  onTap: (host) => {
+    if (host !== dom.holdIndicator) {
+      showToast('Maintenez le bouton pour abandonner la partie', { icon: 'warning', skipLog: true });
+    }
+  },
+});
+
+const newMapKey = {
+  press: () => holdConfirm.start(dom.holdIndicator, startNewSpawnMap),
+  release: () => holdConfirm.cancel(dom.holdIndicator),
+};
+
 const popovers = createPopoversController({
   dom,
   engine,
   camera,
+  holdConfirm,
   onNewMap: startNewSpawnMap,
   onGoHome: returnToMenu,
   syncUIState: () => hud.syncUIState(),
@@ -131,8 +164,8 @@ const popovers = createPopoversController({
 const diplomacyUI = createDiplomacyUIController({
   dom,
   app,
-  camera,
   engine,
+  linker,
   onResolved: () => hud.updateHudMetrics(),
 });
 
@@ -156,11 +189,19 @@ hud = createHudController({
   contextMenu,
   diplomacyUI,
   matchLog,
-  onStartNewSpawnMap: startNewSpawnMap,
-  onReturnToMenu: returnToMenu,
 });
 
-engine.setOutcomeHandler(hud.showOutcome);
+const outcomeScreen = createOutcomeScreen({
+  dom,
+  engine,
+  matchLog,
+  showToast,
+  onNewGame: startNewSpawnMap,
+  onReplaySeed: replaySeed,
+  onHome: returnToMenu,
+});
+
+engine.setOutcomeHandler(outcomeScreen.show);
 
 titleScreen = initTitleScreen({
   dom,
@@ -173,7 +214,18 @@ titleScreen = initTitleScreen({
   updateHudMetrics: hud.updateHudMetrics,
 });
 
-bindInputs({ dom, app, engine, renderer, camera, hud, popovers, contextMenu, resizeCanvas });
+bindInputs({
+  dom,
+  app,
+  engine,
+  renderer,
+  camera,
+  hud,
+  popovers,
+  contextMenu,
+  resizeCanvas,
+  newMapKey,
+});
 
 let lastTime = performance.now();
 let hudAccum = 0;
@@ -184,9 +236,9 @@ function frame(now) {
 
   updateKeyboardPan(app, engine, camera, dt);
   engine.update(dt);
-  if (engine.territoryDirty && engine.state !== 'MENU') {
-    engine.territoryDirty = false;
-    renderer.updateTerritoryOverlay(engine);
+  if (engine.territoryNeedsPaint && engine.state !== 'MENU') {
+    renderer.refreshTerritoryOverlay(engine);
+    engine.clearTerritoryDirty();
   }
 
   camera.update(dt, engine.state === 'MENU', now * 0.001);
@@ -201,14 +253,18 @@ function frame(now) {
     app.hoverTile,
     app.contextMarker,
     app.hoveredOfferEntityId,
-    now
+    now,
+    app.pillHold
   );
 
   hudAccum += dt;
   if (hudAccum >= 0.12) {
     hudAccum = 0;
     hud.updateHudMetrics();
+    // Les décisions visibles réduisent la place des dépêches (3 cartes au total)
+    dispatches.setCapacity(3 - diplomacyUI.getVisibleCount());
   }
+  dispatches.update(dt * 1000, engine.paused || engine.state !== 'PLAYING');
 
   requestAnimationFrame(frame);
 }

@@ -1,25 +1,89 @@
 /**
- * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier).
- * Exports : createAppStore.
- * Dépendances : aucune.
+ * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu et du son.
+ * Exports : createAppStore, saveMenuSettings, loadAudioSettings, saveAudioSettings.
+ * Dépendances : src/config/constants.js (listes de valeurs admises), localStorage.
  */
 
-function loadSavedPlayerColor() {
+import { ARCHETYPE_ORDER, DIFF_ORDER, SIZE_ORDER } from '../config/constants.js';
+
+const SETTINGS_KEY = 'casse-pipe:settings';
+const LEGACY_COLOR_KEY = 'casse-pipe:playerColor';
+const AUDIO_KEY = 'casse-pipe:audio';
+
+function readStorage(key) {
   try {
-    return window.localStorage.getItem('casse-pipe:playerColor') || 'blue';
+    return window.localStorage.getItem(key);
   } catch {
-    return 'blue';
+    return null;
   }
+}
+
+function pick(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback;
+}
+
+function loadMenuSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(readStorage(SETTINGS_KEY) || '{}') || {};
+  } catch {
+    saved = {};
+  }
+  return {
+    archetype: pick(saved.archetype, ARCHETYPE_ORDER, 'continents'),
+    size: pick(saved.size, SIZE_ORDER, 'standard'),
+    difficulty: pick(saved.difficulty, DIFF_ORDER, 'normal'),
+    playerColor: typeof saved.playerColor === 'string' ? saved.playerColor : readStorage(LEGACY_COLOR_KEY) || 'blue',
+  };
+}
+
+// La graine n'est pas mémorisée : chaque visite propose une nouvelle carte.
+export function saveMenuSettings(config) {
+  try {
+    window.localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        archetype: config.archetype,
+        size: config.size,
+        difficulty: config.difficulty,
+        playerColor: config.playerColor,
+      })
+    );
+  } catch {}
+}
+
+function clampVolume(value, fallback) {
+  return typeof value === 'number' && value >= 0 && value <= 1 ? value : fallback;
+}
+
+export function loadAudioSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(readStorage(AUDIO_KEY) || '{}') || {};
+  } catch {
+    saved = {};
+  }
+  return {
+    music: clampVolume(saved.music, 0.5),
+    sfx: clampVolume(saved.sfx, 0.7),
+    muted: saved.muted === true,
+  };
+}
+
+export function saveAudioSettings(settings) {
+  try {
+    window.localStorage.setItem(
+      AUDIO_KEY,
+      JSON.stringify({ music: settings.music, sfx: settings.sfx, muted: settings.muted })
+    );
+  } catch {}
 }
 
 export function createAppStore(initialSeed) {
   return {
     config: {
-      archetype: 'continents',
-      size: 'standard',
-      difficulty: 'normal',
+      ...loadMenuSettings(),
       seed: initialSeed,
-      playerColor: loadSavedPlayerColor(),
     },
     viewport: {
       width: 1280,
@@ -30,6 +94,7 @@ export function createAppStore(initialSeed) {
     hoveredOfferEntityId: 0,
     activeContextTarget: null,
     contextMarker: null,
+    pillHold: null,
     keysPressed: new Set(),
     pointer: {
       down: false,

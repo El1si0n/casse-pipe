@@ -1,5 +1,5 @@
 /**
- * Rôle : Synchronisation du HUD en partie, inspecteur contextuel, écran de fin et contrôles de dock.
+ * Rôle : Synchronisation du HUD en partie, inspecteur contextuel et contrôles de dock.
  * Exports : createHudController.
  * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/format.js.
  */
@@ -18,8 +18,6 @@ export function createHudController({
   contextMenu,
   diplomacyUI,
   matchLog,
-  onStartNewSpawnMap,
-  onReturnToMenu,
 }) {
   function updateCanvasCursor() {
     dom.canvas.classList.remove('is-dragging', 'is-spawn-valid', 'is-spawn-invalid');
@@ -44,7 +42,10 @@ export function createHudController({
     dom.spawnPrompt.classList.toggle('is-hidden', !inSpawn);
     dom.matchControls.classList.toggle('is-hidden', !inPlay);
     dom.hudDock.classList.toggle('is-hidden', !inPlay);
-    if (matchLog) matchLog.setVisible(inPlay && dom.outcomeOverlay.classList.contains('is-hidden'));
+    if (matchLog) {
+      matchLog.setVisible(inPlay && dom.outcomeOverlay.classList.contains('is-hidden'));
+      matchLog.setExpanded(inPlay && engine.paused);
+    }
 
     if (inMenu) {
       popovers.closeSidePopovers();
@@ -89,7 +90,8 @@ export function createHudController({
         const parts = ['Bateau'];
         if (isFriendly) {
           parts.push(formatTroops(hoveredShip.troops));
-          if (targetEnt) parts.push(`vers ${targetEnt.name}`);
+          if (hoveredShip.returning) parts.push('retour au port');
+          else if (targetEnt) parts.push(`vers ${targetEnt.name}`);
         }
         dom.inspectorSwatch.style.background = hoveredShip.palette.hex;
         dom.inspectorName.textContent = hoveredShip.ownerName;
@@ -116,10 +118,20 @@ export function createHudController({
         const parts = [modeLabel];
         if (isFriendly) parts.push(formatTroops(hoveredAid.troops));
         if (hoveredAid.underFire > 0) parts.push('Sous le feu');
-        if (isFriendly) parts.push(`vers ${hoveredAid.toName}`);
+        if (isFriendly) parts.push(hoveredAid.returning ? `retour vers ${hoveredAid.fromName}` : `vers ${hoveredAid.toName}`);
         dom.inspectorSwatch.style.background = hoveredAid.palette.hex;
         dom.inspectorName.textContent = hoveredAid.fromName;
         dom.inspectorStats.textContent = parts.join(' · ');
+        dom.inspectorStats.classList.remove('is-hidden');
+        dom.terrainInspector.classList.add('is-visible');
+        return;
+      }
+      // Émissaire : seul l'envoyeur est révélé, jamais la destination.
+      const hoveredEnvoy = engine.getEmissaryAt(world.x, world.y, 3.6);
+      if (hoveredEnvoy) {
+        dom.inspectorSwatch.style.background = hoveredEnvoy.palette.hex;
+        dom.inspectorName.textContent = hoveredEnvoy.fromName;
+        dom.inspectorStats.textContent = 'Émissaire';
         dom.inspectorStats.classList.remove('is-hidden');
         dom.terrainInspector.classList.add('is-visible');
         return;
@@ -217,23 +229,6 @@ export function createHudController({
     if (app.hoverTile) renderInspectorForTile(app.hoverTile);
   }
 
-  function showOutcome(outcome) {
-    const isWin = outcome === 'victory';
-    dom.outcomeTitle.textContent = isWin ? 'Victoire' : 'Défaite';
-    dom.btnOutcomeContinue.textContent = isWin ? 'Continuer' : 'Observer';
-
-    const pct =
-      engine.map && engine.map.totalPassableLand > 0
-        ? (engine.player.tileCount / engine.map.totalPassableLand) * 100
-        : 0;
-    const elim = engine.eliminatedByPlayer;
-    const elimLabel = elim > 1 ? `${elim} annexions` : `${elim} annexion`;
-    dom.outcomeSummary.textContent = `${formatClock(engine.elapsedSeconds)} · ${pct.toFixed(1)}% du territoire · ${elimLabel}`;
-    dom.hudDock.classList.add('is-hidden');
-    if (matchLog) matchLog.setVisible(false);
-    dom.outcomeOverlay.classList.remove('is-hidden');
-  }
-
   function centerCameraOnPlayer() {
     if (engine.player && engine.player.alive && engine.player.tileCount > 0) {
       camera.flyTo(engine.player.labelX, engine.player.labelY, Math.max(camera.zoom, 2.6), 0.52);
@@ -267,29 +262,12 @@ export function createHudController({
   });
 
   dom.btnCenter.addEventListener('click', centerCameraOnPlayer);
-  dom.btnNewMap.addEventListener('click', onStartNewSpawnMap);
-  dom.btnOutcomeNew.addEventListener('click', onStartNewSpawnMap);
-
-  dom.btnOutcomeContinue.addEventListener('click', () => {
-    engine.outcomeDismissed = true;
-    dom.outcomeOverlay.classList.add('is-hidden');
-    if (engine.state === 'PLAYING') {
-      dom.hudDock.classList.remove('is-hidden');
-      if (matchLog) matchLog.setVisible(true);
-    }
-  });
-
-  dom.btnOutcomeHome.addEventListener('click', () => {
-    dom.outcomeOverlay.classList.add('is-hidden');
-    onReturnToMenu();
-  });
 
   return {
     syncUIState,
     updateCanvasCursor,
     updateTerrainInspector,
     updateHudMetrics,
-    showOutcome,
     centerCameraOnPlayer,
   };
 }

@@ -36,15 +36,20 @@ export function decayFrontHeat(state) {
   let heatChanged = false;
   const len = state.frontHeat.length;
   for (let i = 0; i < len; i++) {
+    let changed = false;
     if (state.frontHeat[i] > 0) {
       state.frontHeat[i] = state.frontHeat[i] > 38 ? state.frontHeat[i] - 38 : 0;
-      heatChanged = true;
+      changed = true;
     }
     const cv = state.clashGrid[i];
     if (cv > 0) {
       const nextTtl = (cv >> 4) - 1;
       state.clashGrid[i] = nextTtl > 0 ? (nextTtl << 4) | (cv & 0x0f) : 0;
+      changed = true;
+    }
+    if (changed) {
       heatChanged = true;
+      state.markDirtyIndex(i);
     }
   }
   return heatChanged;
@@ -133,7 +138,9 @@ function paintThermalBorder(state, pts, baseLevel, ttl) {
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
     const jitter = (((p.x * 13 + p.y * 7 + tick) & 7) === 0 ? 1 : 0);
-    writeCombatHeatPixel(clashGrid, p.y * width + p.x, Math.min(15, baseLevel + jitter), ttl);
+    const idx = p.y * width + p.x;
+    writeCombatHeatPixel(clashGrid, idx, Math.min(15, baseLevel + jitter), ttl);
+    state.markDirtyIndex(idx);
   }
 }
 
