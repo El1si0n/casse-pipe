@@ -6,6 +6,8 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Copie uniquement les fichiers nécessaires à l'exécution (aucun doc/script exposé)
 COPY index.html /usr/share/nginx/html/index.html
+COPY favicon.ico /usr/share/nginx/html/favicon.ico
+COPY favicon.png /usr/share/nginx/html/favicon.png
 COPY src/ /usr/share/nginx/html/src/
 COPY styles/ /usr/share/nginx/html/styles/
 

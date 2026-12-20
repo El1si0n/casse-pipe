@@ -66,6 +66,8 @@ Dans `index.html`, `<!DOCTYPE html>` doit impérativement rester en **ligne 1** 
 ```text
 casse-pipe/
 ├── index.html                  # Point d'entrée HTML et ordre de cascade CSS
+├── favicon.ico                 # Favicon multi-tailles (16/32/48 px)
+├── favicon.png                 # Favicon haute définition et Apple Touch Icon (192×192)
 ├── README.md                   # Présentation, subtilités du gameplay et guide Coolify / Cloudflare
 ├── Dockerfile                  # Image Nginx Alpine légère avec healthcheck pour Coolify
 ├── nginx.conf                  # Configuration Nginx (ES Modules, Web Worker, revalidation cache, /health)
