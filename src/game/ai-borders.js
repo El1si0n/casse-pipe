@@ -1,11 +1,12 @@
 /**
- * Rôle : Utilitaires IA pour le suivi d'agitation, le scan frontalier et l'arrêt d'expansion pacifique.
- * Exports : updateNationRestlessness, scanBorders, haltPeacefulExpansion.
- * Dépendances : src/config/constants.js, src/config/terrain.js.
+ * Rôle : Utilitaires IA pour l'agitation, le scan frontalier, l'évaluation des menaces et le rappel de vagues.
+ * Exports : updateNationRestlessness, scanBorders, haltPeacefulExpansion, collectActiveThreats, abortDistractingOffensives.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, orders.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
+import { cancelEntityWave } from './orders.js';
 
 export function updateNationRestlessness(ent, dt) {
   if (ent.type !== 'nation') return;
@@ -77,4 +78,59 @@ export function haltPeacefulExpansion(ent) {
       ent.waves.splice(w, 1);
     }
   }
+}
+
+export function collectActiveThreats(state, ent, fallbackFraction = 0) {
+  const threats = [];
+  for (const [attId, alert] of ent.incomingFrom.entries()) {
+    if (state._simTick - alert.firstTick < alert.reactDelayTicks) continue;
+    const att = state.getEntity(attId);
+    if (!att || !att.alive) continue;
+
+    let waveForce = 0;
+    for (let wi = 0; wi < att.waves.length; wi++) {
+      const aw = att.waves[wi];
+      if (aw.targetOwnerId === ent.id) waveForce += aw.remainingTroops;
+    }
+    if (waveForce <= 0 && fallbackFraction > 0) {
+      waveForce = att.troops * fallbackFraction;
+    }
+    if (waveForce > 0) {
+      threats.push({ attacker: att, alert, waveForce });
+    }
+  }
+  threats.sort((a, b) => b.waveForce - a.waveForce);
+  return threats;
+}
+
+export function abortDistractingOffensives(state, ent, threats, options = {}) {
+  if (!threats || threats.length === 0) return false;
+  const { perceivedThreat = 0, tunnelVisionChance = 0 } = options;
+
+  const multiFront = threats.length >= 2;
+  const capRatio = ent.maxTroops > 0 ? ent.troops / ent.maxTroops : 0;
+  const heavyPressure = perceivedThreat >= ent.troops * 0.35 || capRatio < 0.42;
+  if (!multiFront && !heavyPressure) return false;
+
+  const effectiveTunnelVision = multiFront ? tunnelVisionChance * 0.35 : tunnelVisionChance;
+  if (effectiveTunnelVision > 0 && state.rng() < effectiveTunnelVision) return false;
+
+  const attackerIds = new Set();
+  for (let i = 0; i < threats.length; i++) attackerIds.add(threats[i].attacker.id);
+
+  let aborted = false;
+  for (let w = ent.waves.length - 1; w >= 0; w--) {
+    const wave = ent.waves[w];
+    if (wave.targetOwnerId === 0 || attackerIds.has(wave.targetOwnerId)) continue;
+
+    if (!multiFront && capRatio >= 0.34 && perceivedThreat < ent.troops * 0.55) {
+      const target = state.getEntity(wave.targetOwnerId);
+      if (target && target.alive && target.tileCount <= 60 && target.troops < wave.remainingTroops * 0.6) {
+        continue;
+      }
+    }
+
+    if (cancelEntityWave(state, ent, w)) aborted = true;
+  }
+  return aborted;
 }

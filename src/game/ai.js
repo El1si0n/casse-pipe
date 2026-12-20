@@ -8,7 +8,13 @@ import { MAX_SHIPS_PER_ENTITY } from '../config/constants.js';
 import { HEGEMON_LAND_SHARE } from '../config/diplomacy.js';
 import { DIFFICULTY_PRESETS } from '../config/factions.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
-import { haltPeacefulExpansion, scanBorders, updateNationRestlessness } from './ai-borders.js';
+import {
+  abortDistractingOffensives,
+  collectActiveThreats,
+  haltPeacefulExpansion,
+  scanBorders,
+  updateNationRestlessness,
+} from './ai-borders.js';
 import { thinkBot } from './ai-bot.js';
 import { tryAINavalExpansion } from './ai-naval.js';
 import {
@@ -61,51 +67,54 @@ export class AIController {
   }
 
   thinkNation(state, nation, toast) {
-    const capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
+    let capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
     const arch = ensureNationArchetype(state, nation, this.profile);
     const estErr = this.profile.estimateError || 0.16;
 
     if (nation.incomingFrom.size > 0) {
-      let topAttacker = null;
-      let topAlert = null;
-      let topWaveForce = 0;
-
-      for (const [attId, alert] of nation.incomingFrom.entries()) {
-        if (state._simTick - alert.firstTick < alert.reactDelayTicks) continue;
-        const att = state.getEntity(attId);
-        if (!att || !att.alive) continue;
-        let maxF = 0;
-        for (let wi = 0; wi < att.waves.length; wi++) {
-          const aw = att.waves[wi];
-          if (aw.targetOwnerId === nation.id && aw.remainingTroops > maxF) {
-            maxF = aw.remainingTroops;
-          }
-        }
-        if (maxF > topWaveForce) {
-          topWaveForce = maxF;
-          topAttacker = att;
-          topAlert = alert;
-        }
-      }
-
-      if (topAttacker && topAlert) {
+      const threats = collectActiveThreats(state, nation);
+      if (threats.length > 0) {
+        const topAttacker = threats[0].attacker;
         const desperate = topAttacker.troops > nation.troops * 2.4 && nation.tileCount < 450;
         const tryEvacuate = desperate && state.rng() < 0.2;
         const hesitated = state.rng() < (this.profile.overcommitChance || 0) * 0.35;
 
-        if (!tryEvacuate && !hesitated) {
+        if (hesitated) return;
+        if (!tryEvacuate) {
+          let totalThreat = 0;
+          for (let i = 0; i < threats.length; i++) totalThreat += threats[i].waveForce;
+          const perceivedTotal = estimateForce(state, totalThreat, estErr);
+          const tunnelVisionChance =
+            (this.profile.overcommitChance || 0) * (arch.id === 'impulsive' ? 0.85 : 0.45);
+
           haltPeacefulExpansion(nation);
-          const myCounter = nation.waves.find(
-            (w) =>
-              w.targetOwnerId === topAttacker.id &&
-              Math.hypot(w.frontX - topAlert.x, w.frontY - topAlert.y) < 34
-          );
-          const perceivedWave = estimateForce(state, topWaveForce, estErr);
-          const needsCounter = !myCounter || myCounter.remainingTroops < perceivedWave * 0.78;
-          if (needsCounter && capRatio > 0.22 && nation.troops > 220) {
-            const rawRatio = Math.max(0.15, Math.min(0.4, (perceivedWave * 0.92) / Math.max(1, nation.troops)));
-            const ratio = pickHumanRatio(state, rawRatio, this.profile, arch, 0.15, 0.45);
-            launchEntityAttack(state, nation, topAttacker.id, topAlert.x, topAlert.y, ratio, 0, toast);
+          abortDistractingOffensives(state, nation, threats, {
+            perceivedThreat: perceivedTotal,
+            tunnelVisionChance,
+          });
+          capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
+
+          if (capRatio > 0.22 && nation.troops > 220) {
+            const maxCommit = threats.length >= 2 ? 0.35 : 0.45;
+            for (let i = 0; i < threats.length; i++) {
+              const { attacker, alert, waveForce } = threats[i];
+              const myCounter = nation.waves.find(
+                (w) =>
+                  w.targetOwnerId === attacker.id &&
+                  Math.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
+              );
+              const perceivedWave = estimateForce(state, waveForce, estErr);
+              const needsCounter = !myCounter || myCounter.remainingTroops < perceivedWave * 0.78;
+              if (!needsCounter) continue;
+
+              const rawRatio = Math.max(
+                0.15,
+                Math.min(maxCommit - 0.05, (perceivedWave * 0.92) / Math.max(1, nation.troops))
+              );
+              const ratio = pickHumanRatio(state, rawRatio, this.profile, arch, 0.15, maxCommit);
+              launchEntityAttack(state, nation, attacker.id, alert.x, alert.y, ratio, 0, toast);
+              break;
+            }
           }
           return;
         }
@@ -137,7 +146,7 @@ export class AIController {
       }
     }
 
-    if (capRatio >= 0.52) {
+    if (nation.incomingFrom.size === 0 && capRatio >= 0.52) {
       for (let w = 0; w < nation.waves.length; w++) {
         const wave = nation.waves[w];
         if (wave.targetOwnerId === 0) continue;

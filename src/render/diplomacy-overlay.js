@@ -1,5 +1,5 @@
 /**
- * Rôle : Calque pixel de surbrillance douce des territoires alliés ou ciblés par une offre.
+ * Rôle : Calque pixel de surbrillance douce des alliés, offres survolées et trêves post-trahison.
  * Exports : AllyHighlightLayer.
  * Dépendances : src/core/format.js.
  */
@@ -10,6 +10,10 @@ const FILL_GLOW_RELIEF = packRGBA(255, 255, 255, 44);
 const FILL_GLOW_TACTICAL = packRGBA(255, 255, 255, 96);
 const BORDER_GLOW_RELIEF = packRGBA(255, 255, 255, 188);
 const BORDER_GLOW_TACTICAL = packRGBA(255, 255, 255, 250);
+const DANGER_FILL_RELIEF = packRGBA(255, 69, 58, 66);
+const DANGER_FILL_TACTICAL = packRGBA(255, 69, 58, 120);
+const DANGER_BORDER_RELIEF = packRGBA(255, 105, 97, 228);
+const DANGER_BORDER_TACTICAL = packRGBA(255, 105, 97, 255);
 
 export class AllyHighlightLayer {
   constructor() {
@@ -51,6 +55,38 @@ export class AllyHighlightLayer {
     this._cacheKey = '';
   }
 
+  _paintEntities(engine, ids, fillCol, borderCol) {
+    const { width, height } = engine.map;
+    const owner = engine.ownerGrid;
+    for (let a = 0; a < ids.length; a++) {
+      const ent = engine.getEntity(ids[a]);
+      if (!ent || !ent.alive || ent.tileCount === 0) continue;
+      const minX = Math.max(0, ent.minX);
+      const maxX = Math.min(width - 1, ent.maxX);
+      const minY = Math.max(0, ent.minY);
+      const maxY = Math.min(height - 1, ent.maxY);
+
+      for (let y = minY; y <= maxY; y++) {
+        const row = y * width;
+        for (let x = minX; x <= maxX; x++) {
+          const idx = row + x;
+          if (owner[idx] !== ent.id) continue;
+          const isBorder =
+            x === 0 ||
+            x === width - 1 ||
+            y === 0 ||
+            y === height - 1 ||
+            owner[idx - 1] !== ent.id ||
+            owner[idx + 1] !== ent.id ||
+            owner[idx - width] !== ent.id ||
+            owner[idx + width] !== ent.id;
+          if (this.u32[idx] === 0) this._dirtyPixels.push(idx);
+          this.u32[idx] = isBorder ? borderCol : fillCol;
+        }
+      }
+    }
+  }
+
   draw(ctx, engine, hoverTile, focusEntityId = 0) {
     if (!this.u32 || engine.state !== 'PLAYING' || !engine.map || !engine.ownerGrid) {
       this.clear();
@@ -58,75 +94,58 @@ export class AllyHighlightLayer {
     }
 
     const { width, height } = engine.map;
-    let targetIds = null;
+    const dangerIds = engine.getActiveBetrayalTruceIds();
+    let whiteIds = null;
     let cachePrefix = '';
 
     if (focusEntityId > 0) {
       const focused = engine.getEntity(focusEntityId);
       if (focused && focused.alive && focused.tileCount > 0) {
-        targetIds = [focused.id];
+        whiteIds = [focused.id];
         cachePrefix = `focus:${focused.id}`;
       }
     }
 
-    if (!targetIds) {
-      if (!hoverTile || hoverTile.x < 0 || hoverTile.x >= width || hoverTile.y < 0 || hoverTile.y >= height) {
-        this.clear();
-        return;
-      }
+    if (!whiteIds && hoverTile && hoverTile.x >= 0 && hoverTile.x < width && hoverTile.y >= 0 && hoverTile.y < height) {
       const ownerId = engine.ownerGrid[hoverTile.y * width + hoverTile.x];
       const hovered = ownerId !== 0 ? engine.getEntity(ownerId) : null;
-      if (!hovered || !hovered.alive || hovered.type === 'bot') {
-        this.clear();
-        return;
+      if (hovered && hovered.alive && hovered.type !== 'bot') {
+        const allyIds = engine.getEntityAllyIds(hovered.id);
+        if (allyIds && allyIds.length > 0) {
+          whiteIds = allyIds;
+          cachePrefix = `allies:${hovered.id}`;
+        }
       }
-      const allyIds = engine.getEntityAllyIds(hovered.id);
-      if (!allyIds || allyIds.length === 0) {
-        this.clear();
-        return;
-      }
-      targetIds = allyIds;
-      cachePrefix = `allies:${hovered.id}`;
     }
 
-    const nextKey = `${cachePrefix}|${targetIds.join(',')}|${engine.viewMode}`;
+    if (!whiteIds && dangerIds.length === 0) {
+      this.clear();
+      return;
+    }
+
+    const nextKey = `${cachePrefix}|${whiteIds ? whiteIds.join(',') : ''}|d:${dangerIds.join(',')}|${engine.viewMode}`;
     if (nextKey !== this._cacheKey) {
       for (let i = 0; i < this._dirtyPixels.length; i++) {
         this.u32[this._dirtyPixels[i]] = 0;
       }
       this._dirtyPixels.length = 0;
 
-      const owner = engine.ownerGrid;
       const isTactical = engine.viewMode === 'tactical';
-      const fillCol = isTactical ? FILL_GLOW_TACTICAL : FILL_GLOW_RELIEF;
-      const borderCol = isTactical ? BORDER_GLOW_TACTICAL : BORDER_GLOW_RELIEF;
-
-      for (let a = 0; a < targetIds.length; a++) {
-        const ally = engine.getEntity(targetIds[a]);
-        if (!ally || !ally.alive || ally.tileCount === 0) continue;
-        const minX = Math.max(0, ally.minX);
-        const maxX = Math.min(width - 1, ally.maxX);
-        const minY = Math.max(0, ally.minY);
-        const maxY = Math.min(height - 1, ally.maxY);
-
-        for (let y = minY; y <= maxY; y++) {
-          const row = y * width;
-          for (let x = minX; x <= maxX; x++) {
-            const idx = row + x;
-            if (owner[idx] !== ally.id) continue;
-            const isBorder =
-              x === 0 ||
-              x === width - 1 ||
-              y === 0 ||
-              y === height - 1 ||
-              owner[idx - 1] !== ally.id ||
-              owner[idx + 1] !== ally.id ||
-              owner[idx - width] !== ally.id ||
-              owner[idx + width] !== ally.id;
-            this.u32[idx] = isBorder ? borderCol : fillCol;
-            this._dirtyPixels.push(idx);
-          }
-        }
+      if (whiteIds) {
+        this._paintEntities(
+          engine,
+          whiteIds,
+          isTactical ? FILL_GLOW_TACTICAL : FILL_GLOW_RELIEF,
+          isTactical ? BORDER_GLOW_TACTICAL : BORDER_GLOW_RELIEF
+        );
+      }
+      if (dangerIds.length > 0) {
+        this._paintEntities(
+          engine,
+          dangerIds,
+          isTactical ? DANGER_FILL_TACTICAL : DANGER_FILL_RELIEF,
+          isTactical ? DANGER_BORDER_TACTICAL : DANGER_BORDER_RELIEF
+        );
       }
 
       this.ctx.putImageData(this.imageData, 0, 0);
@@ -136,7 +155,9 @@ export class AllyHighlightLayer {
 
     if (!this._active) return;
 
-    const pulse = 0.86 + 0.14 * Math.sin(performance.now() * 0.0042);
+    const pulse = dangerIds.length > 0
+      ? 0.58 + 0.42 * (0.5 + 0.5 * Math.sin(performance.now() * 0.0065))
+      : 0.86 + 0.14 * Math.sin(performance.now() * 0.0042);
     ctx.save();
     ctx.globalAlpha = pulse;
     ctx.imageSmoothingEnabled = false;

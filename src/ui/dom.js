@@ -12,6 +12,7 @@ export function queryDom() {
 
     menuOverlay: document.getElementById('menu-overlay'),
     gameHud: document.getElementById('game-hud'),
+    appVersion: document.getElementById('app-version'),
     seedInput: document.getElementById('seed-input'),
     btnRerollSeed: document.getElementById('btn-reroll-seed'),
     btnHeroReroll: document.getElementById('btn-hero-reroll'),

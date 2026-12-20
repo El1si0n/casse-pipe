@@ -7,6 +7,7 @@ Ce document définit l'architecture modulaire et les règles strictes que tout a
 - Jeu web statique local en **Vanilla HTML / CSS / ES Modules + Canvas 2D + Web Worker**.
 - **Aucun bundler, aucun Node.js** : tous les imports JS doivent utiliser des chemins relatifs explicites se terminant par `.js`.
 - Servi localement via `python -m http.server 8123` (voir `start.bat`).
+- **Serveur de test local** : ne jamais laisser de processus `python -m http.server` tourner en arrière-plan après un test. Toujours réutiliser le port `8123` s'il écoute déjà, ou tuer systématiquement le serveur lancé dès la fin de la vérification.
 
 ## Règles strictes d'architecture
 
@@ -52,6 +53,7 @@ Dans `index.html`, `<!DOCTYPE html>` doit impérativement rester en **ligne 1** 
 - Toute création, suppression, renommage ou modification structurelle doit mettre à jour :
   1. l'en-tête de commentaire des fichiers concernés,
   2. la carte d'arborescence ci-dessous dans `GEMINI.md`.
+- **Gestion de version obligatoire** : après toute modification fonctionnelle, visuelle ou corrective, incrémenter `GAME_VERSION` dans `src/config/constants.js` (affiché automatiquement dans l'écran titre) et reporter la même valeur par défaut dans `#app-version` de `index.html`.
 
 ### 5. Zéro régression et charte graphique
 
@@ -78,7 +80,7 @@ casse-pipe/
 ├── styles/
 │   ├── tokens.css              # Variables CSS Apple Dark (couleurs, rayons, typographie)
 │   ├── base.css                # Reset, canvas plein écran, boutons et verre dépoli
-│   ├── title.css               # Écran titre plein écran, puce graine et boutons principaux
+│   ├── title.css               # Écran titre plein écran, version, puce graine et boutons principaux
 │   ├── atlas-dock.css          # Dock atlas, onglets géographie glissants et sélecteurs taille/IA
 │   ├── color-picker.css        # Sélecteur de couleur joueur replié et déployable au survol
 │   ├── hud-top.css             # Barre haute gauche/centre, invite de placement et contrôles
@@ -92,7 +94,7 @@ casse-pipe/
 └── src/
     ├── main.js                 # Bootstrap et boucle requestAnimationFrame
     ├── config/
-    │   ├── constants.js        # Constantes simulation, seuils et vecteurs de voisinage
+    │   ├── constants.js        # Version du jeu, constantes simulation, seuils et voisinages
     │   ├── terrain.js          # Types de terrains, modificateurs et palettes
     │   ├── map-presets.js      # Tailles de cartes et ratios terre/mer par archétype
     │   ├── factions.js         # Difficultés, palettes et noms des nations/tribus
@@ -103,7 +105,7 @@ casse-pipe/
     │   └── format.js           # Formatage effectifs/chrono et packing RGBA
     ├── state/
     │   ├── entity-store.js     # Création, reset, tuiles, stats et alertes d'entités
-    │   ├── diplomacy-store.js  # Conteneur relations, alliances, trêves, traîtres et offres
+    │   ├── diplomacy-store.js  # Conteneur relations, alliances, trêves, traîtres, offres et dilemmes
     │   ├── game-state.js       # État mutable central d'une partie (GameState)
     │   └── app-store.js        # État client/UI séparé de la simulation
     ├── map/
@@ -130,12 +132,13 @@ casse-pipe/
     │   ├── amphibious.js       # Résolution des débarquements et têtes de pont (1.35× sur côte ennemie)
     │   ├── ships.js            # Inspection cible navale, lancement (vitesse selon charge) et transit
     │   ├── diplomacy.js        # Évaluation, propositions, signatures, trahisons et offres d'alliance
+    │   ├── diplomacy-dilemma.js # Délibération et résolution probabiliste des dilemmes de triangle d'alliances
     │   ├── diplomacy-events.js # Inspection UI, réactions guerre (ennemi commun, triangle) et érosion
     │   ├── contingent-endpoints.js # Hostilité territoriale, départ frontalier/côtier et ciblage sûr
     │   ├── contingent-path.js  # Pathfinding A* pondéré terre/mer/diplomatie pour les contingents
     │   ├── diplomacy-aid.js    # Envoi, suivi de route A*, attrition diplomatique et livraison des contingents
     │   ├── diplomacy-ai.js     # Dissuasion alliée, défense mutuelle et diplomatie autonome IA
-    │   ├── ai-borders.js       # Agitation IA, scan des frontières et arrêt d'expansion
+    │   ├── ai-borders.js       # Agitation IA, scan des frontières, menaces actives et rappel d'offensives
     │   ├── ai-bot.js           # Contrôleur décisionnel des tribus neutres (défense et expansion)
     │   ├── ai-profiles.js      # Archétypes de joueurs IA, estimation humaine et paliers 5 %
     │   ├── ai-naval.js         # Choix autonome de colonisation/assauts navals IA symétriques
@@ -149,9 +152,10 @@ casse-pipe/
     │   ├── fog-transition.js   # Banc de brume opaque traversant l'écran de gauche à droite
     │   ├── pixel-overlays.js   # Overlays territoires, chaleur combat et unités pixels
     │   ├── unit-sprites.js     # Sprites pixel 8 directions (navires + sillage en ligne) et colonnes terrestres
-    │   ├── diplomacy-overlay.js # Surbrillance pixel des alliés et offres diplomatiques survolées
+    │   ├── diplomacy-overlay.js # Surbrillance pixel des alliés, offres et trêves post-trahison
     │   ├── spawn-reveal.js     # Apparition organique aléatoire (rythme Poisson + éclosion radiale) des factions
-    │   ├── hud-canvas.js       # Prévisualisation spawn, labels (+ icône alliance) et réticule naval
+    │   ├── label-icons.js      # Icônes vectorielles sur carte (couronne leader, alliance, guerre, trahison)
+    │   ├── hud-canvas.js       # Prévisualisation spawn, labels (+ icônes diplomatiques) et réticule naval
     │   ├── frontline-pills.js  # Pastilles tactiques nettes (+X / -X, masquées à 0, anti-chevauchement)
     │   └── map-renderer.js     # Orchestrateur Canvas 2D MapRenderer
     └── ui/
@@ -159,7 +163,7 @@ casse-pipe/
         ├── toast.js            # Notifications éphémères à durée uniforme avec icônes et relais log
         ├── match-log.js        # Journal de partie en bas à gauche (texte seul préfixé par ">")
         ├── legend.js           # Contrôleur du panneau de légende à 2 onglets (Terrains, Commandes)
-        ├── popovers.js         # Menu compact, bascule légende et classement (+ badges allié/trêve)
+        ├── popovers.js         # Menu compact, bascule légende et classement cliquable (+ badges allié/trêve)
         ├── diplomacy-ui.js     # Cartes d'offres diplomatiques entrantes (Accepter / Refuser)
         ├── context-menu.js     # Menu contextuel clic droit (contingent, alliances, trahison, bateau)
         ├── title-screen.js     # Contrôleurs de l'écran titre

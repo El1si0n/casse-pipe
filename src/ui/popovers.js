@@ -7,7 +7,7 @@
 import { formatTroops } from '../core/format.js';
 import { createLegendController } from './legend.js';
 
-export function createPopoversController({ dom, engine, onNewMap, onGoHome, syncUIState }) {
+export function createPopoversController({ dom, engine, camera, onNewMap, onGoHome, syncUIState }) {
   const legend = createLegendController(dom);
 
   function populateLegend() {
@@ -67,18 +67,41 @@ export function createPopoversController({ dom, engine, onNewMap, onGoHome, sync
         }
       }
       html += `
-        <div class="${cls}">
+        <button type="button" class="${cls}" data-entity-id="${ent.id}" title="Centrer sur ${ent.name}">
           <span class="rank-pos tabular">${rankNum}</span>
           <span class="rank-dot" style="background:${ent.palette.hex}"></span>
           <span class="rank-name">${ent.name}</span>
           ${badge}
           <span class="rank-troops tabular">${formatTroops(ent.troops)}</span>
           <span class="rank-pct tabular">${pct}%</span>
-        </div>
+        </button>
       `;
     }
-    dom.rankingList.innerHTML = html;
+    if (html !== lastRankingHtml) {
+      lastRankingHtml = html;
+      dom.rankingList.innerHTML = html;
+    }
   }
+
+  let lastRankingHtml = '';
+
+  function focusRankRow(target) {
+    const row = target.closest('.rank-row[data-entity-id]');
+    if (!row || !camera) return;
+    const ent = engine.getEntity(Number(row.dataset.entityId));
+    if (!ent || !ent.alive) return;
+    camera.flyTo(ent.labelX || ent.centerX, ent.labelY || ent.centerY, Math.max(camera.zoom, 2.35), 0.48);
+  }
+
+  // pointerdown : la liste est regénérée en continu, un click (down+up) serait perdu.
+  dom.rankingList.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    focusRankRow(e.target);
+  });
+  dom.rankingList.addEventListener('click', (e) => {
+    if (e.detail === 0) focusRankRow(e.target);
+  });
 
   dom.btnIngameMenu.addEventListener('click', () => {
     const wasHidden = dom.ingameMenuPopover.classList.contains('is-hidden');

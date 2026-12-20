@@ -5,30 +5,13 @@
  */
 
 import {
-  ALLIANCE_DURATION,
-  ALLIANCE_RENEW_WINDOW,
-  BETRAYAL_TRUCE,
-  HEGEMON_LAND_SHARE,
-  MAX_ALLIES,
-  PROPOSAL_COOLDOWN,
-  PROPOSAL_LIFETIME,
-  REL_ALLIANCE_SIGNED,
-  REL_BETRAY_GLOBAL,
-  REL_BETRAY_VICTIM,
-  REL_REFUSE_PENALTY,
-  TRAITOR_DURATION,
+  ALLIANCE_DURATION, ALLIANCE_RENEW_WINDOW, BETRAYAL_TRUCE,
+  HEGEMON_LAND_SHARE, MAX_ALLIES, PROPOSAL_COOLDOWN, PROPOSAL_LIFETIME,
+  REL_ALLIANCE_SIGNED, REL_BETRAY_GLOBAL, REL_BETRAY_VICTIM, REL_REFUSE_PENALTY, TRAITOR_DURATION,
 } from '../config/diplomacy.js';
 import {
-  adjustRelation,
-  areAllied,
-  dirKey,
-  getAlliance,
-  getAllyCount,
-  getRelation,
-  getTruceRemaining,
-  isDiplomaticNation,
-  isTraitor,
-  pairKey,
+  adjustRelation, areAllied, dirKey, getAlliance, getAllyCount, getRelation,
+  getTruceRemaining, isDiplomaticNation, isTraitor, pairKey, recordPlayerBetrayalMark,
 } from '../state/diplomacy-store.js';
 import { AI_ARCHETYPES } from './ai-profiles.js';
 
@@ -149,6 +132,10 @@ export function signAlliance(state, entA, entB, toast, isRenewal = false) {
   dip.alliances.set(key, { a, b, expiresAt: now + ALLIANCE_DURATION, renewOffered: false });
   dip.truces.delete(key);
   dip.offers = dip.offers.filter((o) => pairKey(o.fromId, o.toId) !== key);
+  if (entA.isPlayer || entB.isPlayer) {
+    const otherId = entA.isPlayer ? entB.id : entA.id;
+    dip.playerBetrayers.delete(otherId);
+  }
   adjustRelation(dip, entA.id, entB.id, isRenewal ? 6 : REL_ALLIANCE_SIGNED);
   cancelResidualHostilities(state, entA, entB);
   state.territoryDirty = true;
@@ -223,6 +210,10 @@ export function betrayAlliance(state, betrayer, victim, toast) {
   }
   cancelResidualHostilities(state, betrayer, victim);
   state.territoryDirty = true;
+
+  if (victim.isPlayer) {
+    recordPlayerBetrayalMark(dip, betrayer.id, now, 'betrayal', TRAITOR_DURATION);
+  }
 
   if (toast) {
     if (betrayer.isPlayer) {

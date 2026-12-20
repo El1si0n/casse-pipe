@@ -1,5 +1,5 @@
 /**
- * Rôle : Styles de l'écran titre plein écran (puce graine, titre éditorial, CTA et boutons de relance).
+ * Rôle : Styles de l'écran titre plein écran (version, puce graine, titre éditorial, CTA et boutons de relance).
  * Portée : .title-*, .seed-chip*, .hero-*.
  * Dépendances : styles/tokens.css, styles/base.css.
  */
@@ -32,13 +32,23 @@
 
 .title-top-bar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   transform: translateY(0);
   opacity: 1;
   transition:
     transform 520ms var(--ease-apple),
     opacity 420ms var(--ease-apple);
+}
+
+.title-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--text-tertiary);
+  user-select: none;
 }
 
 .title-overlay.is-hidden .title-top-bar {

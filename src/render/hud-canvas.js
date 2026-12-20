@@ -1,37 +1,11 @@
 /**
- * Rôle : Rendu vectoriel sur carte (placement, noms, icône d'alliance moderne, réticule naval).
+ * Rôle : Rendu vectoriel sur carte (placement, noms avec icônes diplomatiques, réticule naval).
  * Exports : renderSpawnPreview, renderLabels, renderContextReticle.
- * Dépendances : src/core/format.js.
+ * Dépendances : src/core/format.js, src/render/label-icons.js.
  */
 
 import { formatTroops } from '../core/format.js';
-
-function drawAllianceIcon(ctx, rightEdgeX, centerY, titleSize, strokeColor, shadowColor) {
-  const r = Math.max(2.5, titleSize * 0.24);
-  const sep = r * 1.12;
-  const cxRight = rightEdgeX - r;
-  const cxLeft = cxRight - sep;
-
-  ctx.save();
-  ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = Math.max(1.25, titleSize * 0.115);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.shadowColor = shadowColor;
-  ctx.shadowBlur = 3;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 1;
-
-  ctx.beginPath();
-  ctx.arc(cxLeft, centerY, r, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(cxRight, centerY, r, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.restore();
-}
+import { drawAllianceIcon, drawBetrayalIcon, drawLeaderCrown, drawWarIcon } from './label-icons.js';
 
 const FLAG_POLE_PIXELS = [
   [0, -5], [0, -4], [0, -3], [0, -2], [0, -1],
@@ -201,24 +175,7 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
     const troopMix = isTactical ? 0.58 : 0.32;
 
     if (engine.state === 'PLAYING' && ent.id === engine.leaderId) {
-      const cy = sy - titleSize * 1.08;
-      ctx.save();
-      ctx.shadowColor = 'rgba(255, 159, 10, 0.45)';
-      ctx.shadowBlur = 5;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      ctx.fillStyle = '#ff9f0a';
-      ctx.beginPath();
-      ctx.moveTo(sx - 4.8, cy + 2.6);
-      ctx.lineTo(sx - 5.6, cy - 2.2);
-      ctx.lineTo(sx - 2.2, cy);
-      ctx.lineTo(sx, cy - 3.5);
-      ctx.lineTo(sx + 2.2, cy);
-      ctx.lineTo(sx + 5.6, cy - 2.2);
-      ctx.lineTo(sx + 4.8, cy + 2.6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      drawLeaderCrown(ctx, sx, sy - titleSize * 1.08);
     }
 
     ctx.shadowColor = `rgba(4, 7, 11, ${(0.94 * fade).toFixed(2)})`;
@@ -233,11 +190,25 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
     ctx.fillStyle = tintLabelColor(borderRgb, nameMix, nameAlpha);
     ctx.fillText(ent.name, sx, sy - subSize * 0.48);
 
-    if (engine.state === 'PLAYING' && !ent.isPlayer && engine.areAlliedWithPlayer(ent.id)) {
-      const nameW = ctx.measureText(ent.name).width;
-      const iconColor = tintLabelColor(borderRgb, nameMix, nameAlpha);
-      const iconShadow = `rgba(4, 7, 11, ${(0.94 * fade).toFixed(2)})`;
-      drawAllianceIcon(ctx, sx - nameW * 0.5 - 5.5, sy - subSize * 0.48, titleSize, iconColor, iconShadow);
+    if (engine.state === 'PLAYING' && !ent.isPlayer) {
+      const isAlly = engine.areAlliedWithPlayer(ent.id);
+      const isAtWar = !isAlly && engine.isAtWarWithPlayer(ent.id);
+      const betrayalMark = !isAlly && !isAtWar ? engine.getPlayerBetrayalMark(ent.id) : null;
+      const isGlobalTraitor = !isAlly && !isAtWar && !betrayalMark && engine.getTraitorRemaining(ent.id) > 0;
+      if (isAlly || isAtWar || betrayalMark || isGlobalTraitor) {
+        const nameW = ctx.measureText(ent.name).width;
+        const rightEdge = sx - nameW * 0.5 - 5.5;
+        const iconY = sy - subSize * 0.48;
+        const iconShadow = `rgba(4, 7, 11, ${(0.94 * fade).toFixed(2)})`;
+        if (isAlly) {
+          const iconColor = tintLabelColor(borderRgb, nameMix, nameAlpha);
+          drawAllianceIcon(ctx, rightEdge, iconY, titleSize, iconColor, iconShadow);
+        } else if (isAtWar) {
+          drawWarIcon(ctx, rightEdge, iconY, titleSize, iconShadow);
+        } else {
+          drawBetrayalIcon(ctx, rightEdge, iconY, titleSize, Boolean(betrayalMark), iconShadow);
+        }
+      }
     }
 
     const troopStr = formatTroops(ent.troops);

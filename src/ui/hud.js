@@ -145,7 +145,9 @@ export function createHudController({
             if (dip.allied) parts.push(`Allié ${formatClock(dip.allianceRemaining)}`);
             else if (dip.truceRemaining > 0) parts.push(`Trêve ${Math.ceil(dip.truceRemaining)}s`);
             else parts.push(dip.attitudeLabel);
-            if (dip.targetIsTraitor) parts.push('Traître');
+            if (dip.betrayalMarkKind === 'betrayal') parts.push('Vous a trahi');
+            else if (dip.betrayalMarkKind === 'conflict') parts.push('Alliance rompue');
+            else if (dip.targetIsTraitor) parts.push('Traître');
           }
         }
       }

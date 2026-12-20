@@ -4,43 +4,50 @@
  * Dépendances : ai-borders.js, ai-profiles.js, orders.js.
  */
 
-import { haltPeacefulExpansion, scanBorders } from './ai-borders.js';
+import {
+  abortDistractingOffensives,
+  collectActiveThreats,
+  haltPeacefulExpansion,
+  scanBorders,
+} from './ai-borders.js';
 import { estimateForce, snapAttackRatio } from './ai-profiles.js';
 import { launchEntityAttack } from './orders.js';
 
 export function thinkBot(state, bot) {
-  const capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
+  let capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
 
   if (bot.incomingFrom.size > 0) {
-    let topAttacker = null;
-    let topAlert = null;
-    let topWave = 0;
-    for (const [attId, alert] of bot.incomingFrom.entries()) {
-      if (state._simTick - alert.firstTick < alert.reactDelayTicks) continue;
-      const att = state.getEntity(attId);
-      if (!att || !att.alive) continue;
-      const w = att.waves.find((aw) => aw.targetOwnerId === bot.id);
-      const force = w ? w.remainingTroops : att.troops * 0.2;
-      if (force > topWave) {
-        topWave = force;
-        topAttacker = att;
-        topAlert = alert;
-      }
-    }
+    const threats = collectActiveThreats(state, bot, 0.2);
+    if (threats.length > 0) {
+      let totalThreat = 0;
+      for (let i = 0; i < threats.length; i++) totalThreat += threats[i].waveForce;
+      const perceivedTotal = estimateForce(state, totalThreat, 0.18);
 
-    if (topAttacker && topAlert) {
       haltPeacefulExpansion(bot);
-      const myCounter = bot.waves.find(
-        (w) =>
-          w.targetOwnerId === topAttacker.id &&
-          Math.hypot(w.frontX - topAlert.x, w.frontY - topAlert.y) < 34
-      );
-      const perceived = estimateForce(state, topWave, 0.18);
-      const needsCounter = !myCounter || myCounter.remainingTroops < perceived * 0.72;
-      if (needsCounter && capRatio > 0.18 && bot.troops > 130) {
-        const raw = Math.max(0.2, Math.min(0.35, (perceived * 0.85) / Math.max(1, bot.troops)));
-        const ratio = snapAttackRatio(raw, 0.2, 0.35);
-        launchEntityAttack(state, bot, topAttacker.id, topAlert.x, topAlert.y, ratio);
+      abortDistractingOffensives(state, bot, threats, {
+        perceivedThreat: perceivedTotal,
+        tunnelVisionChance: 0.12,
+      });
+      capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
+
+      if (capRatio > 0.18 && bot.troops > 130) {
+        const maxCommit = threats.length >= 2 ? 0.3 : 0.35;
+        for (let i = 0; i < threats.length; i++) {
+          const { attacker, alert, waveForce } = threats[i];
+          const myCounter = bot.waves.find(
+            (w) =>
+              w.targetOwnerId === attacker.id &&
+              Math.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
+          );
+          const perceived = estimateForce(state, waveForce, 0.18);
+          const needsCounter = !myCounter || myCounter.remainingTroops < perceived * 0.72;
+          if (!needsCounter) continue;
+
+          const raw = Math.max(0.2, Math.min(maxCommit, (perceived * 0.85) / Math.max(1, bot.troops)));
+          const ratio = snapAttackRatio(raw, 0.2, maxCommit);
+          launchEntityAttack(state, bot, attacker.id, alert.x, alert.y, ratio);
+          break;
+        }
       }
       return;
     }

@@ -1,6 +1,6 @@
 /**
  * Rôle : Lancement et annulation des ordres d'expansion pacifique et d'offensives terrestres.
- * Exports : cancelPlayerWave, launchEntityAttack, launchPlayerExpansion.
+ * Exports : cancelEntityWave, cancelPlayerWave, launchEntityAttack, launchPlayerExpansion.
  * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, frontiers.js.
  */
 
@@ -11,18 +11,23 @@ import { recordIncomingAttack } from '../state/entity-store.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { assignWaveToSector, buildSharedFrontier } from './frontiers.js';
 
+export function cancelEntityWave(state, ent, waveIndex) {
+  if (!ent || !ent.alive || waveIndex < 0 || waveIndex >= ent.waves.length) return false;
+
+  const wave = ent.waves[waveIndex];
+  const refundRate = wave.targetOwnerId === 0 ? 1.0 : 0.75;
+  const refund = Math.floor(wave.remainingTroops * refundRate);
+  ent.troops = Math.min(ent.maxTroops, ent.troops + refund);
+  ent.waves.splice(waveIndex, 1);
+  state.territoryDirty = true;
+  return true;
+}
+
 export function cancelPlayerWave(state, waveId) {
   if (!state.player || !state.player.alive) return false;
   const idx = state.player.waves.findIndex((w) => w.id === waveId);
   if (idx === -1) return false;
-
-  const wave = state.player.waves[idx];
-  const refundRate = wave.targetOwnerId === 0 ? 1.0 : 0.75;
-  const refund = Math.floor(wave.remainingTroops * refundRate);
-  state.player.troops = Math.min(state.player.maxTroops, state.player.troops + refund);
-  state.player.waves.splice(idx, 1);
-  state.territoryDirty = true;
-  return true;
+  return cancelEntityWave(state, state.player, idx);
 }
 
 export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focusY, ratio, onlyComp = 0, toast = null) {

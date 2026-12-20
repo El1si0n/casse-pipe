@@ -4,7 +4,7 @@
  * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js.
  */
 
-import { DIFF_ORDER, SIZE_ORDER } from '../config/constants.js';
+import { DIFF_ORDER, GAME_VERSION, SIZE_ORDER } from '../config/constants.js';
 import {
   computeFactionCounts,
   DIFF_LABELS,
@@ -129,6 +129,9 @@ export function initTitleScreen({
     syncPlayerColorUI();
   }
 
+  if (dom.appVersion) {
+    dom.appVersion.textContent = `v${GAME_VERSION}`;
+  }
   dom.seedInput.value = app.config.seed;
   syncSeedInputWidth();
   updateDifficultyHint();

@@ -1,6 +1,6 @@
 /**
- * Rôle : Constantes et paramètres d'équilibrage du système d'alliances, relations et trahisons.
- * Exports : constantes ALLIANCE_*, BETRAYAL_*, TRAITOR_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*.
+ * Rôle : Constantes et paramètres d'équilibrage du système d'alliances, relations, dilemmes et trahisons.
+ * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, TRAITOR_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*.
  * Dépendances : aucune.
  */
 
@@ -10,6 +10,11 @@ export const ALLIANCE_EXPIRE_TRUCE = 10;
 export const BETRAYAL_TRUCE = 15;
 export const TRAITOR_DURATION = 60;
 export const MAX_ALLIES = 2;
+
+export const CONFLICT_MARK_DURATION = 30;
+export const DILEMMA_MIN_DELAY = 4;
+export const DILEMMA_MAX_DELAY = 8;
+export const DILEMMA_TEMP = 22;
 
 export const PROPOSAL_LIFETIME = 15;
 export const PROPOSAL_COOLDOWN = 20;

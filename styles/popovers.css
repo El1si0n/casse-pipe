@@ -177,6 +177,7 @@
 }
 
 .rank-row {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -184,6 +185,14 @@
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-apple), border-color var(--duration-fast);
+}
+
+.rank-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 .rank-row.is-leader {

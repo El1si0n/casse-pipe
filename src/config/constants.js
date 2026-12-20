@@ -1,8 +1,10 @@
 /**
- * Rôle : Constantes globales de simulation, seuils tactiques, paliers de vitesse et vecteurs de voisinage.
- * Exports : SEA_LEVEL, TICK_STEP, VICTORY_LAND_RATIO, SPEED_STEPS, constantes navales/UI, DX4/DY4, HYDRO_*, NAVAL_*.
+ * Rôle : Constantes globales de simulation, version du jeu, seuils tactiques, paliers de vitesse et voisinages.
+ * Exports : GAME_VERSION, SEA_LEVEL, TICK_STEP, VICTORY_LAND_RATIO, SPEED_STEPS, constantes navales/UI, DX4/DY4, HYDRO_*, NAVAL_*.
  * Dépendances : aucune.
  */
+
+export const GAME_VERSION = '0.1.3';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;

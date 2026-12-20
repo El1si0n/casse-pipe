@@ -1,6 +1,6 @@
 /**
- * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, statut traître, offres en attente).
- * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, canAttackEntity, clearEntityDiplomacy.
+ * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, traîtres, offres et dilemmes).
+ * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
  * Dépendances : src/config/diplomacy.js.
  */
 
@@ -16,8 +16,10 @@ export function createDiplomacyState() {
     helpGainByConflict: new Map(),
     defenseCalls: new Map(),
     aidCooldowns: new Map(),
+    playerBetrayers: new Map(),
     contingents: [],
     offers: [],
+    dilemmas: [],
     _nextOfferId: 1,
     _nextContingentId: 1,
     _lastBorderTick: 0,
@@ -108,6 +110,51 @@ export function isTraitor(dip, entityId, nowSec) {
   return getTraitorRemaining(dip, entityId, nowSec) > 0;
 }
 
+export function getPlayerBetrayalMark(dip, entityId, nowSec) {
+  if (!dip || !dip.playerBetrayers) return null;
+  const mark = dip.playerBetrayers.get(entityId);
+  if (!mark || mark.until <= nowSec) return null;
+  return { kind: mark.kind, remaining: mark.until - nowSec };
+}
+
+export function recordPlayerBetrayalMark(dip, fromId, nowSec, kind = 'betrayal', markDuration = 60) {
+  if (!dip || !fromId) return;
+  const prev = dip.playerBetrayers.get(fromId);
+  const nextUntil = nowSec + markDuration;
+  if (!prev || prev.kind !== 'betrayal' || kind === 'betrayal' || prev.until <= nowSec) {
+    dip.playerBetrayers.set(fromId, { until: nextUntil, kind });
+  }
+}
+
+export function getActiveBetrayalTruceIds(state) {
+  const out = [];
+  const p = state.player;
+  if (!p || !p.alive || !state.diplomacy) return out;
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  for (const [id, mark] of dip.playerBetrayers.entries()) {
+    if (mark.until <= now) continue;
+    const truce = getTruce(dip, p.id, id, now);
+    if (truce && (truce.reason === 'betrayal' || truce.reason === 'conflict')) out.push(id);
+  }
+  return out;
+}
+
+export function getPendingDiplomacyOffers(state) {
+  const now = state.elapsedSeconds;
+  return state.diplomacy.offers.map((o) => {
+    const from = state.getEntity(o.fromId);
+    return {
+      id: o.id,
+      fromId: o.fromId,
+      fromName: from ? from.name : 'Nation',
+      fromHex: from ? from.palette.hex : '#f5f5f7',
+      kind: o.kind,
+      remaining: Math.max(0, o.expiresAt - now),
+    };
+  });
+}
+
 export function canAttackEntity(state, attackerId, targetId) {
   if (targetId === 0 || attackerId === targetId) return { ok: true };
   const dip = state.diplomacy;
@@ -158,10 +205,14 @@ export function clearEntityDiplomacy(dip, entityId) {
     if (Number(aStr) === entityId || Number(bStr) === entityId) dip.aidCooldowns.delete(key);
   }
   dip.traitorUntil.delete(entityId);
+  dip.playerBetrayers.delete(entityId);
   dip.defenseCalls.delete(entityId);
   for (const calls of dip.defenseCalls.values()) {
     calls.delete(entityId);
   }
   dip.contingents = dip.contingents.filter((c) => c.fromId !== entityId && c.toId !== entityId);
   dip.offers = dip.offers.filter((o) => o.fromId !== entityId && o.toId !== entityId);
+  dip.dilemmas = dip.dilemmas.filter(
+    (d) => d.allyId !== entityId && d.attackerId !== entityId && d.defenderId !== entityId
+  );
 }

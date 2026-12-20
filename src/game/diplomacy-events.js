@@ -1,7 +1,7 @@
 /**
  * Rôle : Réactions diplomatiques en combat, inspection de cible UI et mise à jour périodique.
  * Exports : getAttitudeLabel, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
- * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/diplomacy.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, diplomacy-dilemma.js.
  */
 
 import {
@@ -26,6 +26,7 @@ import {
   getAlliance,
   getAllyCount,
   getAllyIds,
+  getPlayerBetrayalMark,
   getRelation,
   getTraitorRemaining,
   getTruce,
@@ -34,6 +35,11 @@ import {
   pairKey,
   setRelation,
 } from '../state/diplomacy-store.js';
+import {
+  hasPendingDilemma,
+  registerTriangleDilemma,
+  updateDiplomacyDilemmas,
+} from './diplomacy-dilemma.js';
 import {
   countAliveNations,
   evaluateAllianceAcceptance,
@@ -101,6 +107,7 @@ export function inspectDiplomacyTarget(state, targetId) {
     canPropose,
     proposeMeta,
     targetIsTraitor: isTraitor(dip, target.id, now),
+    betrayalMarkKind: getPlayerBetrayalMark(dip, target.id, now)?.kind || null,
     allyIds,
   };
 }
@@ -146,30 +153,20 @@ export function onHostileAction(state, attacker, defender, mode = 'declare', toa
     const ally = state.getEntity(allyId);
     if (!isDiplomaticNation(ally)) continue;
 
-    adjustRelation(dip, attacker.id, allyId, mode === 'declare' ? REL_ATTACK_ALLY_DECLARE : REL_ATTACK_ALLY_CAPTURE);
-
     if (areAllied(dip, allyId, attacker.id)) {
-      const relDef = getRelation(dip, allyId, defender.id) + 12;
-      const relAtt = getRelation(dip, allyId, attacker.id);
-      const dropTarget = relDef >= relAtt ? attacker : defender;
-      const dropKey = pairKey(allyId, dropTarget.id);
-      dip.alliances.delete(dropKey);
-      dip.truces.set(dropKey, {
-        a: Math.min(allyId, dropTarget.id),
-        b: Math.max(allyId, dropTarget.id),
-        until: now + ALLIANCE_EXPIRE_TRUCE,
-        reason: 'conflict',
-      });
-      state.territoryDirty = true;
-      if (toast && (dropTarget.isPlayer || ally.isPlayer)) {
-        toast(`${ally.name} rompt son alliance avec ${dropTarget.name} · Trêve ${ALLIANCE_EXPIRE_TRUCE}s`, {
-          icon: 'betrayal',
-          tone: 'warning',
-        });
+      registerTriangleDilemma(state, ally, attacker, defender);
+    } else {
+      if (!hasPendingDilemma(dip, allyId, attacker.id, defender.id)) {
+        adjustRelation(
+          dip,
+          attacker.id,
+          allyId,
+          mode === 'declare' ? REL_ATTACK_ALLY_DECLARE : REL_ATTACK_ALLY_CAPTURE
+        );
       }
-      if (dropTarget.id === attacker.id) recordDefenseCall(dip, allyId, attacker.id, defender.id, now);
-    } else if (mode === 'declare') {
-      recordDefenseCall(dip, allyId, attacker.id, defender.id, now);
+      if (mode === 'declare') {
+        recordDefenseCall(dip, allyId, attacker.id, defender.id, now);
+      }
     }
   }
 }
@@ -180,6 +177,10 @@ export function updateDiplomacy(state, _stepDt, toast) {
   const now = state.elapsedSeconds;
 
   dip.offers = dip.offers.filter((o) => o.expiresAt > now);
+  for (const [id, mark] of dip.playerBetrayers.entries()) {
+    if (mark.until <= now) dip.playerBetrayers.delete(id);
+  }
+  updateDiplomacyDilemmas(state, recordDefenseCall, toast);
   for (const [k, t] of dip.truces.entries()) {
     if (t.until <= now) dip.truces.delete(k);
   }

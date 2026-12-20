@@ -6,10 +6,8 @@
 
 import { TICK_STEP } from '../config/constants.js';
 import {
-  areAllied,
-  getAllyIds,
-  getTraitorRemaining,
-  getTruceRemaining,
+  areAllied, getActiveBetrayalTruceIds, getAllyIds, getPendingDiplomacyOffers,
+  getPlayerBetrayalMark, getTraitorRemaining, getTruceRemaining,
 } from '../state/diplomacy-store.js';
 import { cleanStaleAlerts, recomputeEntityStats } from '../state/entity-store.js';
 import { GameState } from '../state/game-state.js';
@@ -20,6 +18,7 @@ import { getContingentAt, inspectReinforceTarget, sendContingent, updateContinge
 import { inspectDiplomacyTarget, updateDiplomacy } from './diplomacy-events.js';
 import {
   betrayAlliance,
+  isActivelyAtWar,
   proposeAlliance,
   respondToDiplomacyOffer,
 } from './diplomacy.js';
@@ -203,18 +202,22 @@ export class GameEngine {
   }
 
   getPendingDiplomacyOffers() {
-    const now = this.world.elapsedSeconds;
-    return this.world.diplomacy.offers.map((o) => {
-      const from = this.world.getEntity(o.fromId);
-      return {
-        id: o.id,
-        fromId: o.fromId,
-        fromName: from ? from.name : 'Nation',
-        fromHex: from ? from.palette.hex : '#f5f5f7',
-        kind: o.kind,
-        remaining: Math.max(0, o.expiresAt - now),
-      };
-    });
+    return getPendingDiplomacyOffers(this.world);
+  }
+
+  getPlayerBetrayalMark(entityId) {
+    return getPlayerBetrayalMark(this.world.diplomacy, entityId, this.world.elapsedSeconds);
+  }
+
+  getActiveBetrayalTruceIds() {
+    return getActiveBetrayalTruceIds(this.world);
+  }
+
+  isAtWarWithPlayer(entityId) {
+    const p = this.world.player;
+    if (!p || !p.alive || entityId === p.id) return false;
+    const ent = this.world.getEntity(entityId);
+    return Boolean(ent && ent.alive && isActivelyAtWar(p, ent));
   }
 
   getEntityAllyIds(entityId) {

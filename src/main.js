@@ -122,6 +122,7 @@ function returnToMenu() {
 const popovers = createPopoversController({
   dom,
   engine,
+  camera,
   onNewMap: startNewSpawnMap,
   onGoHome: returnToMenu,
   syncUIState: () => hud.syncUIState(),
