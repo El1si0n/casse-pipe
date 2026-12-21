@@ -1,6 +1,6 @@
 /**
- * Rôle : Constantes et paramètres d'équilibrage du système d'alliances, relations, dilemmes et trahisons.
- * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, TRAITOR_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*, EMISSARY_*.
+ * Rôle : Constantes et paramètres d’équilibrage du système d’alliances, trêves, relations, dilemmes et trahisons.
+ * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, TRAITOR_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*, EMISSARY_*, TRUCE_*.
  * Dépendances : aucune.
  */
 
@@ -55,3 +55,19 @@ export const EMISSARY_RISK_PER_TILE = {
   hostile: 0.008,
   tribe: 0.005,
 };
+// Escorte de l'émissaire : part des troupes prélevée au départ (bornée), rendue au pays s'il revient vivant
+export const EMISSARY_ESCORT_SHARE = 0.03;
+export const EMISSARY_ESCORT_MIN = 40;
+export const EMISSARY_ESCORT_MAX = 600;
+export const EMISSARY_ESCORT_LOST = 10; // sous ce seuil, l'escorte usée par le terrain ou la mer ne protège plus l'émissaire
+
+// Trêves négociées par émissaire (pendant une guerre ou peu après les derniers combats)
+export const TRUCE_DURATION = 45;
+// Délai avant de redemander une trêve au même ennemi, identique pour le joueur et les IA (relancé à l'envoi et au refus)
+export const TRUCE_COOLDOWN = 90;
+export const TRUCE_AI_MIN_WISH = 0.7; // envie minimale de paix avant qu'une IA envoie un émissaire de trêve
+export const TRUCE_WAR_MEMORY = 30; // combats récents : la paix reste négociable 30 s après la dernière prise
+export const TRUCE_LEDGER_HALFLIFE = 25; // demi-vie du bilan de guerre (tuiles prises de part et d'autre)
+export const TRUCE_FRONT_RISK = 0.03; // risque d'interception par tuile dans la zone de combat chaude
+export const REL_TRUCE_SIGNED = 8;
+export const REL_TRUCE_REFUSED = -2;

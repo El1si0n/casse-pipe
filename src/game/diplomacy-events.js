@@ -1,7 +1,7 @@
 /**
- * Rôle : Réactions diplomatiques en combat, inspection UI (cible, alliances à renouveler) et mise à jour périodique.
+ * Rôle : Réactions diplomatiques en combat (dont bilan de guerre), inspection UI (cible, alliance, trêve) et mise à jour périodique.
  * Exports : getAttitudeLabel, listExpiringPlayerAlliances, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, diplomacy-dilemma.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, truces.js.
  */
 
 import {
@@ -48,6 +48,8 @@ import {
   pushPlayerOffer,
   signAlliance,
 } from './diplomacy.js';
+import { emissaryEscort } from './emissaries.js';
+import { decayWarLedgers, inspectPlayerTruce, recordWarAction } from './truces.js';
 
 export function getAttitudeLabel(rel) {
   if (rel >= 28) return 'Amical';
@@ -106,18 +108,25 @@ export function inspectDiplomacyTarget(state, targetId) {
   let proposeMeta = '';
   if (!alliance) {
     if (playerTraitorRem > 0) proposeMeta = `Traître ${Math.ceil(playerTraitorRem)}s`;
-    else if (truceRemaining > 0) proposeMeta = `Trêve ${Math.ceil(truceRemaining)}s`;
+    else if (truceRemaining > 0 && truce.reason !== 'negotiated') proposeMeta = `Trêve ${Math.ceil(truceRemaining)}s`;
     else if (cooldownRemaining > 0) proposeMeta = `Attente ${Math.ceil(cooldownRemaining)}s`;
     else if (getAllyCount(dip, player.id) >= MAX_ALLIES) proposeMeta = `Max ${MAX_ALLIES}`;
     else if (allyIds.length >= MAX_ALLIES) proposeMeta = 'Complet';
     else if (countAliveNations(state) <= 2) proposeMeta = 'Duel final';
     else if (isActivelyAtWar(player, target)) proposeMeta = 'En guerre';
     else if (hasPendingEmissary(dip, player.id, target.id)) proposeMeta = 'Émissaire en route';
+    else if (!emissaryEscort(player)) proposeMeta = 'Effectif faible';
     else {
       const evalRes = evaluateAllianceAcceptance(state, player, target, false);
       canPropose = evalRes.chance > 0;
       proposeMeta = evalRes.label;
     }
+  }
+  const truceInfo = alliance ? { context: false, canRequest: false, meta: '' } : inspectPlayerTruce(state, player, target);
+  // L'émissaire part escorté : sans troupes à détacher, pas de demande de trêve possible
+  if (truceInfo.canRequest && !emissaryEscort(player)) {
+    truceInfo.canRequest = false;
+    truceInfo.meta = 'Effectif faible';
   }
 
   return {
@@ -133,6 +142,9 @@ export function inspectDiplomacyTarget(state, targetId) {
     truceReason: truce ? truce.reason : null,
     canPropose,
     proposeMeta,
+    truceContext: truceInfo.context,
+    canRequestTruce: truceInfo.canRequest,
+    truceMeta: truceInfo.meta,
     targetIsTraitor: isTraitor(dip, target.id, now),
     betrayalMarkKind: getPlayerBetrayalMark(dip, target.id, now)?.kind || null,
     allyIds,
@@ -154,6 +166,7 @@ export function onHostileAction(state, attacker, defender, mode = 'declare', toa
   const now = state.elapsedSeconds;
 
   adjustRelation(dip, attacker.id, defender.id, mode === 'declare' ? REL_ATTACK_DECLARE : REL_ATTACK_CAPTURE);
+  recordWarAction(state, attacker, defender, mode);
 
   // L'ennemi de mon ennemi : si le défenseur attaquait une nation tierce, celle-ci apprécie l'attaquant
   const helpStep = mode === 'declare' ? REL_HELP_ENEMY_DECLARE : REL_HELP_ENEMY_CAPTURE;
@@ -208,8 +221,15 @@ export function updateDiplomacy(state, _stepDt, toast) {
     if (mark.until <= now) dip.playerBetrayers.delete(id);
   }
   updateDiplomacyDilemmas(state, recordDefenseCall, toast);
+  decayWarLedgers(state);
   for (const [k, t] of dip.truces.entries()) {
-    if (t.until <= now) dip.truces.delete(k);
+    if (t.until > now) continue;
+    dip.truces.delete(k);
+    const player = state.player;
+    if (toast && t.reason === 'negotiated' && player && (t.a === player.id || t.b === player.id)) {
+      const other = state.getEntity(t.a === player.id ? t.b : t.a);
+      if (isDiplomaticNation(other)) toast(`Fin de la trêve avec ${other.name}`, { icon: 'truce', tone: 'warning' });
+    }
   }
   for (const [id, until] of dip.traitorUntil.entries()) {
     if (until <= now) dip.traitorUntil.delete(id);

@@ -1,5 +1,5 @@
 /**
- * Rôle : Génération/cache des sprites de nuages volumétriques, silhouettes et rendu des couches nuageuses.
+ * Rôle : Sprites de nuages volumétriques (cache), silhouettes, matière du coeur entraînée par le banc et rendu des couches.
  * Exports : getFogAssets, CLOUD_LAYOUTS, fillSwirlingCloudCore, drawCloudLayers.
  * Dépendances : src/core/noise.js.
  */
@@ -189,7 +189,7 @@ function buildSingleCloudLayout(profile) {
 
 export const CLOUD_LAYOUTS = SHAPE_PROFILES.map(buildSingleCloudLayout);
 
-export function fillSwirlingCloudCore(ctx, pattern, x, y, w, h, timeSec, detailAlpha = 1) {
+export function fillSwirlingCloudCore(ctx, pattern, x, y, w, h, flowX, timeSec, detailAlpha = 1) {
   if (w <= 0 || h <= 0) return;
   const assets = getFogAssets();
 
@@ -215,10 +215,11 @@ export function fillSwirlingCloudCore(ctx, pattern, x, y, w, h, timeSec, detailA
     const tileH = assets.coreTile.height;
     ctx.imageSmoothingEnabled = true;
 
+    // La matière du coeur avance avec le banc (flowX), légèrement décalée par passe pour la profondeur.
     for (let pass = 0; pass < 2; pass++) {
       const sx = pass === 0 ? 6.2 : 8.6;
       const sy = pass === 0 ? 3.8 : 5.2;
-      const ox = (timeSec * (pass === 0 ? 112 : 178)) % (tileW * sx);
+      const ox = (flowX * (pass === 0 ? 0.93 : 1.05) + timeSec * (pass === 0 ? 22 : 38)) % (tileW * sx);
       const oy = pass === 0 ? Math.sin(timeSec * 0.48) * 26 : Math.cos(timeSec * 0.38) * 32;
       ctx.save();
       ctx.globalAlpha = (pass === 0 ? 0.84 : 0.7) * detailAlpha;
@@ -233,21 +234,34 @@ export function fillSwirlingCloudCore(ctx, pattern, x, y, w, h, timeSec, detailA
   ctx.restore();
 }
 
-export function drawCloudLayers(ctx, layoutIdx, coreLeft, coreRight, edgeW, viewW, viewH, timeSec, motionT, trailingOnly, detailAlpha = 1) {
+function drawPuff(ctx, assets, p, px, layer, timeSec, viewW, viewH, alpha) {
+  const drawH = viewH * p.scaleY * (1 + Math.sin(timeSec * 0.78 + p.phase * 1.3) * 0.075);
+  const drawW = drawH * p.aspect * (1 + Math.cos(timeSec * 0.58 + p.phase) * 0.085);
+  if (alpha <= 0.01 || px + drawW * 0.5 < -20 || px - drawW * 0.5 > viewW + 20) return;
+  const py = p.ny * viewH + Math.sin(timeSec * p.speedY + p.phase) * 20;
+  const sprite = layer === 0 ? assets.under : layer === 1 ? assets.bodies[p.sprite] : assets.wisps[p.sprite];
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sprite, px - drawW * 0.5, py - drawH * 0.5, drawW, drawH);
+}
+
+/**
+ * Bords du banc (panaches avant et arrière) et matière intérieure répétée tout le long du coeur,
+ * ancrée au front : l'intérieur avance au même rythme que les bords, quelle que soit la longueur du banc.
+ */
+export function drawCloudLayers(ctx, layoutIdx, coreLeft, coreRight, edgeW, viewW, viewH, timeSec, motionT, detailAlpha = 1) {
   if (detailAlpha <= 0.01) return;
   const assets = getFogAssets();
   const layout = CLOUD_LAYOUTS[layoutIdx] || CLOUD_LAYOUTS[0];
-  const coreCenter = (coreLeft + coreRight) * 0.5;
-  const coreHalfW = (coreRight - coreLeft) * 0.5;
   const parallaxSpan = (motionT - 0.5) * viewW;
+  const period = Math.max(420, viewW * 0.78);
 
   ctx.save();
-  ctx.globalAlpha = detailAlpha;
   ctx.imageSmoothingEnabled = true;
 
+  ctx.globalAlpha = detailAlpha;
   for (let i = 0; i < layout.length; i++) {
     const p = layout[i];
-    if (p.layer !== 1 || p.side === 0 || (trailingOnly && p.side === 1)) continue;
+    if (p.layer !== 1 || p.side === 0) continue;
     const baseX = p.side === 1 ? coreRight + p.edgeOff * edgeW : coreLeft - p.edgeOff * edgeW;
     const px = baseX + Math.sin(timeSec * 0.62 + p.phase) * p.driftX + 34;
     const drawH = viewH * p.scaleY;
@@ -257,23 +271,32 @@ export function drawCloudLayers(ctx, layoutIdx, coreLeft, coreRight, edgeW, view
     ctx.drawImage(assets.groundShadow, px - drawW * 0.5, py - drawH * 0.5, drawW, drawH);
   }
 
+  for (let layer = 1; layer <= 2; layer++) {
+    for (let k = 0; ; k++) {
+      const anchor = coreRight - edgeW * 0.7 - k * period;
+      if (anchor < coreLeft - period * 0.5) break;
+      if (anchor - period * 0.6 > viewW + 20 + viewH * 2) continue;
+      for (let i = 0; i < layout.length; i++) {
+        const p = layout[i];
+        const interiorBody = layer === 1 && p.side === 1 && p.layer === 1;
+        const interiorWisp = layer === 2 && p.side === 0;
+        if (!interiorBody && !interiorWisp) continue;
+        const offset = interiorBody ? -period * 0.5 + p.edgeOff * edgeW * 0.8 : p.edgeOff * period * 0.6;
+        const baseX = anchor + offset;
+        const fade = smoothstep(coreLeft, coreLeft + period * 0.7, baseX) * (interiorBody ? 0.62 : 1);
+        const px = baseX + parallaxSpan * p.parallax + Math.sin(timeSec * 0.65 + p.phase + k) * p.driftX;
+        drawPuff(ctx, assets, p, px, layer, timeSec + k * 3.1, viewW, viewH, fade * detailAlpha);
+      }
+    }
+  }
+
   for (let layer = 0; layer <= 2; layer++) {
     for (let i = 0; i < layout.length; i++) {
       const p = layout[i];
-      if (p.layer !== layer || (trailingOnly && p.side === 1)) continue;
-      const baseX =
-        p.side === 1
-          ? coreRight + p.edgeOff * edgeW
-          : p.side === -1
-            ? coreLeft - p.edgeOff * edgeW
-            : coreCenter + p.edgeOff * coreHalfW;
+      if (p.layer !== layer || p.side === 0) continue;
+      const baseX = p.side === 1 ? coreRight + p.edgeOff * edgeW : coreLeft - p.edgeOff * edgeW;
       const px = baseX + parallaxSpan * p.parallax + Math.sin(timeSec * 0.65 + p.phase) * p.driftX;
-      const drawH = viewH * p.scaleY * (1 + Math.sin(timeSec * 0.78 + p.phase * 1.3) * 0.075);
-      const drawW = drawH * p.aspect * (1 + Math.cos(timeSec * 0.58 + p.phase) * 0.085);
-      if (px + drawW * 0.5 < -20 || px - drawW * 0.5 > viewW + 20) continue;
-      const py = p.ny * viewH + Math.sin(timeSec * p.speedY + p.phase) * 20;
-      const sprite = layer === 0 ? assets.under : layer === 1 ? assets.bodies[p.sprite] : assets.wisps[p.sprite];
-      ctx.drawImage(sprite, px - drawW * 0.5, py - drawH * 0.5, drawW, drawH);
+      drawPuff(ctx, assets, p, px, layer, timeSec, viewW, viewH, detailAlpha);
     }
   }
 

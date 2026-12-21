@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="styles/tokens.css" />
     <link rel="stylesheet" href="styles/base.css" />
     <link rel="stylesheet" href="styles/title.css" />
+    <link rel="stylesheet" href="styles/patch-notes.css" />
     <link rel="stylesheet" href="styles/atlas-dock.css" />
     <link rel="stylesheet" href="styles/color-picker.css" />
     <link rel="stylesheet" href="styles/hud-top.css" />
@@ -41,7 +42,9 @@
     <div id="menu-overlay" class="title-overlay">
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
-        <span id="app-version" class="title-version tabular" aria-label="Version du jeu">v0.1.25</span>
+        <div class="title-version-wrap">
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.11</button>
+        </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
             <svg class="sound-icon-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -195,6 +198,7 @@
 
         <div id="match-controls" class="match-controls is-hidden">
           <span id="timer-readout" class="timer-readout tabular">00:00</span>
+          <span id="season-readout" class="season-readout" title="Saison en cours">Printemps</span>
           <button id="btn-pause" type="button" class="pill-btn pill-icon-btn" title="Pause (Espace)" aria-label="Mettre en pause">
             <svg id="icon-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="4.5" width="4.2" height="15" rx="1.6" />
@@ -206,10 +210,21 @@
           </button>
           <button id="btn-speed" type="button" class="pill-btn tabular" title="Vitesse : 0.5× / 1× / 2× (touches 1, 2, 3)">1×</button>
           <div class="view-toggle" role="group" aria-label="Mode d'affichage">
-            <button type="button" class="view-toggle-btn is-active" data-view="relief" title="Vue relief (V)">Relief</button>
-            <button type="button" class="view-toggle-btn" data-view="tactical" title="Vue tactique (V)">Tactique</button>
+            <button type="button" class="view-toggle-btn is-active" data-view="landscape" title="Vue paysage (V)">Paysage</button>
+            <button type="button" class="view-toggle-btn" data-view="political" title="Vue politique (V)">Politique</button>
+            <button type="button" class="view-toggle-btn" data-view="climate" title="Vue géographie (V)">Géographie</button>
           </div>
         </div>
+      </div>
+
+      <!-- Lectures de l'Atlas, visibles seulement quand il est actif -->
+      <div id="lens-switch" class="hud-island lens-switch glass-surface is-hidden" role="group" aria-label="Lecture de la géographie">
+        <button type="button" class="lens-btn is-active" data-lens="biomes" title="Biomes (Maj+V)">Biomes</button>
+        <button type="button" class="lens-btn" data-lens="altitude" title="Altitude et fonds marins (Maj+V)">Altitude</button>
+        <button type="button" class="lens-btn" data-lens="temperature" title="Température (Maj+V)">Température</button>
+        <button type="button" class="lens-btn" data-lens="moisture" title="Humidité (Maj+V)">Humidité</button>
+        <button type="button" class="lens-btn" data-lens="winds" title="Vents et courants (Maj+V)">Vents</button>
+        <button type="button" class="lens-btn" data-lens="plates" title="Plaques tectoniques (Maj+V)">Plaques</button>
       </div>
 
       <!-- Top-Right Minimal Contextual Inspector -->
@@ -300,6 +315,16 @@
             <span id="ctx-ally-label" class="ctx-item-label">Alliance</span>
           </span>
           <span id="ctx-ally-meta" class="ctx-item-meta tabular"></span>
+        </button>
+        <button id="btn-ctx-truce" type="button" class="ctx-menu-item is-hidden" role="menuitem">
+          <span class="ctx-item-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="6" y1="4" x2="6" y2="20" />
+              <path d="M6 5h11l-2.5 4 2.5 4H6" />
+            </svg>
+            <span class="ctx-item-label">Demander une trêve</span>
+          </span>
+          <span id="ctx-truce-meta" class="ctx-item-meta tabular"></span>
         </button>
         <button id="btn-ctx-betray" type="button" class="ctx-menu-item is-danger is-hidden" role="menuitem">
           <span class="ctx-item-left">

@@ -1,17 +1,35 @@
 /**
- * Rôle : Pathfinding océanique A* lissé (string-pulling) et façade unifiée NavalNavigator.
+ * Rôle : Pathfinding océanique A* lissé (string-pulling, coût selon les fonds), port de départ le plus proche par la mer et façade NavalNavigator.
  * Exports : NavalNavigator.
- * Dépendances : src/config/constants.js, src/core/min-heap.js, src/game/naval-grid.js.
+ * Dépendances : src/config/constants.js, src/config/ocean.js, src/core/min-heap.js, src/game/naval-coasts.js, src/game/naval-grid.js.
  */
 
 import { NAVAL_COST8, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
+import { SEA_ZONES } from '../config/ocean.js';
 import { TypedMinHeap } from '../core/min-heap.js';
+import { collectDepartureCoasts } from './naval-coasts.js';
 import { NavalGrid } from './naval-grid.js';
+
+// Coût minimal d'une cellule (mer la plus rapide) : garde l'heuristique admissible
+const MIN_SEA_COST = 1 / Math.max(...Object.values(SEA_ZONES).map((z) => z.speed));
 
 function octile(x0, y0, x1, y1) {
   const dx = Math.abs(x1 - x0);
   const dy = Math.abs(y1 - y0);
-  return dx > dy ? dx + 0.4142 * dy : dy + 0.4142 * dx;
+  return (dx > dy ? dx + 0.4142 * dy : dy + 0.4142 * dx) * MIN_SEA_COST;
+}
+
+// Coût du pas de la cellule cur (cx, cy) vers sa voisine d ; -1 si le passage est bloqué par la terre
+function seaStepCost(g, cur, cx, cy, d) {
+  const nx = cx + NAVAL_DX8[d];
+  const ny = cy + NAVAL_DY8[d];
+  if (nx < 0 || nx >= g.cw || ny < 0 || ny >= g.ch) return -1;
+  const nIdx = ny * g.cw + nx;
+  if (!g.nav[nIdx]) return -1;
+  // Interdit de couper les coins terrestres sur les diagonales
+  if (d >= 4 && (!g.nav[cy * g.cw + nx] || !g.nav[ny * g.cw + cx])) return -1;
+  if (!g.lineIsOcean(g.anchorX[cur], g.anchorY[cur], g.anchorX[nIdx], g.anchorY[nIdx])) return -1;
+  return NAVAL_COST8[d] * (g.seaCost[cur] + g.seaCost[nIdx]) * 0.5 + g.coastPenalty[nIdx];
 }
 
 export class NavalNavigator {
@@ -35,8 +53,67 @@ export class NavalNavigator {
     return this.grid.getEntityOceanComponents(ent, ownerGrid);
   }
 
+  /**
+   * Côte d'embarquement de l'attaquant la plus proche par la mer du point visé (targetX, targetY, en mer
+   * de préférence) : un port de l'autre côté d'une péninsule n'est plus choisi parce qu'il est proche à vol d'oiseau.
+   */
   findDepartureCoast(attacker, targetX, targetY, ownerGrid, requiredOceanComp) {
-    return this.grid.findDepartureCoast(attacker, targetX, targetY, ownerGrid, requiredOceanComp);
+    const coasts = collectDepartureCoasts(this.grid, attacker, targetX, targetY, ownerGrid, requiredOceanComp);
+    if (coasts.size === 0) return null;
+    let closest = null;
+    for (const c of coasts.values()) if (!closest || c.d2 < closest.d2) closest = c;
+    // Ligne de mer directe depuis la côte la plus proche : trajet déjà optimal
+    const tx = Math.floor(targetX);
+    const ty = Math.floor(targetY);
+    if (this.grid.lineIsOcean(closest.seaX, closest.seaY, tx, ty)) return closest;
+
+    const seed = this.grid.nearestNavCell(tx, ty);
+    const cell = seed === -1 ? -1 : this._nearestCoastBySea(seed, coasts);
+    return cell !== -1 ? coasts.get(cell) : closest;
+  }
+
+  // Dijkstra depuis seed sur la grille navale : première cellule portant une côte candidate atteinte
+  _nearestCoastBySea(seed, coasts) {
+    const g = this.grid;
+    const gScore = this._gScore;
+    const closed = this._closed;
+    const opened = this._opened;
+    const heap = this._heap;
+    this._stamp++;
+    if (this._stamp >= 0xfffffff0) {
+      closed.fill(0);
+      opened.fill(0);
+      this._stamp = 1;
+    }
+    const stamp = this._stamp;
+
+    heap.clear();
+    gScore[seed] = 0;
+    opened[seed] = stamp;
+    heap.push(seed, 0);
+    while (heap.size > 0) {
+      const cur = heap.pop();
+      if (closed[cur] === stamp) continue;
+      closed[cur] = stamp;
+      if (coasts.has(cur)) return cur;
+
+      const cx = cur % g.cw;
+      const cy = (cur / g.cw) | 0;
+      const curG = gScore[cur];
+      for (let d = 0; d < 8; d++) {
+        const cost = seaStepCost(g, cur, cx, cy, d);
+        if (cost < 0) continue;
+        const nIdx = (cy + NAVAL_DY8[d]) * g.cw + cx + NAVAL_DX8[d];
+        if (closed[nIdx] === stamp) continue;
+        const tentativeG = curG + cost;
+        if (opened[nIdx] !== stamp || tentativeG < gScore[nIdx]) {
+          opened[nIdx] = stamp;
+          gScore[nIdx] = tentativeG;
+          heap.push(nIdx, tentativeG);
+        }
+      }
+    }
+    return -1;
   }
 
   findLandingCoast(targetX, targetY, targetOwnerId, ownerGrid, allowedOceanComps, fromX, fromY, targetEntity = null) {
@@ -66,7 +143,7 @@ export class NavalNavigator {
     if (startCell === -1 || goalCell === -1) return null;
     if (g.oceanComp[startCell] !== g.oceanComp[goalCell]) return null;
 
-    const { cw, ch, nav, coastPenalty, anchorX, anchorY } = g;
+    const { cw, ch, anchorX, anchorY } = g;
     const gScore = this._gScore;
     const parent = this._parent;
     const closed = this._closed;
@@ -107,22 +184,17 @@ export class NavalNavigator {
 
       const cx = cur % cw;
       const cy = (cur / cw) | 0;
-      const ax = anchorX[cur];
-      const ay = anchorY[cur];
       const curG = gScore[cur];
 
       for (let d = 0; d < 8; d++) {
         const nx = cx + NAVAL_DX8[d];
         const ny = cy + NAVAL_DY8[d];
-        if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
         const nIdx = ny * cw + nx;
-        if (!nav[nIdx] || closed[nIdx] === stamp) continue;
+        if (nx < 0 || nx >= cw || ny < 0 || ny >= ch || closed[nIdx] === stamp) continue;
+        const cost = seaStepCost(g, cur, cx, cy, d);
+        if (cost < 0) continue;
 
-        // Interdit de couper les coins terrestres sur les diagonales
-        if (d >= 4 && (!nav[cy * cw + nx] || !nav[ny * cw + cx])) continue;
-        if (!g.lineIsOcean(ax, ay, anchorX[nIdx], anchorY[nIdx])) continue;
-
-        const tentativeG = curG + NAVAL_COST8[d] + coastPenalty[nIdx];
+        const tentativeG = curG + cost;
         if (opened[nIdx] !== stamp || tentativeG < gScore[nIdx]) {
           opened[nIdx] = stamp;
           gScore[nIdx] = tentativeG;

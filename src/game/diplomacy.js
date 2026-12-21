@@ -1,6 +1,6 @@
 /**
  * Rôle : Évaluation, signature, proposition, trahison et gestion des offres d'alliances.
- * Exports : countAliveNations, isActivelyAtWar, evaluateAllianceAcceptance, signAlliance, resolveAllianceProposal, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
+ * Exports : countAliveNations, isActivelyAtWar, cancelResidualHostilities, evaluateAllianceAcceptance, signAlliance, resolveAllianceProposal, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
  * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js, src/game/match-report.js, src/game/naval-arrival.js.
  */
 
@@ -11,7 +11,7 @@ import {
 } from '../config/diplomacy.js';
 import {
   adjustRelation, areAllied, dirKey, getAllyCount, getRelation,
-  getTruceRemaining, isDiplomaticNation, isTraitor, pairKey, recordPlayerBetrayalMark,
+  getTruce, isDiplomaticNation, isTraitor, pairKey, recordPlayerBetrayalMark,
 } from '../state/diplomacy-store.js';
 import { AI_ARCHETYPES } from './ai-profiles.js';
 import { recordBetrayal } from './match-report.js';
@@ -34,7 +34,7 @@ export function isActivelyAtWar(a, b) {
   );
 }
 
-function cancelResidualHostilities(state, entA, entB, toast = null) {
+export function cancelResidualHostilities(state, entA, entB, toast = null) {
   const refundWaves = (ent, targetId) => {
     for (let i = ent.waves.length - 1; i >= 0; i--) {
       if (ent.waves[i].targetOwnerId === targetId) {
@@ -74,7 +74,9 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
   if (isTraitor(dip, proposer.id, now)) {
     return { accept: false, chance: 0, score: -999, label: 'Traître', reason: 'Personne ne s’allie à un traître' };
   }
-  if (!isRenewal && getTruceRemaining(dip, proposer.id, target.id, now) > 0) {
+  // Une trêve négociée prépare la paix : elle n'empêche pas de proposer une alliance
+  const truce = getTruce(dip, proposer.id, target.id, now);
+  if (!isRenewal && truce && truce.reason !== 'negotiated') {
     return { accept: false, chance: 0, score: -999, label: 'Trêve', reason: 'Trêve en cours' };
   }
   if (!isRenewal && (getAllyCount(dip, proposer.id) >= MAX_ALLIES || getAllyCount(dip, target.id) >= MAX_ALLIES)) {
@@ -239,10 +241,12 @@ export function pushPlayerOffer(state, fromEnt, kind = 'alliance', toast = null)
     expiresAt: state.elapsedSeconds + PROPOSAL_LIFETIME,
   });
   if (toast) {
+    const text = {
+      renewal: `${fromEnt.name} propose de renouveler votre alliance`,
+      truce: `${fromEnt.name} vous demande une trêve`,
+    };
     toast(
-      kind === 'renewal'
-        ? `${fromEnt.name} propose de renouveler votre alliance`
-        : `${fromEnt.name} vous propose une alliance`,
+      text[kind] || `${fromEnt.name} vous propose une alliance`,
       { logOnly: true }
     );
   }

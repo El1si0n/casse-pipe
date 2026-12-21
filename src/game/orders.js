@@ -5,8 +5,8 @@
  */
 
 import { MIN_ATTACK_TROOPS } from '../config/constants.js';
-import { isPassableTerrain } from '../config/terrain.js';
-import { canAttackEntity } from '../state/diplomacy-store.js';
+import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { canAttackEntity, findEmissary } from '../state/diplomacy-store.js';
 import { recordIncomingAttack } from '../state/entity-store.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { assignWaveToSector, buildSharedFrontier } from './frontiers.js';
@@ -37,6 +37,13 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
   if (targetOwnerId !== 0) {
     const dipCheck = canAttackEntity(state, attacker.id, targetOwnerId);
     if (!dipCheck.ok) return { ok: false, reason: dipCheck.reason, blockedBy: dipCheck.blockedBy };
+    // Une IA qui attend la réponse à sa demande de trêve n'ouvre pas de nouvelle offensive, sauf pour riposter
+    if (!attacker.isPlayer && findEmissary(state.diplomacy, attacker.id, targetOwnerId, 'truce')) {
+      const target = state.getEntity(targetOwnerId);
+      if (!target || !target.waves.some((w) => w.targetOwnerId === attacker.id)) {
+        return { ok: false, reason: 'Pourparlers de trêve en cours', blockedBy: 'truce' };
+      }
+    }
   }
 
   const budget = Math.floor(attacker.troops * ratio);
@@ -138,6 +145,8 @@ export function launchPlayerExpansion(state, targetX, targetY, toast) {
 
   const targetIdx = targetY * width + targetX;
   if (!isPassableTerrain(terrain[targetIdx])) {
+    // Retour près du curseur pour les barrières terrestres (sommets alpins) ; l'eau reste silencieuse.
+    if (terrain[targetIdx] === TERRAIN.PEAK) toast('Zone infranchissable', { tone: 'neutral', feedback: true });
     return false;
   }
 

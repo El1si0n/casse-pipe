@@ -124,11 +124,18 @@ export function recordBetrayal(state, betrayer, victim) {
   }
 }
 
+// Échantillon immédiat : un repère daté après le dernier échantillon sortirait de l'axe du graphique
+function sampleNow(state) {
+  state.record.nextSampleAt = 0;
+  sampleMatchRecord(state);
+}
+
 export function recordElimination(state, defender, attacker) {
   const rec = state.record;
   const now = state.elapsedSeconds;
   if (defender.isPlayer) {
     noteMatchEvent(rec, now, 'defeat', `Conquis par ${attacker ? attacker.name : 'un rival'}`);
+    sampleNow(state);
     return;
   }
   if (!attacker || !attacker.isPlayer) return;
@@ -138,6 +145,7 @@ export function recordElimination(state, defender, attacker) {
   }
   rec.nationsEliminated.push(defender.name);
   noteMatchEvent(rec, now, 'elimination', `${defender.name} vaincue`);
+  sampleNow(state);
 }
 
 function pickWorstEnemy(state, rec) {

@@ -1,5 +1,5 @@
 /**
- * Rôle : Génération des primitives tectoniques (lobes continentaux, golfes/fjords, arcs montagneux) par archétype.
+ * Rôle : Primitives de forme par archétype : lobes continentaux, golfes/fjords et arcs (vieux massifs érodés, la tectonique active vient de plates.js).
  * Exports : buildTectonicPrimitives.
  * Dépendances : src/map/tectonics-rugged.js.
  */

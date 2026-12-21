@@ -1,7 +1,7 @@
 /**
  * Rôle : Résolution des débarquements amphibies (pertes à l'accostage, tête de pont réduite, 1.35× sur côte ennemie, percée intérieure).
  * Exports : landShip.
- * Dépendances : constants.js, terrain.js, min-heap.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, enclaves.js, frontiers.js, match-report.js.
+ * Dépendances : constants.js, terrain.js, min-heap.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, enclaves.js, frontiers.js, match-report.js, seasons.js.
  */
 
 import {
@@ -16,6 +16,7 @@ import { onHostileAction } from './diplomacy-events.js';
 import { captureAdjacentEnclaves, handleElimination } from './enclaves.js';
 import { assignWaveToSector, buildSharedFrontier, getCanonicalSectors, scoreFrontierTile } from './frontiers.js';
 import { recordLanding } from './match-report.js';
+import { seasonalMoveMult } from './seasons.js';
 
 export function landShip(state, ship, attacker, toast) {
   const { width, height, terrain, landComponent } = state.map;
@@ -54,18 +55,19 @@ export function landShip(state, ship, attacker, toast) {
     const x = idx % width;
     const y = (idx / width) | 0;
     const meta = getTerrainMeta(tid);
+    const moveCost = meta.moveCost * seasonalMoveMult(state, idx);
     let tileCost;
     let defenderLoss = 0;
 
     if (curOwnerId === 0) {
-      tileCost = 1.12 * meta.moveCost;
+      tileCost = 1.12 * moveCost;
     } else {
       const terrainDef = meta.defense;
       const densityFactor = Math.min(3.6, Math.sqrt(defender.troops / Math.max(60, defender.tileCount)));
       const reserveRatio = defender.maxTroops > 0 ? Math.min(1, defender.troops / defender.maxTroops) : 0;
       const garrisonFactor = 0.35 + 0.85 * reserveRatio;
 
-      tileCost = (1.45 * meta.moveCost + densityFactor * garrisonFactor * 1.15 * terrainDef) * 1.35;
+      tileCost = (1.45 * moveCost + densityFactor * garrisonFactor * 1.15 * terrainDef) * 1.35;
       defenderLoss = Math.min(
         defender.troops,
         (0.65 + densityFactor * garrisonFactor * 0.85) / Math.max(0.85, Math.pow(terrainDef, 0.6))

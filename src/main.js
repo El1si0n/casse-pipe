@@ -10,6 +10,7 @@ import { GameEngine } from './game/engine.js';
 import { MapService } from './map/map-service.js';
 import { Camera } from './render/camera.js';
 import { MapRenderer } from './render/map-renderer.js';
+import { baseLayerKey } from './render/terrain-layers.js';
 import { createAppStore } from './state/app-store.js';
 import { createContextMenuController } from './ui/context-menu.js';
 import { createCursorHint } from './ui/cursor-hint.js';
@@ -63,15 +64,15 @@ let hud;
 let titleScreen;
 
 function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = false) {
-  const isTactical = engine.viewMode === 'tactical';
+  const isPolitical = engine.viewMode === 'political';
   const wasMenu = Boolean(engine.map) && engine.state === 'MENU';
-  renderer.beginMapLoading(camera, isTactical, engine.state === 'MENU');
+  renderer.beginMapLoading(app.config.size);
   mapService.requestMap(
     app.config,
-    (mapData) => {
+    (mapData) => renderer.whenFogCovers(() => {
       engine.loadMap(mapData, nextState, app.config.size, app.config.difficulty, app.config.playerColor);
       camera.setMapBounds(mapData);
-      renderer.setMap(mapData, engine.viewMode === 'tactical');
+      renderer.setMap(mapData, baseLayerKey(engine.viewMode, engine.climateLens));
       const stayedInMenu = wasMenu && engine.state === 'MENU';
       if (!stayedInMenu) {
         if (engine.state !== 'MENU') {
@@ -104,9 +105,9 @@ function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = fal
         hud.syncUIState();
         hud.updateHudMetrics();
       }
-    },
+    }),
     syncImmediate,
-    isTactical
+    isPolitical
   );
 }
 
@@ -129,6 +130,7 @@ function replaySeed(seed) {
 
 function returnToMenu() {
   engine.setState('MENU');
+  engine.setViewMode('landscape');
   matchLog.clear();
   showToast.hide();
   renderer.resetLaunchFx();

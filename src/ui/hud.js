@@ -1,12 +1,22 @@
 /**
- * Rôle : Synchronisation du HUD en partie, inspecteur contextuel et contrôles de dock.
+ * Rôle : Synchronisation du HUD en partie, inspecteur contextuel (unités, en-tête du territoire, ligne propre à la vue via tile-readout) et contrôles de dock.
  * Exports : createHudController.
- * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/format.js.
+ * Dépendances : src/config/constants.js, src/config/seasons.js, src/config/terrain.js, src/core/format.js, src/game/seasons.js, src/ui/tile-readout.js.
  */
 
 import { SPEED_STEPS } from '../config/constants.js';
-import { getTerrainMeta } from '../config/terrain.js';
+import { SEASONS } from '../config/seasons.js';
+import { getClimateColor, getTerrainMeta } from '../config/terrain.js';
 import { formatClock, formatTroops } from '../core/format.js';
+import { computeSeasonState } from '../game/seasons.js';
+import { describeFreeTile, describeOwnedTile } from './tile-readout.js';
+
+const SEASON_HINTS = {
+  spring: 'Printemps : dégel, les terres froides redeviennent praticables',
+  summer: 'Été : saison des pluies sous les tropiques, offensives embourbées',
+  autumn: 'Automne : les premiers frimas ralentissent le nord',
+  winter: 'Hiver : offensives ralenties et troupes usées dans le froid, saison sèche sous les tropiques',
+};
 
 export function createHudController({
   dom,
@@ -19,6 +29,11 @@ export function createHudController({
   diplomacyUI,
   matchLog,
 }) {
+  let lastViewMode = '';
+  // Largeur fixe du repère de saison : calée sur le nom le plus long
+  const widestSeason = SEASONS.reduce((a, s) => (s.name.length > a.length ? s.name : a), '');
+  dom.seasonReadout.dataset.widest = widestSeason;
+
   function updateCanvasCursor() {
     dom.canvas.classList.remove('is-dragging', 'is-spawn-valid', 'is-spawn-invalid');
     if (app.pointer.down && app.pointer.moved) {
@@ -69,8 +84,37 @@ export function createHudController({
     dom.viewToggleBtns.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.view === engine.viewMode);
     });
+    const climateView = engine.viewMode === 'climate';
+    dom.lensSwitch.classList.toggle('is-hidden', !climateView);
+    dom.lensBtns.forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.lens === engine.climateLens);
+    });
+    // Les pastilles de la légende suivent la vue et la lecture (couleurs, échelles de l'Atlas)
+    const legendKey = `${engine.viewMode}|${engine.climateLens}`;
+    if (legendKey !== lastViewMode) {
+      lastViewMode = legendKey;
+      popovers.populateLegend();
+    }
 
     updateCanvasCursor();
+  }
+
+  // Une info par bloc, séparés par l'espacement seul (aucun signe), réécrits seulement s'ils changent
+  let lastStatsKey = '';
+  function setInspectorStats(parts) {
+    const items = parts.filter(Boolean);
+    const key = items.join('\n');
+    dom.inspectorStats.classList.toggle('is-hidden', items.length === 0);
+    if (key === lastStatsKey) return;
+    lastStatsKey = key;
+    dom.inspectorStats.replaceChildren(
+      ...items.map((text) => {
+        const span = document.createElement('span');
+        span.className = 'inspector-stat';
+        span.textContent = text;
+        return span;
+      })
+    );
   }
 
   function renderInspectorForTile(world) {
@@ -95,8 +139,7 @@ export function createHudController({
         }
         dom.inspectorSwatch.style.background = hoveredShip.palette.hex;
         dom.inspectorName.textContent = hoveredShip.ownerName;
-        dom.inspectorStats.textContent = parts.join(' · ');
-        dom.inspectorStats.classList.remove('is-hidden');
+        setInspectorStats(parts);
         dom.terrainInspector.classList.add('is-visible');
         return;
       }
@@ -121,18 +164,19 @@ export function createHudController({
         if (isFriendly) parts.push(hoveredAid.returning ? `retour vers ${hoveredAid.fromName}` : `vers ${hoveredAid.toName}`);
         dom.inspectorSwatch.style.background = hoveredAid.palette.hex;
         dom.inspectorName.textContent = hoveredAid.fromName;
-        dom.inspectorStats.textContent = parts.join(' · ');
-        dom.inspectorStats.classList.remove('is-hidden');
+        setInspectorStats(parts);
         dom.terrainInspector.classList.add('is-visible');
         return;
       }
-      // Émissaire : seul l'envoyeur est révélé, jamais la destination.
+      // Émissaire : seul l'envoyeur est révélé, jamais la destination ; le joueur voit l'escorte des siens.
       const hoveredEnvoy = engine.getEmissaryAt(world.x, world.y, 3.6);
       if (hoveredEnvoy) {
+        const envoyParts = ['Émissaire'];
+        if (playerId !== 0 && hoveredEnvoy.fromId === playerId) envoyParts.push(`escorte ${formatTroops(hoveredEnvoy.troops)}`);
+        if (hoveredEnvoy.returning) envoyParts.push('Retour');
         dom.inspectorSwatch.style.background = hoveredEnvoy.palette.hex;
         dom.inspectorName.textContent = hoveredEnvoy.fromName;
-        dom.inspectorStats.textContent = 'Émissaire';
-        dom.inspectorStats.classList.remove('is-hidden');
+        setInspectorStats(envoyParts);
         dom.terrainInspector.classList.add('is-visible');
         return;
       }
@@ -163,14 +207,15 @@ export function createHudController({
           }
         }
       }
-      parts.push(meta.name);
-      dom.inspectorStats.textContent = parts.join(' · ');
-      dom.inspectorStats.classList.remove('is-hidden');
+      parts.push(...describeOwnedTile(engine, ownerEnt, idx, meta));
+      setInspectorStats(parts);
     } else {
-      dom.inspectorSwatch.style.background = meta.swatch;
-      dom.inspectorName.textContent = meta.name;
-      dom.inspectorStats.textContent = '';
-      dom.inspectorStats.classList.add('is-hidden');
+      const climateView = engine.viewMode === 'climate';
+      const freeLand = engine.viewMode === 'political' && meta.passable;
+      const line = describeFreeTile(engine, idx, meta);
+      dom.inspectorSwatch.style.background = climateView ? `rgb(${getClimateColor(meta.id).join(',')})` : meta.swatch;
+      dom.inspectorName.textContent = freeLand ? 'Terres libres' : meta.name;
+      setInspectorStats(line);
     }
 
     dom.terrainInspector.classList.add('is-visible');
@@ -205,6 +250,12 @@ export function createHudController({
 
     const p = engine.player;
     dom.timerReadout.textContent = formatClock(engine.elapsedSeconds);
+    const season = engine.season || computeSeasonState(0);
+    if (dom.seasonReadout.textContent !== season.name) {
+      dom.seasonReadout.textContent = season.name;
+      dom.seasonReadout.title = SEASON_HINTS[season.key];
+    }
+    dom.seasonReadout.style.setProperty('--season-progress', season.progress.toFixed(3));
     dom.dockTroops.textContent = formatTroops(p.troops);
     dom.dockCap.textContent = `/ ${formatTroops(p.maxTroops)}`;
 
@@ -251,6 +302,14 @@ export function createHudController({
   dom.viewToggleBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       engine.setViewMode(btn.dataset.view);
+      renderer.updateTerritoryOverlay(engine);
+      syncUIState();
+    });
+  });
+
+  dom.lensBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      engine.setClimateLens(btn.dataset.lens);
       renderer.updateTerritoryOverlay(engine);
       syncUIState();
     });

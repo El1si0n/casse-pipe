@@ -1,11 +1,16 @@
 /**
- * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, chaleur combat jaune→rouge, navires, contingents et émissaires).
+ * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, aplats et liserés de la vue Politique, chaleur combat, navires, contingents et émissaires).
  * Exports : paintTerritoryOverlay, paintUnitOverlay.
- * Dépendances : src/core/format.js, src/render/unit-sprites.js.
+ * Dépendances : src/core/format.js, src/render/unit-sprites.js, src/render/political-marks.js.
  */
 
 import { packRGBA } from '../core/format.js';
 import { paintBoatSprite, paintEmissary, paintLandContingent } from './unit-sprites.js';
+import { buildPoliticalMarks, politicalBorderColor, POLITICAL_HATCH_STEP } from './political-marks.js';
+
+// Vue Politique : nations en aplats francs, tribus plus pâles à liseré pointillé
+const POLITICAL_FILL_NATION = 214;
+const POLITICAL_FILL_TRIBE = 180;
 
 const COMBAT_HEAT_LUT = (() => {
   const stops = [
@@ -47,18 +52,35 @@ function buildTerritoryLUTs(engine) {
   const fillLUT = new Uint32Array(maxId + 1);
   const borderLUT = new Uint32Array(maxId + 1);
   const waveLUT = new Uint32Array(maxId + 1);
-  const isTactical = engine.viewMode === 'tactical';
+  const tribeMask = new Uint8Array(maxId + 1);
+  const isPolitical = engine.viewMode === 'political';
 
   for (let i = 0; i < engine.entities.length; i++) {
     const ent = engine.entities[i];
     const p = ent.palette;
-    const fillAlpha = ent.type === 'bot' ? (isTactical ? 134 : 40) : isTactical ? 188 : 56;
-    const borderAlpha = ent.type === 'bot' ? (isTactical ? 210 : 182) : 248;
+    const isBot = ent.type === 'bot';
+    const fillAlpha = isPolitical ? (isBot ? POLITICAL_FILL_TRIBE : POLITICAL_FILL_NATION) : isBot ? 40 : 56;
+    const borderAlpha = isBot ? (isPolitical ? 230 : 182) : 248;
     fillLUT[ent.id] = packRGBA(p.fill[0], p.fill[1], p.fill[2], fillAlpha);
     borderLUT[ent.id] = packRGBA(p.border[0], p.border[1], p.border[2], borderAlpha);
     waveLUT[ent.id] = packRGBA(p.wave[0], p.wave[1], p.wave[2], 252);
+    if (isBot) tribeMask[ent.id] = 1;
   }
-  return { fillLUT, borderLUT, waveLUT };
+  const political = isPolitical ? buildPoliticalMarks(engine, maxId, POLITICAL_FILL_NATION) : null;
+  return { fillLUT, borderLUT, waveLUT, tribeMask, political };
+}
+
+// Liseré de la vue Politique : couleur diplomatique face à un voisin, pointillé pour les tribus
+function politicalBorder(marks, owner, width, height, x, y, idx, id, tribeMask, luts) {
+  let neighbor = 0;
+  if (x > 0 && owner[idx - 1] !== id) neighbor = owner[idx - 1];
+  if (!neighbor && x < width - 1 && owner[idx + 1] !== id) neighbor = owner[idx + 1];
+  if (!neighbor && y > 0 && owner[idx - width] !== id) neighbor = owner[idx - width];
+  if (!neighbor && y < height - 1 && owner[idx + width] !== id) neighbor = owner[idx + width];
+
+  const base = tribeMask[id] && (x + y) & 1 ? luts.fillLUT[id] : luts.borderLUT[id];
+  if (!neighbor) return base;
+  return politicalBorderColor(marks, id, neighbor, x, y, base);
 }
 
 // Peint le rectangle [x0, x1) × [y0, y1) ; les pixels sans propriétaire sont remis à zéro.
@@ -67,7 +89,7 @@ function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
   const owner = engine.ownerGrid;
   const frontHeat = engine.frontHeat;
   const clashGrid = engine.clashGrid;
-  const { fillLUT, borderLUT, waveLUT } = luts;
+  const { fillLUT, borderLUT, waveLUT, tribeMask, political } = luts;
 
   for (let y = y0; y < y1; y++) {
     const row = y * width;
@@ -92,8 +114,13 @@ function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
 
       const heat = frontHeat[idx];
       if (heat > 120) territoryU32[idx] = waveLUT[id];
-      else if (isBorder) territoryU32[idx] = heat > 40 ? waveLUT[id] : borderLUT[id];
-      else territoryU32[idx] = fillLUT[id];
+      else if (isBorder) {
+        if (heat > 40) territoryU32[idx] = waveLUT[id];
+        else if (political) territoryU32[idx] = politicalBorder(political, owner, width, height, x, y, idx, id, tribeMask, luts);
+        else territoryU32[idx] = borderLUT[id];
+      } else if (political && political.traitor[id] && (x + y) % POLITICAL_HATCH_STEP === 0) {
+        territoryU32[idx] = political.hatchLUT[id];
+      } else territoryU32[idx] = fillLUT[id];
     }
   }
 }

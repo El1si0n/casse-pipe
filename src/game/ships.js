@@ -1,7 +1,7 @@
 /**
- * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime (aller et retour).
+ * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime (aller et retour, vitesse selon les fonds, tempêtes et naufrages).
  * Exports : computeShipSpeed, countActiveShips, hasActiveShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
- * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js.
+ * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js.
  */
 
 import { MAX_SHIPS_PER_ENTITY, MIN_NAVAL_TROOPS, SHIP_SPEED } from '../config/constants.js';
@@ -9,6 +9,7 @@ import { isPassableTerrain } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { completeShipReturn, resolveShipArrival } from './naval-arrival.js';
+import { estimateRouteRisk, rollSeaPeril, seaSpeedAt, stormLossShare } from './sea-hazards.js';
 
 export function computeShipSpeed(troops) {
   const t = Math.max(MIN_NAVAL_TROOPS, troops || MIN_NAVAL_TROOPS);
@@ -111,7 +112,7 @@ export function inspectNavalTarget(state, rawX, rawY) {
   if (!landing) return { ok: false, shortReason: 'Inaccessible', targetX: tx, targetY: ty };
 
   const departure = state.naval.findDepartureCoast(
-    state.player, landing.landX, landing.landY, state.ownerGrid, landing.oceanComp
+    state.player, landing.seaX, landing.seaY, state.ownerGrid, landing.oceanComp
   );
   if (!departure) return { ok: false, shortReason: 'Inaccessible', targetX: tx, targetY: ty };
 
@@ -121,7 +122,8 @@ export function inspectNavalTarget(state, rawX, rawY) {
   return { ok: true, targetX: tx, targetY: ty, targetOwnerId, landX: landing.landX, landY: landing.landY, budget };
 }
 
-export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, targetY, ratio, toast) {
+// maxRisk : part des troupes qu'on accepte de perdre en moyenne en mer (IA prudente) ; le joueur juge seul
+export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, targetY, ratio, toast, maxRisk = Infinity) {
   if (!state.naval || !attacker || !attacker.alive) return { ok: false };
 
   if (targetOwnerId !== 0) {
@@ -157,12 +159,16 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
   }
 
   const departure = state.naval.findDepartureCoast(
-    attacker, landing.landX, landing.landY, state.ownerGrid, landing.oceanComp
+    attacker, landing.seaX, landing.seaY, state.ownerGrid, landing.oceanComp
   );
   if (!departure) return { ok: false, reason: 'Aucun accès maritime vers cette côte' };
 
   const path = state.naval.findSeaPath(departure.seaX, departure.seaY, landing.seaX, landing.seaY);
   if (!path || path.length < 2) return { ok: false, reason: 'Route maritime bloquée' };
+  if (maxRisk < Infinity) {
+    const risk = estimateRouteRisk(state, path);
+    if (risk.wreck + risk.storm * 0.2 > maxRisk) return { ok: false, reason: null, risky: true };
+  }
 
   if (path.length === 2 && Math.hypot(path[1].x - path[0].x, path[1].y - path[0].y) < 0.01) {
     path[0] = {
@@ -209,6 +215,28 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
   return { ok: true };
 }
 
+function shipDestination(state, ship) {
+  if (ship.returning) return 'sur le chemin du retour';
+  const target = ship.targetOwnerId ? state.getEntity(ship.targetOwnerId) : null;
+  return target ? `vers ${target.name}` : 'vers une côte libre';
+}
+
+// Tempête : une part des troupes passe par-dessus bord ; naufrage : navire et équipage perdus. Renvoie true si le navire disparaît.
+function applyShipPeril(state, ship, peril, toast) {
+  const lost = peril === 'wreck' ? ship.troops : Math.max(1, Math.floor(ship.troops * stormLossShare(state)));
+  ship.troops -= lost;
+  const sunk = peril === 'wreck' || ship.troops < 1;
+  if (!toast) return sunk;
+  const where = shipDestination(state, ship);
+  if (ship.isPlayer) {
+    if (sunk) toast(`Votre navire ${where} a sombré au large · ${formatTroops(lost)} perdus`, { icon: 'ship', tone: 'danger' });
+    else toast(`Tempête : votre navire ${where} perd ${formatTroops(lost)} hommes`, { logOnly: true });
+  } else if (state.player && ship.targetOwnerId === state.player.id && sunk) {
+    toast(`Le navire de ${ship.ownerName} a sombré au large`, { logOnly: true });
+  }
+  return sunk;
+}
+
 export function updateShips(state, stepDt, toast) {
   if (state.ships.length === 0) return false;
   const changed = { value: false };
@@ -224,7 +252,8 @@ export function updateShips(state, stepDt, toast) {
       continue;
     }
 
-    let moveLeft = ship.speed * stepDt;
+    const budget = ship.speed * seaSpeedAt(state.map, ship.x, ship.y) * stepDt;
+    let moveLeft = budget;
     let arrived = false;
     while (moveLeft > 0) {
       const nextPt = ship.path[ship.segIdx + 1];
@@ -251,7 +280,12 @@ export function updateShips(state, stepDt, toast) {
       state.ships.splice(i, 1);
       if (!arrivals) arrivals = [];
       arrivals.push(ship);
+      continue;
     }
+
+    // Péril en mer sur la distance parcourue ce pas-ci
+    const peril = rollSeaPeril(state, ship.x, ship.y, budget - moveLeft);
+    if (peril && applyShipPeril(state, ship, peril, toast)) state.ships.splice(i, 1);
   }
 
   if (arrivals) {

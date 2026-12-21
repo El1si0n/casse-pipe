@@ -1,5 +1,5 @@
 /**
- * Rôle : Contrôleur du menu contextuel clic droit ancré sur carte (diplomatie et débarquement naval).
+ * Rôle : Contrôleur du menu contextuel clic droit ancré sur carte (alliance, trêve, contingent, trahison et débarquement naval).
  * Exports : createContextMenuController.
  * Dépendances : src/config/diplomacy.js, src/core/format.js.
  */
@@ -19,32 +19,42 @@ export function createContextMenuController({
   let lastBudgetStr = '';
   let lastDipKey = '';
 
+  function hideDiplomacyButtons() {
+    dom.btnCtxAid.classList.add('is-hidden');
+    dom.btnCtxAlly.classList.add('is-hidden');
+    dom.btnCtxTruce.classList.add('is-hidden');
+    dom.btnCtxBetray.classList.add('is-hidden');
+    dom.ctxDipSep.classList.add('is-hidden');
+  }
+
   function syncDiplomacyButtons(dipTargetId) {
     if (!dipTargetId) {
-      dom.btnCtxAid.classList.add('is-hidden');
-      dom.btnCtxAlly.classList.add('is-hidden');
-      dom.btnCtxBetray.classList.add('is-hidden');
-      dom.ctxDipSep.classList.add('is-hidden');
+      hideDiplomacyButtons();
       return;
     }
 
     const dip = engine.inspectDiplomacyTarget(dipTargetId);
     if (!dip.eligible) {
-      dom.btnCtxAid.classList.add('is-hidden');
-      dom.btnCtxAlly.classList.add('is-hidden');
-      dom.btnCtxBetray.classList.add('is-hidden');
-      dom.ctxDipSep.classList.add('is-hidden');
+      hideDiplomacyButtons();
       return;
     }
 
     const aid = dip.allied ? engine.inspectReinforceTarget(dipTargetId) : null;
     const aidMeta = aid ? (aid.ok ? formatTroops(aid.budget) : aid.shortReason) : '';
-    const key = `${dip.allied}|${dip.canRenew}|${dip.canPropose}|${dip.proposeMeta}|${Math.ceil(dip.allianceRemaining)}|${aid ? aid.ok : ''}|${aidMeta}`;
+    const key = `${dip.allied}|${dip.canRenew}|${dip.canPropose}|${dip.proposeMeta}|${Math.ceil(dip.allianceRemaining)}|${aid ? aid.ok : ''}|${aidMeta}|${dip.truceContext}|${dip.canRequestTruce}|${dip.truceMeta}`;
     if (key === lastDipKey) return;
     lastDipKey = key;
 
     dom.ctxDipSep.classList.remove('is-hidden');
-    if (dip.allied) {
+    dom.btnCtxTruce.classList.toggle('is-hidden', !dip.truceContext);
+    if (dip.truceContext) {
+      // En guerre, la trêve remplace la proposition d'alliance
+      dom.btnCtxAid.classList.add('is-hidden');
+      dom.btnCtxAlly.classList.add('is-hidden');
+      dom.btnCtxBetray.classList.add('is-hidden');
+      dom.btnCtxTruce.disabled = !dip.canRequestTruce;
+      dom.ctxTruceMeta.textContent = dip.truceMeta;
+    } else if (dip.allied) {
       dom.btnCtxAid.classList.remove('is-hidden');
       dom.btnCtxAid.disabled = !aid.ok;
       dom.ctxAidMeta.textContent = aidMeta;
@@ -163,6 +173,14 @@ export function createContextMenuController({
     closeMapContextMenu();
     if (!targetId) return;
     engine.proposePlayerAlliance(targetId);
+    if (onActionCompleted) onActionCompleted();
+  });
+
+  dom.btnCtxTruce.addEventListener('click', () => {
+    const targetId = app.activeContextTarget ? app.activeContextTarget.dipTargetId : 0;
+    closeMapContextMenu();
+    if (!targetId) return;
+    engine.requestPlayerTruce(targetId);
     if (onActionCompleted) onActionCompleted();
   });
 

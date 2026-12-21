@@ -1,13 +1,14 @@
 /**
- * Rôle : Pathfinding A* pondéré terre + mer + diplomatie avec lissage sécurisé pour les contingents alliés.
- * Exports : findContingentPath.
- * Dépendances : config/constants.js, config/terrain.js, core/min-heap.js, game/contingent-endpoints.js.
+ * Rôle : Pathfinding A* pondéré terre + mer (vitesse selon les fonds) + diplomatie (lissage sécurisé) et point de départ le plus proche par ce trajet.
+ * Exports : findContingentPath, findContingentOrigin.
+ * Dépendances : config/constants.js, config/terrain.js, core/min-heap.js, game/contingent-endpoints.js, game/sea-hazards.js.
  */
 
 import { NAVAL_COST8, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
-import { TERRAIN } from '../config/terrain.js';
+import { getTerrainMeta, TERRAIN } from '../config/terrain.js';
 import { TypedMinHeap } from '../core/min-heap.js';
-import { buildOwnerCostLUT, isWaterTile } from './contingent-endpoints.js';
+import { buildOwnerCostLUT, findContingentDeparture, isWaterTile } from './contingent-endpoints.js';
+import { seaZoneAt } from './sea-hazards.js';
 
 const CELL = 3;
 const EMBARK_PENALTY = 8.0;
@@ -18,15 +19,32 @@ function octile(x0, y0, x1, y1) {
   return dx > dy ? dx + 0.4142 * dy : dy + 0.4142 * dx;
 }
 
-function terrainPathCost(tid) {
-  if (tid === TERRAIN.PEAK) return 24.0;
-  if (tid === TERRAIN.MOUNTAIN) return 2.6;
-  if (tid === TERRAIN.RIVER) return 1.6;
-  if (tid === TERRAIN.HIGHLANDS) return 1.45;
-  if (tid === TERRAIN.VALLEY) return 1.18;
-  if (tid === TERRAIN.LAKE) return 4.5;
-  if (tid === TERRAIN.DEEP_OCEAN || tid === TERRAIN.SHALLOW_WATER) return 1.35;
-  return 1.0;
+// Coût A* par biome (table de config) : les colonnes contournent marais, déserts et glaciers quand un détour existe ;
+// en mer, le temps de traversée dépend des fonds (le large porte, le plateau ralentit)
+function terrainPathCost(map, tid, idx) {
+  const zone = seaZoneAt(map, idx);
+  return zone ? getTerrainMeta(tid).routeCost / zone.speed : getTerrainMeta(tid).routeCost;
+}
+
+// Coût d'un pas de la cellule (cx, cy) vers sa voisine (nx, ny) : terrain, hostilité, coins diagonaux et embarquement
+function routeStepCost(map, owner, lut, cx, cy, nx, ny, d) {
+  const { width, height, terrain } = map;
+  const cwx = Math.min(width - 1, cx * CELL + 1), cwy = Math.min(height - 1, cy * CELL + 1);
+  const nwx = Math.min(width - 1, nx * CELL + 1), nwy = Math.min(height - 1, ny * CELL + 1);
+  const curWater = isWaterTile(terrain[cwy * width + cwx]);
+  const tIdx = nwy * width + nwx;
+  const nTid = terrain[tIdx];
+  const nWater = isWaterTile(nTid);
+  let diagExtra = 0;
+  if (d >= 4) {
+    const iA = cwy * width + nwx;
+    const iB = nwy * width + cwx;
+    const cA = isWaterTile(terrain[iA]) ? 1 : lut[owner[iA]] || 1;
+    const cB = isWaterTile(terrain[iB]) ? 1 : lut[owner[iB]] || 1;
+    if (cA > 2.5 || cB > 2.5) diagExtra = Math.max(cA, cB) * 0.55;
+  }
+  const stepCost = NAVAL_COST8[d] * terrainPathCost(map, nTid, tIdx) * (nWater ? 1.0 : lut[owner[tIdx]] || 1.0) + diagExtra;
+  return stepCost + (curWater !== nWater ? EMBARK_PENALTY : 0);
 }
 
 function ensureRouter(state, cSize) {
@@ -71,7 +89,7 @@ function segmentSafe(map, owner, lut, p0, p1) {
 }
 
 export function findContingentPath(state, sender, receiver, startX, startY, goalX, goalY) {
-  const { width, height, terrain } = state.map;
+  const { width, height } = state.map;
   const owner = state.ownerGrid;
   const lut = buildOwnerCostLUT(state, sender, receiver);
   const pStart = { x: startX, y: startY };
@@ -106,8 +124,6 @@ export function findContingentPath(state, sender, receiver, startX, startY, goal
     if (cur === goalCell) { found = true; break; }
 
     const cx = cur % cw, cy = (cur / cw) | 0;
-    const cwx = Math.min(width - 1, cx * CELL + 1), cwy = Math.min(height - 1, cy * CELL + 1);
-    const curWater = isWaterTile(terrain[cwy * width + cwx]);
     const curG = gScore[cur];
 
     for (let d = 0; d < 8; d++) {
@@ -115,22 +131,7 @@ export function findContingentPath(state, sender, receiver, startX, startY, goal
       if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
       const nIdx = ny * cw + nx;
       if (closed[nIdx] === stamp) continue;
-
-      const nwx = Math.min(width - 1, nx * CELL + 1), nwy = Math.min(height - 1, ny * CELL + 1);
-      const tIdx = nwy * width + nwx;
-      const nTid = terrain[tIdx];
-      const nWater = isWaterTile(nTid);
-      let diagExtra = 0;
-      if (d >= 4) {
-        const iA = cwy * width + nwx;
-        const iB = nwy * width + cwx;
-        const cA = isWaterTile(terrain[iA]) ? 1 : lut[owner[iA]] || 1;
-        const cB = isWaterTile(terrain[iB]) ? 1 : lut[owner[iB]] || 1;
-        if (cA > 2.5 || cB > 2.5) diagExtra = Math.max(cA, cB) * 0.55;
-      }
-      const stepCost = NAVAL_COST8[d] * terrainPathCost(nTid) * (nWater ? 1.0 : lut[owner[tIdx]] || 1.0) + diagExtra;
-      const transCost = curWater !== nWater ? EMBARK_PENALTY : 0;
-      const tentativeG = curG + stepCost + transCost;
+      const tentativeG = curG + routeStepCost(state.map, owner, lut, cx, cy, nx, ny, d);
 
       if (opened[nIdx] !== stamp || tentativeG < gScore[nIdx]) {
         opened[nIdx] = stamp;
@@ -164,4 +165,83 @@ export function findContingentPath(state, sender, receiver, startX, startY, goal
     i = furthest;
   }
   return smooth;
+}
+
+/**
+ * Point de départ du contingent : recherche à rebours depuis la destination jusqu'à la première case
+ * terrestre de l'expéditeur, au coût réel du trajet (terre, mer, diplomatie). Un port de l'autre côté
+ * d'une baie n'est plus choisi parce qu'il est proche à vol d'oiseau. Repli sur l'heuristique frontalière.
+ */
+export function findContingentOrigin(state, sender, receiver, destX, destY) {
+  if (!state.map || !state.ownerGrid || sender.tileCount <= 0) {
+    return findContingentDeparture(state, sender, receiver, destX, destY);
+  }
+  const { width, height, terrain } = state.map;
+  const owner = state.ownerGrid;
+  const lut = buildOwnerCostLUT(state, sender, receiver);
+  const cw = Math.ceil(width / CELL);
+  const ch = Math.ceil(height / CELL);
+  const r = ensureRouter(state, cw * ch);
+  const { gScore, parent, closed, opened, heap, stamp } = r;
+
+  // Heuristique : distance à la boîte englobante de l'expéditeur, à l'échelle de findContingentPath
+  const bx0 = Math.floor(Math.max(0, sender.minX) / CELL), bx1 = Math.floor(Math.min(width - 1, sender.maxX) / CELL);
+  const by0 = Math.floor(Math.max(0, sender.minY) / CELL), by1 = Math.floor(Math.min(height - 1, sender.maxY) / CELL);
+  const toBox = (x, y) => octile(x, y, Math.max(bx0, Math.min(bx1, x)), Math.max(by0, Math.min(by1, y))) * 0.82;
+
+  const gCX = Math.max(0, Math.min(cw - 1, Math.floor(destX / CELL)));
+  const gCY = Math.max(0, Math.min(ch - 1, Math.floor(destY / CELL)));
+  const goalCell = gCY * cw + gCX;
+  heap.clear();
+  gScore[goalCell] = 0;
+  parent[goalCell] = -1;
+  opened[goalCell] = stamp;
+  heap.push(goalCell, toBox(gCX, gCY));
+
+  let found = -1, expansions = 0;
+  const maxExp = Math.min(cw * ch, 26000);
+  while (heap.size > 0 && expansions < maxExp) {
+    const cur = heap.pop();
+    if (closed[cur] === stamp) continue;
+    closed[cur] = stamp;
+    expansions++;
+    const cx = cur % cw, cy = (cur / cw) | 0;
+    const tIdx = Math.min(height - 1, cy * CELL + 1) * width + Math.min(width - 1, cx * CELL + 1);
+    if (owner[tIdx] === sender.id && !isWaterTile(terrain[tIdx])) { found = cur; break; }
+
+    const curG = gScore[cur];
+    for (let d = 0; d < 8; d++) {
+      const nx = cx + NAVAL_DX8[d], ny = cy + NAVAL_DY8[d];
+      if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
+      const nIdx = ny * cw + nx;
+      if (closed[nIdx] === stamp) continue;
+      // Trajet inversé : on paie le pas réel, de la voisine vers la cellule courante
+      const tentativeG = curG + routeStepCost(state.map, owner, lut, nx, ny, cx, cy, d);
+      if (opened[nIdx] !== stamp || tentativeG < gScore[nIdx]) {
+        opened[nIdx] = stamp;
+        gScore[nIdx] = tentativeG;
+        parent[nIdx] = cur;
+        heap.push(nIdx, tentativeG + toBox(nx, ny));
+      }
+    }
+  }
+  if (found === -1) return findContingentDeparture(state, sender, receiver, destX, destY);
+
+  // Recul de quelques cases à l'intérieur du pays, à l'opposé du trajet, pour un départ visible
+  let x = Math.min(width - 1, (found % cw) * CELL + 1);
+  let y = Math.min(height - 1, ((found / cw) | 0) * CELL + 1);
+  const next = parent[found];
+  if (next !== -1) {
+    const dx = x - Math.min(width - 1, (next % cw) * CELL + 1);
+    const dy = y - Math.min(height - 1, ((next / cw) | 0) * CELL + 1);
+    const mag = Math.hypot(dx, dy);
+    const ox = x, oy = y;
+    for (let k = 1; mag > 0 && k <= 4; k++) {
+      const ix = Math.max(0, Math.min(width - 1, Math.round(ox + (dx / mag) * k)));
+      const iy = Math.max(0, Math.min(height - 1, Math.round(oy + (dy / mag) * k)));
+      if (owner[iy * width + ix] !== sender.id || isWaterTile(terrain[iy * width + ix])) break;
+      x = ix; y = iy;
+    }
+  }
+  return { x, y };
 }

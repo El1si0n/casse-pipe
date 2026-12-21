@@ -1,21 +1,23 @@
 /**
  * Rôle : Recherche des côtes d'embarquement et de débarquement accessibles via un bassin océanique donné.
- * Exports : findDepartureCoast, findLandingCoast.
+ * Exports : collectDepartureCoasts, findLandingCoast.
  * Dépendances : src/config/constants.js, src/config/terrain.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
 
-export function findDepartureCoast(navGrid, attacker, targetX, targetY, ownerGrid, requiredOceanComp) {
+/**
+ * Côtes d'embarquement candidates de l'attaquant, regroupées par cellule navale 3×3 de leur mer.
+ * Chaque cellule garde la côte la plus proche (vol d'oiseau) du point visé, simple départage local.
+ */
+export function collectDepartureCoasts(navGrid, attacker, targetX, targetY, ownerGrid, requiredOceanComp) {
   const { width, height, terrain } = navGrid.map;
   const minY = Math.max(0, attacker.minY);
   const maxY = Math.min(height - 1, attacker.maxY);
   const minX = Math.max(0, attacker.minX);
   const maxX = Math.min(width - 1, attacker.maxX);
-
-  let best = null;
-  let bestDistSq = Infinity;
+  const byCell = new Map();
 
   for (let y = minY; y <= maxY; y++) {
     const row = y * width;
@@ -36,14 +38,14 @@ export function findDepartureCoast(navGrid, attacker, targetX, targetY, ownerGri
       }
       if (seaX === -1) continue;
 
+      const cell = navGrid.nearestNavCell(seaX, seaY);
+      if (cell === -1) continue;
       const d2 = (x - targetX) ** 2 + (y - targetY) ** 2;
-      if (d2 < bestDistSq) {
-        bestDistSq = d2;
-        best = { landX: x, landY: y, seaX, seaY };
-      }
+      const prev = byCell.get(cell);
+      if (!prev || d2 < prev.d2) byCell.set(cell, { landX: x, landY: y, seaX, seaY, d2 });
     }
   }
-  return best;
+  return byCell;
 }
 
 export function findLandingCoast(

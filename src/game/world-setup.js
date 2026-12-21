@@ -13,7 +13,7 @@ import {
   NATION_PALETTES,
   PLAYER_PALETTE,
 } from '../config/factions.js';
-import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
 import { MinHeap } from '../core/min-heap.js';
 import { createRng } from '../core/noise.js';
 import {
@@ -94,10 +94,12 @@ export function populateWorldFactions(state) {
     for (let x = 14; x < width - 14; x += step) {
       const jx = Math.max(10, Math.min(width - 11, x + Math.floor((state.rng() - 0.5) * step)));
       const jy = Math.max(10, Math.min(height - 11, y + Math.floor((state.rng() - 0.5) * step)));
-      const tid = terrain[jy * width + jx];
-      if (tid === TERRAIN.PLAINS || tid === TERRAIN.VALLEY || tid === TERRAIN.BEACH) {
+      // Sites fertiles et praticables d'abord (plaine, forêt, littoral), puis biomes rudes mais vivables
+      const meta = getTerrainMeta(terrain[jy * width + jx]);
+      if (!meta.passable) continue;
+      if (meta.capWeight >= 1.0 && meta.moveCost <= 1.3) {
         goodSites.push({ x: jx, y: jy });
-      } else if (tid === TERRAIN.HIGHLANDS) {
+      } else if (meta.capWeight >= 0.65 && meta.moveCost < 3) {
         fallbackSites.push({ x: jx, y: jy });
       }
     }

@@ -1,7 +1,7 @@
 /**
- * Rôle : Contrôleur décisionnel des tribus neutres (défense, expansion locale et escarmouches entre tribus).
+ * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion vers les bonnes terres, escarmouches).
  * Exports : thinkBot.
- * Dépendances : ai-borders.js, ai-profiles.js, orders.js.
+ * Dépendances : ai-borders.js, ai-profiles.js, ai-terrain.js, orders.js.
  */
 
 import {
@@ -11,9 +11,11 @@ import {
   scanBorders,
 } from './ai-borders.js';
 import { estimateForce, snapAttackRatio } from './ai-profiles.js';
+import { isTerrainMisread, terrainJudgment, terrainShield } from './ai-terrain.js';
 import { launchEntityAttack } from './orders.js';
 
 export function thinkBot(state, bot) {
+  const judgment = terrainJudgment(null);
   let capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
 
   if (bot.incomingFrom.size > 0) {
@@ -39,7 +41,7 @@ export function thinkBot(state, bot) {
               w.targetOwnerId === attacker.id &&
               Math.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
           );
-          const perceived = estimateForce(state, waveForce, 0.18);
+          const perceived = estimateForce(state, waveForce, 0.18) / terrainShield(state, bot.id, alert.x, alert.y, judgment);
           const needsCounter = !myCounter || myCounter.remainingTroops < perceived * 0.72;
           if (!needsCounter) continue;
 
@@ -58,7 +60,8 @@ export function thinkBot(state, bot) {
   const scan = scanBorders(state, bot);
   if (scan.unclaimedCount > 0 && bot.tileCount < bot.botMaxTiles) {
     const ratio = snapAttackRatio(capRatio > 0.56 ? 0.3 : 0.25, 0.15, 0.35);
-    launchEntityAttack(state, bot, 0, -1, -1, ratio);
+    const focus = isTerrainMisread(state, judgment) ? null : scan.expansionFocus;
+    launchEntityAttack(state, bot, 0, focus ? focus.x : -1, focus ? focus.y : -1, ratio);
     return;
   }
 

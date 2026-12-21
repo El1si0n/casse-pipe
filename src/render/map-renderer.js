@@ -1,7 +1,7 @@
 /**
  * Rôle : Orchestrateur Canvas 2D gérant les calques hors écran, transition de brume, spawn organique et rendu principal.
  * Exports : MapRenderer.
- * Dépendances : terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, spawn-reveal.js, hud-canvas.js, frontline-pills.js.
+ * Dépendances : terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, hud-canvas.js, frontline-pills.js, climate-overlay.js.
  */
 
 import { AllyHighlightLayer } from './diplomacy-overlay.js';
@@ -9,17 +9,22 @@ import { FogTransitionFX } from './fog-transition.js';
 import { renderFrontlineReadouts } from './frontline-pills.js';
 import { renderContextReticle, renderLabels, renderSpawnPreview } from './hud-canvas.js';
 import { paintTerritoryOverlay, paintUnitOverlay } from './pixel-overlays.js';
+import { SeasonOverlay } from './season-overlay.js';
 import { SpawnRevealFX } from './spawn-reveal.js';
-import { uploadBaseLayer } from './terrain-layers.js';
+import { ClimateOverlay } from './climate-overlay.js';
+import { BASE_LAYERS, baseLayerKey, uploadBaseLayer } from './terrain-layers.js';
+import { politicalMarksKey } from './political-marks.js';
 
 export class MapRenderer {
   constructor() {
     this.map = null;
-    this.reliefCanvas = document.createElement('canvas');
-    this._spareReliefCanvas = document.createElement('canvas');
-    this.tacticalCanvas = document.createElement('canvas');
-    this._spareTacticalCanvas = document.createElement('canvas');
-    this._layerUploaded = { relief: false, tactical: false };
+    // Un canvas de fond par vue (Paysage, Politique, Géographie) ; la carte ne change que sous une brume couvrante
+    this.baseCanvases = {};
+    this._layerUploaded = {};
+    for (const layer of BASE_LAYERS) {
+      this.baseCanvases[layer] = document.createElement('canvas');
+      this._layerUploaded[layer] = false;
+    }
 
     this.territoryCanvas = document.createElement('canvas');
     this.territoryCtx = this.territoryCanvas.getContext('2d');
@@ -36,12 +41,20 @@ export class MapRenderer {
     this.frontPillHits = [];
     this.allyHighlight = new AllyHighlightLayer();
     this.spawnReveal = new SpawnRevealFX();
+    this.seasonOverlay = new SeasonOverlay();
+    this.climateOverlay = new ClimateOverlay();
     this.fogTransition = new FogTransitionFX();
+    this._politicalKey = '';
+    this._politicalCheckAt = 0;
   }
 
-  beginMapLoading(camera, isTactical = false, followMenu = false) {
-    const activeCanvas = this.map ? this._ensureBaseCanvas(isTactical) : null;
-    this.fogTransition.beginLoading(activeCanvas, camera, followMenu);
+  beginMapLoading(sizeKey) {
+    this.fogTransition.beginLoading(sizeKey);
+  }
+
+  /** Applique une carte générée seulement quand le banc de brume couvre tout l'écran. */
+  whenFogCovers(apply) {
+    this.fogTransition.runWhenCovered(apply);
   }
 
   _ensureCanvasSize(canvas, width, height) {
@@ -51,16 +64,16 @@ export class MapRenderer {
     }
   }
 
-  _ensureBaseCanvas(isTactical) {
+  _ensureBaseCanvas(layer) {
     if (!this.map) return null;
-    const bitmap = isTactical ? this.map.tacticalBitmap : this.map.reliefBitmap;
+    const key = BASE_LAYERS.includes(layer) ? layer : 'landscape';
+    const bitmap = this.map[`${key}Bitmap`];
     if (bitmap) return bitmap;
 
-    const key = isTactical ? 'tactical' : 'relief';
-    const canvas = isTactical ? this.tacticalCanvas : this.reliefCanvas;
+    const canvas = this.baseCanvases[key];
     if (!this._layerUploaded[key]) {
       this._ensureCanvasSize(canvas, this.map.width, this.map.height);
-      uploadBaseLayer(this.map, isTactical, canvas);
+      uploadBaseLayer(this.map, key, canvas);
       this._layerUploaded[key] = true;
     }
     return canvas;
@@ -68,8 +81,8 @@ export class MapRenderer {
 
   _disposeMapBitmaps(oldMap) {
     if (!oldMap) return;
-    for (const bmp of [oldMap.reliefBitmap, oldMap.tacticalBitmap]) {
-      if (bmp && typeof bmp.close === 'function' && !this.fogTransition.isHoldingCanvas(bmp)) {
+    for (const bmp of [oldMap.landscapeBitmap, oldMap.politicalBitmap]) {
+      if (bmp && typeof bmp.close === 'function') {
         bmp.close();
       }
     }
@@ -108,30 +121,19 @@ export class MapRenderer {
     this._overlaysReady = true;
   }
 
-  setMap(mapData, isTactical = false) {
+  setMap(mapData, layer = 'landscape') {
     const prevMap = this.map;
     this.map = mapData;
     this.frontPosCache.clear();
     this.frontPillHits.length = 0;
 
-    if (this.fogTransition.isHoldingCanvas(this.reliefCanvas)) {
-      const tmp = this.reliefCanvas;
-      this.reliefCanvas = this._spareReliefCanvas;
-      this._spareReliefCanvas = tmp;
-    }
-    if (this.fogTransition.isHoldingCanvas(this.tacticalCanvas)) {
-      const tmp = this.tacticalCanvas;
-      this.tacticalCanvas = this._spareTacticalCanvas;
-      this._spareTacticalCanvas = tmp;
-    }
+    for (const key of BASE_LAYERS) this._layerUploaded[key] = false;
 
     this._disposeMapBitmaps(prevMap);
-    this._layerUploaded.relief = false;
-    this._layerUploaded.tactical = false;
     this._overlaysReady = false;
     this.spawnReveal.reset();
 
-    this._ensureBaseCanvas(isTactical);
+    this._ensureBaseCanvas(layer);
     this.fogTransition.onMapReady();
   }
 
@@ -184,6 +186,16 @@ export class MapRenderer {
     this.spawnReveal.refreshCapturedColors(this.map, engine, this.territoryU32);
   }
 
+  // Vue Politique : fin de trêve ou de statut de traître sans changement de frontière, repeinte complète au besoin
+  _syncPoliticalMarks(engine, now) {
+    if (now - this._politicalCheckAt < 300) return;
+    this._politicalCheckAt = now;
+    const key = politicalMarksKey(engine);
+    if (key === this._politicalKey) return;
+    this._politicalKey = key;
+    this._paintTerritories(engine, null);
+  }
+
   _drawWorldOverlays(ctx, viewWidth, viewHeight, camera, engine, hoverTile, focusEntityId) {
     if (engine.state === 'MENU') return;
     this._ensureGameplayOverlays();
@@ -195,6 +207,11 @@ export class MapRenderer {
     ctx.scale(camera.zoom, camera.zoom);
     ctx.imageSmoothingEnabled = camera.zoom < 1.8;
 
+    // Neige d'hiver et terres détrempées de la mousson, sous les couleurs des nations
+    const platesLens = engine.viewMode === 'climate' && engine.climateLens === 'plates';
+    if (engine.state === 'PLAYING' && !platesLens) this.seasonOverlay.draw(ctx, this.map, engine);
+    // Atlas : vents et courants ou mouvement des plaques selon la lecture, sous les couleurs des nations
+    this.climateOverlay.draw(ctx, this.map, engine, camera, viewWidth, viewHeight);
     ctx.drawImage(this.territoryCanvas, 0, 0);
 
     if (engine.state === 'PLAYING') {
@@ -231,12 +248,14 @@ export class MapRenderer {
     now = performance.now(),
     pillHold = null
   ) {
-    const isTactical = engine.viewMode === 'tactical';
+    const isPolitical = engine.viewMode === 'political';
 
+    this.fogTransition.flushPending();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (isPolitical && engine.state === 'PLAYING' && this._overlaysReady) this._syncPoliticalMarks(engine, now);
 
     if (!this.map) {
-      this.fogTransition.stepAndRender(ctx, viewWidth, viewHeight, camera, null, isTactical, now);
+      this.fogTransition.stepAndRender(ctx, viewWidth, viewHeight, camera, null, isPolitical, now);
       return;
     }
 
@@ -244,7 +263,7 @@ export class MapRenderer {
       ? this.spawnReveal.step(engine, this.territoryCtx, this.territoryImageData, this.territoryU32, now)
       : null;
 
-    const baseCanvas = this._ensureBaseCanvas(isTactical);
+    const baseCanvas = this._ensureBaseCanvas(baseLayerKey(engine.viewMode, engine.climateLens));
     const drawExtras =
       engine.state !== 'MENU'
         ? () => this._drawWorldOverlays(ctx, viewWidth, viewHeight, camera, engine, hoverTile, focusEntityId)
@@ -256,13 +275,13 @@ export class MapRenderer {
       viewHeight,
       camera,
       baseCanvas,
-      isTactical,
+      isPolitical,
       now,
       drawExtras
     );
 
     if (!handled) {
-      ctx.fillStyle = isTactical ? '#122032' : '#172940';
+      ctx.fillStyle = isPolitical ? '#0e1520' : '#172940';
       ctx.fillRect(0, 0, viewWidth, viewHeight);
 
       ctx.save();

@@ -1,5 +1,5 @@
 /**
- * Rôle : Cartes de décision diplomatique (offres d'alliance, renouvellements proposés, alliances en fin de course) avec barre de temps.
+ * Rôle : Cartes de décision diplomatique (offres d'alliance, demandes de trêve, renouvellements proposés, alliances en fin de course) avec barre de temps.
  * Exports : createDiplomacyUIController.
  * Dépendances : src/config/diplomacy.js, src/ui/entity-links.js (fourni par l'appelant).
  */
@@ -101,8 +101,8 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
     const d = entry.decision;
     const secs = Math.max(1, Math.ceil(d.kind === 'expiring' ? d.remaining : d.allianceRemaining));
     let ratio;
-    if (d.kind === 'alliance') {
-      entry.desc.textContent = 'Propose une alliance';
+    if (d.kind === 'alliance' || d.kind === 'truce') {
+      entry.desc.textContent = d.kind === 'truce' ? 'Demande une trêve' : 'Propose une alliance';
       entry.hint.textContent = 'Sans réponse : refusée';
       entry.primary.textContent = 'Accepter';
       entry.secondary.textContent = 'Refuser';
@@ -134,7 +134,7 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
       const o = offers[i];
       list.push({
         key: `offer:${o.id}`,
-        kind: o.kind === 'renewal' ? 'renewal' : 'alliance',
+        kind: o.kind === 'renewal' || o.kind === 'truce' ? o.kind : 'alliance',
         offerId: o.id,
         entityId: o.fromId,
         remaining: o.remaining,

@@ -79,12 +79,12 @@ const LAND_SEARCH = [
 
 function isLandAt(map, x, y) {
   if (x < 0 || x >= map.width || y < 0 || y >= map.height) return false;
-  return map.terrain[y * map.width + x] > TERRAIN.LAKE;
+  return map.terrain[y * map.width + x] > TERRAIN.FLEUVE;
 }
 
 function isWaterAt(map, x, y) {
   if (x < 0 || x >= map.width || y < 0 || y >= map.height) return false;
-  return map.terrain[y * map.width + x] <= TERRAIN.LAKE;
+  return map.terrain[y * map.width + x] <= TERRAIN.FLEUVE;
 }
 
 // Transforme un offset entier cardinal (Est) vers les 4 directions exactes (E, S, O, N)

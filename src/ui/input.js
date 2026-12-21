@@ -1,5 +1,5 @@
 /**
- * Rôle : Gestion des entrées souris (dont suivi menu et appui long sur pastille de front), molette, menu contextuel, redimensionnement et clavier.
+ * Rôle : Gestion des entrées souris (dont suivi menu et appui long sur pastille de front), molette, menu contextuel, redimensionnement et clavier (dont Maj+V).
  * Exports : bindInputs, updateKeyboardPan.
  * Dépendances : src/config/constants.js (écouteurs DOM).
  */
@@ -56,15 +56,21 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   }
 
   // Appui long sur une pastille de front : arrête l'offensive du joueur sur ce secteur.
+  // Un appui bref sur la pastille se comporte comme un clic normal (envoi de troupes).
   let pillPress = null;
   function endPillPress() {
-    if (!pillPress) return;
+    if (!pillPress) return false;
     clearTimeout(pillPress.timer);
-    const quick = performance.now() - pillPress.t0 < FRONT_STOP_HOLD_MS * 0.6;
     const wasPending = app.pillHold !== null;
     app.pillHold = null;
     pillPress = null;
-    if (wasPending && quick) engine.toast('Maintenir pour arrêter', { tone: 'neutral', feedback: true });
+    return wasPending;
+  }
+
+  function playClick(x, y) {
+    const world = camera.screenToWorld(x, y, app.viewport.width, app.viewport.height);
+    if (engine.recallPlayerUnitAt(world.x + 0.5, world.y + 0.5)) return;
+    if (engine.launchExpansion(world.x, world.y)) hud.updateHudMetrics();
   }
 
   dom.canvas.addEventListener('pointerdown', (e) => {
@@ -76,23 +82,24 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
     if (engine.state === 'PLAYING' && e.button === 0) {
       const pill = renderer.getFrontPillAt(e.clientX, e.clientY);
       if (pill) {
-        if (pill.waveIds.length === 0) return;
-        const t0 = performance.now();
-        app.pillHold = { key: pill.key, t0 };
-        pillPress = {
-          t0,
-          timer: setTimeout(() => {
-            app.pillHold = null;
-            if (engine.stopPlayerFront(pill.waveIds)) {
-              engine.toast('Offensive arrêtée', { tone: 'neutral', feedback: true });
-              hud.updateHudMetrics();
-            }
-          }, FRONT_STOP_HOLD_MS),
-        };
-        try {
-          dom.canvas.setPointerCapture(e.pointerId);
-        } catch {}
-        return;
+        if (pill.waveIds.length > 0) {
+          const t0 = performance.now();
+          app.pillHold = { key: pill.key, t0 };
+          pillPress = {
+            t0,
+            timer: setTimeout(() => {
+              app.pillHold = null;
+              if (engine.stopPlayerFront(pill.waveIds)) {
+                engine.toast('Offensive arrêtée', { tone: 'neutral', feedback: true });
+                hud.updateHudMetrics();
+              }
+            }, FRONT_STOP_HOLD_MS),
+          };
+          try {
+            dom.canvas.setPointerCapture(e.pointerId);
+          } catch {}
+          return;
+        }
       }
     }
     dom.canvas.setPointerCapture(e.pointerId);
@@ -123,7 +130,10 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   });
 
   dom.canvas.addEventListener('pointerup', (e) => {
-    endPillPress();
+    if (endPillPress()) {
+      if (engine.state === 'PLAYING') playClick(e.clientX, e.clientY);
+      return;
+    }
     if (!app.pointer.down) return;
     const wasClick = !app.pointer.moved && app.pointer.button === 0;
     app.pointer.down = false;
@@ -146,10 +156,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
         hud.updateHudMetrics();
       }
     } else if (engine.state === 'PLAYING') {
-      if (engine.recallPlayerUnitAt(world.x + 0.5, world.y + 0.5)) return;
-      if (engine.launchExpansion(world.x, world.y)) {
-        hud.updateHudMetrics();
-      }
+      playClick(e.clientX, e.clientY);
     }
   });
 
@@ -195,6 +202,11 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
         engine.paused = !engine.paused;
         hud.syncUIState();
       }
+    } else if (key === 'v' && e.shiftKey && engine.state !== 'MENU') {
+      // Maj+V : lectures de l'Atlas (Biomes, Altitude, Température, Humidité, Vents, Plaques)
+      engine.cycleClimateLens();
+      renderer.updateTerritoryOverlay(engine);
+      hud.syncUIState();
     } else if (key === 'v' && engine.state !== 'MENU') {
       engine.toggleViewMode();
       renderer.updateTerritoryOverlay(engine);

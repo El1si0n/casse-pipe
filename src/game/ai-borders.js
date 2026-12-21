@@ -1,11 +1,12 @@
 /**
  * Rôle : Utilitaires IA pour l'agitation, le scan frontalier, l'évaluation des menaces et le rappel de vagues.
  * Exports : updateNationRestlessness, scanBorders, haltPeacefulExpansion, collectActiveThreats, abortDistractingOffensives.
- * Dépendances : src/config/constants.js, src/config/terrain.js, orders.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, ai-terrain.js, orders.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
+import { scoreExpansionTile } from './ai-terrain.js';
 import { cancelEntityWave } from './orders.js';
 
 export function updateNationRestlessness(ent, dt) {
@@ -27,6 +28,9 @@ export function scanBorders(state, ent) {
 
   let unclaimedCount = 0;
   const neighbors = new Map();
+  // Meilleure terre libre en bordure (échantillon déterministe d'une tuile sur cinq) : cap de l'expansion
+  let expansionFocus = null;
+  let expansionScore = -Infinity;
 
   const minY = Math.max(0, ent.minY);
   const maxY = Math.min(height - 1, ent.maxY);
@@ -53,22 +57,31 @@ export function scanBorders(state, ent) {
         const meta = getTerrainMeta(tid);
         if (nOwner === 0) {
           unclaimedCount++;
+          if (nIdx % 5 === 0) {
+            const s = scoreExpansionTile(state, nx, ny, DX4[d], DY4[d]);
+            if (s > expansionScore) {
+              expansionScore = s;
+              expansionFocus = { x: nx, y: ny };
+            }
+          }
         } else {
           let info = neighbors.get(nOwner);
           if (!info) {
-            info = { count: 0, sumX: 0, sumY: 0, costSum: 0 };
+            info = { count: 0, sumX: 0, sumY: 0, costSum: 0, ownDefSum: 0 };
             neighbors.set(nOwner, info);
           }
           info.count++;
           info.sumX += nx;
           info.sumY += ny;
           info.costSum += meta.defense;
+          // Notre propre tuile face à ce voisin : un fleuve ou une crête de notre côté nous protège
+          info.ownDefSum += getTerrainMeta(terrain[idx]).defense;
         }
       }
     }
   }
 
-  return { unclaimedCount, neighbors };
+  return { unclaimedCount, neighbors, expansionFocus };
 }
 
 export function haltPeacefulExpansion(ent) {

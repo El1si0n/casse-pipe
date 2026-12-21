@@ -1,35 +1,43 @@
 /**
- * Rôle : Envoi, suivi de route A* pondérée et transit (terre/mer, attrition diplomatique) des contingents alliés.
- * Exports : getTerrainSpeedFactor, countActiveContingents, getContingentAt, inspectReinforceTarget, sendContingent, updateContingents.
- * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, ships.js.
+ * Rôle : Envoi, suivi de route A* pondérée et transit (terre/mer, usure des biomes, attrition diplomatique, tempêtes et naufrages) des contingents alliés.
+ * Exports : countActiveContingents, getContingentAt, inspectReinforceTarget, sendContingent, updateContingents.
+ * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, sea-hazards.js, seasons.js, ships.js.
  */
 
 import {
   AI_REINFORCE_COOLDOWN, CONTINGENT_SPEED, MAX_CONTINGENTS_PER_ENTITY,
   MIN_REINFORCE_TROOPS, REINFORCE_COOLDOWN, REINFORCE_EFFICIENCY,
 } from '../config/diplomacy.js';
-import { TERRAIN } from '../config/terrain.js';
+import { getMarchFactor, getTerrainMeta } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
 import { adjustRelation, areAllied, dirKey, isDiplomaticNation } from '../state/diplomacy-store.js';
 import {
   classifyTileHostility,
-  findContingentDeparture,
   findContingentDestination,
   isWaterTile,
 } from './contingent-endpoints.js';
 import { deliverContingent, deliverHome, findHomeTile, resolveContingentActors, startContingentReturn, trackContingentStall } from './contingent-fate.js';
-import { findContingentPath } from './contingent-path.js';
+import { findContingentOrigin, findContingentPath } from './contingent-path.js';
+import { rollSeaPeril, seaSpeedAt, stormLossShare } from './sea-hazards.js';
+import { seasonalAttrition, seasonalMarchMult } from './seasons.js';
 import { computeShipSpeed } from './ships.js';
-
-export function getTerrainSpeedFactor(tid) {
-  return tid === TERRAIN.VALLEY ? 0.82 : tid === TERRAIN.HIGHLANDS ? 0.62
-    : tid === TERRAIN.RIVER ? 0.52 : tid === TERRAIN.MOUNTAIN ? 0.38
-    : tid === TERRAIN.PEAK ? 0.26 : 1.0;
-}
 
 function computeContingentLandSpeed(troops) {
   const load = Math.log10(Math.max(MIN_REINFORCE_TROOPS, troops || MIN_REINFORCE_TROOPS) / MIN_REINFORCE_TROOPS);
   return Math.max(5.2, CONTINGENT_SPEED * (1.22 - load * 0.22));
+}
+
+// Tempête ou naufrage d'un contingent embarqué ; renvoie true s'il est perdu
+function applyContingentPeril(state, c, sender, receiver, peril, toast) {
+  const lost = peril === 'wreck' ? c.troops : Math.max(1, Math.floor(c.troops * stormLossShare(state)));
+  c.troops -= lost;
+  const gone = peril === 'wreck' || c.troops < 20;
+  if (toast && (sender.isPlayer || receiver.isPlayer)) {
+    const where = c.returning ? 'sur le chemin du retour' : `vers ${c.toName}`;
+    if (gone) toast(`Contingent ${where} perdu en mer`, { icon: 'ship', tone: 'danger' });
+    else toast(`Tempête : le contingent ${where} perd ${formatTroops(lost)} hommes`, { logOnly: true });
+  }
+  return gone;
 }
 
 function computeCoastPause(troops, isEmbark) {
@@ -112,7 +120,7 @@ export function sendContingent(state, sender, target, ratio, toast = null) {
   dip.aidCooldowns.set(dirKey(sender.id, target.id), state.elapsedSeconds + (sender.isPlayer ? REINFORCE_COOLDOWN : AI_REINFORCE_COOLDOWN));
 
   const roughDest = findContingentDestination(state, target, sender.labelX || sender.centerX, sender.labelY || sender.centerY);
-  const start = findContingentDeparture(state, sender, target, roughDest.x, roughDest.y);
+  const start = findContingentOrigin(state, sender, target, roughDest.x, roughDest.y);
   const dest = findContingentDestination(state, target, start.x, start.y);
   const path = findContingentPath(state, sender, target, start.x, start.y, dest.x, dest.y);
   const nextPt = path[1] || dest;
@@ -204,11 +212,15 @@ export function updateContingents(state, stepDt, toast = null) {
     const curTid = sampleTerrain(state, c.x, c.y);
     let speed;
     if (c.mode === 'sea') {
-      speed = computeShipSpeed(c.troops);
+      speed = computeShipSpeed(c.troops) * seaSpeedAt(state.map, c.x, c.y);
     } else {
-      speed = computeContingentLandSpeed(c.troops) * getTerrainSpeedFactor(curTid);
       const tx = Math.max(0, Math.min(width - 1, Math.floor(c.x)));
       const ty = Math.max(0, Math.min(height - 1, Math.floor(c.y)));
+      const tileIdx = ty * width + tx;
+      speed = computeContingentLandSpeed(c.troops) * getMarchFactor(curTid) * seasonalMarchMult(state, tileIdx);
+      // Usure des biomes hostiles (désert, glacier, marais...) aggravée par l'hiver ou la saison sèche
+      const wear = getTerrainMeta(curTid).attrition + seasonalAttrition(state, tileIdx);
+      if (wear > 0) c.troops = Math.max(0, c.troops - c.troops * wear * stepDt);
       const tileOwnerId = state.ownerGrid[ty * width + tx];
       const host = classifyTileHostility(state, sender, receiver, tileOwnerId);
       speed *= host.speedMult;
@@ -233,12 +245,21 @@ export function updateContingents(state, stepDt, toast = null) {
           continue;
         }
       }
+      if (wear > 0 && c.troops < 20) {
+        dip.contingents.splice(i, 1);
+        if (toast && (sender.isPlayer || receiver.isPlayer)) {
+          const where = c.returning ? 'sur le chemin du retour' : `vers ${c.toName}`;
+          toast(`Contingent ${where} épuisé par le terrain`, { icon: 'troops', tone: 'danger' });
+        }
+        continue;
+      }
     }
 
     const step = speed * stepDt;
     const finalDist = Math.hypot(c.targetX - c.x, c.targetY - c.y);
     const atLastSeg = !c.path || c.segIdx >= c.path.length - 1;
-    if ((finalDist <= step + 2.8 && (c.mode === 'land' || !isWaterTile(curTid))) || (atLastSeg && finalDist <= 4.2)) {
+    // Seuil serré : la colonne doit atteindre visuellement la ligne de front avant de disparaître
+    if ((finalDist <= step + 0.9 && (c.mode === 'land' || !isWaterTile(curTid))) || (atLastSeg && finalDist <= 1.6)) {
       dip.contingents.splice(i, 1);
       if (c.returning) {
         deliverHome(c, dest, toast);
@@ -279,5 +300,9 @@ export function updateContingents(state, stepDt, toast = null) {
     }
 
     c.x = nx; c.y = ny; c.phase += step * 0.9;
+    if (c.mode === 'sea') {
+      const peril = rollSeaPeril(state, c.x, c.y, step);
+      if (peril && applyContingentPeril(state, c, sender, receiver, peril, toast)) dip.contingents.splice(i, 1);
+    }
   }
 }

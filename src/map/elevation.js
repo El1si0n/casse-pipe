@@ -1,13 +1,80 @@
 /**
- * Rôle : Synthèse des champs basse résolution, du relief continental/alpin et de la distance côtière.
- * Exports : buildHalfResFields, synthesizeElevationAndCoasts.
- * Dépendances : src/config/constants.js, src/config/map-presets.js, src/core/noise.js, coastline.js.
+ * Rôle : Champs basse résolution, retouche tectonique des terres, relief (plaques, vieux massifs, hypsométrie), distance côtière, champ des plaques et fonds tectoniques exposés.
+ * Exports : buildHalfResFields, synthesizeElevationAndCoasts, computeCoastDistance.
+ * Dépendances : src/config/constants.js, src/config/map-presets.js, src/core/noise.js, coastline.js, plates.js, margins.js.
  */
 
 import { DX4, DY4, SEA_LEVEL } from '../config/constants.js';
 import { getTargetLandRatio } from '../config/map-presets.js';
 import { clamp01, fbm, ridgedFbm, smoothstep } from '../core/noise.js';
 import { synthesizeBaseLand } from './coastline.js';
+import { addActiveMarginRanges } from './margins.js';
+import { buildPlates, computePlateBoundaryRelief, PLATE_PROFILES } from './plates.js';
+
+// Gains du relief tectonique (chaînes de collision/subduction, plateaux) appliqués au-dessus des basses terres
+const OROGENY_GAIN = 0.75;
+const PLATEAU_GAIN = 0.22;
+const ROLLING_HILLS = 0.35;
+// Montée des basses terres vers l'intérieur : faible, comme les grandes plaines terrestres
+const PLAIN_RISE = 0.112;
+
+// Valeur du champ terrestre sous laquelle se trouve la part de mer visée (percentile)
+function computeSeaPivot(baseLandArr, targetLandRatio) {
+  const bins = new Int32Array(256);
+  const size = baseLandArr.length;
+  for (let i = 0; i < size; i++) {
+    bins[Math.min(255, Math.max(0, (baseLandArr[i] * 255) | 0))]++;
+  }
+  const targetWater = Math.floor(size * (1 - targetLandRatio));
+  let acc = 0;
+  for (let b = 0; b < 256; b++) {
+    acc += bins[b];
+    if (acc >= targetWater) return Math.max(1, b);
+  }
+  return 107;
+}
+
+// Plaques tectoniques : retouche du champ terrestre (arcs d'îles, rifts, fosses) et champs de relief demi-résolution
+function buildTectonicFields({ width, height, aspect, archetype, seedNum, baseLandArr, halfFields, noises }) {
+  const hw = (width >> 1) + 2;
+  const hh = (height >> 1) + 2;
+  const pivot0 = computeSeaPivot(baseLandArr, getTargetLandRatio(archetype)) / 255;
+  const landHalf = new Uint8Array(hw * hh);
+  for (let hy = 0; hy < hh; hy++) {
+    const y = Math.min(height - 1, hy * 2);
+    for (let hx = 0; hx < hw; hx++) {
+      const x = Math.min(width - 1, hx * 2);
+      landHalf[hy * hw + hx] = baseLandArr[y * width + x] > pivot0 ? 1 : 0;
+    }
+  }
+
+  const plates = buildPlates(seedNum, archetype, aspect);
+  const fields = computePlateBoundaryRelief({
+    hw, hh, width, height, aspect, plates,
+    halfWarpX: halfFields.halfWarpX, halfWarpY: halfFields.halfWarpY,
+    landHalf, detailNoise: noises.detailNoise,
+  });
+  addActiveMarginRanges({ hw, hh, height, landHalf, plateId: fields.plateId, plates, orogeny: fields.orogeny });
+
+  // Les ajouts de terre (arcs d'îles) reçoivent un contour fractal plein résolution au lieu d'un fondu lisse
+  const { sampleHalf } = halfFields;
+  const { detailNoise } = noises;
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const ny = y / height;
+    for (let x = 0; x < width; x++) {
+      let delta = sampleHalf(fields.landDelta, x, y);
+      if (delta === 0) continue;
+      if (delta > 0) {
+        const nx = (x / width) * aspect;
+        const grain = detailNoise(nx * 38 + 1.7, ny * 38 - 4.2) * 0.55 + detailNoise(nx * 90 - 3.3, ny * 90 + 8.1) * 0.25;
+        delta *= Math.max(0, 0.75 + grain);
+      }
+      baseLandArr[row + x] = Math.max(0, baseLandArr[row + x] + delta);
+    }
+  }
+  return { plates, hw, ...fields };
+}
 
 export function buildHalfResFields(width, height, aspect, noises) {
   const { warpXNoise, warpYNoise, beltNoise, forestNoise, meanderNoise } = noises;
@@ -63,6 +130,7 @@ export function synthesizeElevationAndCoasts({
   height,
   aspect,
   archetype,
+  seedNum,
   primitives,
   halfFields,
   noises,
@@ -89,23 +157,12 @@ export function synthesizeElevationAndCoasts({
     noises,
   });
   const arcLen = mountainArcs.length;
+  const tectonics = buildTectonicFields({
+    width, height, aspect, archetype, seedNum, baseLandArr, halfFields, noises,
+  });
+  const oldBeltWeight = (PLATE_PROFILES[archetype] || PLATE_PROFILES.continents).oldBelt;
 
-  const targetLandRatio = getTargetLandRatio(archetype);
-  const bins = new Int32Array(256);
-  for (let i = 0; i < size; i++) {
-    bins[Math.min(255, Math.max(0, (baseLandArr[i] * 255) | 0))]++;
-  }
-  const targetWater = Math.floor(size * (1 - targetLandRatio));
-  let acc = 0;
-  let pivot = 107;
-  for (let b = 0; b < 256; b++) {
-    acc += bins[b];
-    if (acc >= targetWater) {
-      pivot = b;
-      break;
-    }
-  }
-  if (pivot < 1) pivot = 1;
+  const pivot = computeSeaPivot(baseLandArr, getTargetLandRatio(archetype));
   const seaShift = SEA_LEVEL - pivot / 255;
 
   const invAboveRange = 1 / (1 - SEA_LEVEL);
@@ -149,7 +206,11 @@ export function synthesizeElevationAndCoasts({
         detailNoise(nx * aspect * 18, ny * 18) * 0.044 +
         detailNoise(nx * aspect * 36 + 21, ny * 36 - 13) * 0.024;
 
-      const mRaw = beltInfluence * (0.25 + 1.05 * sharpRidge) + secondaryHills * ridge;
+      // Relief : chaînes et plateaux tectoniques, vieux massifs érodés (arcs de l'archétype), collines douces
+      const oro = Math.min(1.2, sampleHalf(tectonics.orogeny, x, y));
+      const plat = sampleHalf(tectonics.plateau, x, y);
+      const tectonic = oro * (0.3 + 0.9 * sharpRidge) * OROGENY_GAIN + plat * (0.8 + 0.3 * ridge) * PLATEAU_GAIN;
+      const mRaw = beltInfluence * oldBeltWeight * (0.3 + 0.7 * sharpRidge) + secondaryHills * ridge * ROLLING_HILLS;
       const above = (shifted - SEA_LEVEL) * invAboveRange;
       const inlandSpan =
         archetype === 'fjords'
@@ -160,17 +221,30 @@ export function synthesizeElevationAndCoasts({
               ? 0.18
               : 0.19;
       const inlandFade = smoothstep(0.0, inlandSpan, above);
-      const plainElev = SEA_LEVEL + Math.pow(above, 0.8) * 0.135;
+      const plainElev = SEA_LEVEL + Math.pow(above, 0.8) * PLAIN_RISE;
 
-      elevation[idx] = clamp01(plainElev + mRaw * inlandFade + rockMicro * inlandFade);
+      // Les cordillères tectoniques montent presque depuis le rivage, le reste s'estompe vers la côte
+      const coastFade = smoothstep(0.0, 0.035, above);
+      elevation[idx] = clamp01(plainElev + tectonic * coastFade + mRaw * inlandFade + rockMicro * inlandFade);
       detail[idx] = rockMicro;
       moisture[idx] = clamp01(sampleHalf(halfForest, x, y) + rockMicro * 1.1);
     }
   }
 
+  const bfsQ = new Int32Array(size);
+  const totalLandPixels = computeCoastDistance(width, height, elevation, coastDist, bfsQ);
+
+  // Carte des plaques demi-résolution conservée pour la lecture Plaques de la vue Atlas et la bathymétrie
+  const plateField = { hw: tectonics.hw, hh: (height >> 1) + 2, ids: tectonics.plateId, plates: tectonics.plates };
+  // Fosses et dorsales demi-résolution, creusées ou relevées par la bathymétrie une fois les côtes définitives
+  const seafloor = { trench: tectonics.trench, ridge: tectonics.ridge };
+  return { elevation, moisture, detail, coastDist, totalLandPixels, bfsQ, plates: tectonics.plates, plateField, seafloor };
+}
+
+// Distance des cases de mer à la côte (plafonnée à 14) ; renvoie le nombre de pixels terrestres
+export function computeCoastDistance(width, height, elevation, coastDist, bfsQ) {
   const MAX_COAST = 14;
   coastDist.fill(255);
-  const bfsQ = new Int32Array(size);
   let qHead = 0;
   let qTail = 0;
   let totalLandPixels = 0;
@@ -212,6 +286,5 @@ export function synthesizeElevationAndCoasts({
       }
     }
   }
-
-  return { elevation, moisture, detail, coastDist, totalLandPixels, bfsQ };
+  return totalLandPixels;
 }

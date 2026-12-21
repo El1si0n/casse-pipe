@@ -1,0 +1,222 @@
+/**
+ * Rôle : Trêves négociées : bilan de guerre par paire, évaluation réaliste d'une demande, verdict à l'arrivée de l'émissaire et signature.
+ * Exports : recordWarAction, decayWarLedgers, isTruceContext, evaluateTruceAcceptance, inspectPlayerTruce, resolveTruceArrival, signTruce, respondToTruceOffer.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, ai-profiles.js, diplomacy.js.
+ */
+
+import {
+  REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_DURATION, TRUCE_LEDGER_HALFLIFE, TRUCE_WAR_MEMORY,
+} from '../config/diplomacy.js';
+import {
+  adjustRelation, areAllied, dirKey, findEmissary, getRelation, getTruce, getWarLedger,
+  hasPendingEmissary, isDiplomaticNation, isTraitor, pairKey,
+} from '../state/diplomacy-store.js';
+import { AI_ARCHETYPES } from './ai-profiles.js';
+import { cancelResidualHostilities, isActivelyAtWar, pushPlayerOffer } from './diplomacy.js';
+
+const LEDGER_FORGET = 90;
+
+/**
+ * Tient le bilan de guerre d'une paire : une déclaration ouvre (ou rouvre) le conflit, chaque prise compte pour l'attaquant.
+ * Une offensive lancée pendant que son propre émissaire de trêve est en route est un acte de mauvaise foi.
+ */
+export function recordWarAction(state, attacker, defender, mode) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  const key = pairKey(attacker.id, defender.id);
+  let ledger = dip.warLedger.get(key);
+  if (!ledger || ledger.lastAt < now - TRUCE_WAR_MEMORY) {
+    ledger = { a: Math.min(attacker.id, defender.id), b: Math.max(attacker.id, defender.id), gainA: 0, gainB: 0, startedAt: now, lastAt: now };
+    dip.warLedger.set(key, ledger);
+  }
+  ledger.lastAt = now;
+  if (mode === 'capture') {
+    if (attacker.id === ledger.a) ledger.gainA += 1;
+    else ledger.gainB += 1;
+    return;
+  }
+  const pending = findEmissary(dip, attacker.id, defender.id, 'truce');
+  if (pending && !defender.waves.some((w) => w.targetOwnerId === attacker.id)) pending.badFaith = true;
+}
+
+// Appelé une fois par seconde de jeu : les prises anciennes pèsent de moins en moins.
+export function decayWarLedgers(state) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  const factor = Math.pow(0.5, 1 / TRUCE_LEDGER_HALFLIFE);
+  for (const [key, ledger] of dip.warLedger.entries()) {
+    if (ledger.lastAt < now - LEDGER_FORGET) {
+      dip.warLedger.delete(key);
+      continue;
+    }
+    ledger.gainA *= factor;
+    ledger.gainB *= factor;
+  }
+}
+
+// Une trêve se négocie pendant une guerre ouverte ou dans les 30 s qui suivent les derniers combats.
+export function isTruceContext(state, a, b) {
+  if (!isDiplomaticNation(a) || !isDiplomaticNation(b) || a.id === b.id) return false;
+  const dip = state.diplomacy;
+  if (areAllied(dip, a.id, b.id) || getTruce(dip, a.id, b.id, state.elapsedSeconds)) return false;
+  if (isActivelyAtWar(a, b)) return true;
+  const ledger = getWarLedger(dip, a.id, b.id);
+  return Boolean(ledger && ledger.lastAt >= state.elapsedSeconds - TRUCE_WAR_MEMORY);
+}
+
+function chanceLabel(chance) {
+  if (chance <= 0) return 'Refus';
+  if (chance >= 0.8) return 'Favorable';
+  if (chance >= 0.55) return 'Ouvert';
+  if (chance >= 0.3) return 'Hésitant';
+  return 'Faible';
+}
+
+/**
+ * Ce que la cible pense d'une trêve demandée par proposer : qui gagne la guerre, épuisement, autres fronts,
+ * lassitude, confiance et tempérament. Retourne { chance, score, label, reason }.
+ */
+export function evaluateTruceAcceptance(state, proposer, target, badFaith = false) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  if (!isTruceContext(state, proposer, target)) {
+    return { chance: 0, score: -999, label: 'Paix', reason: `Aucune guerre en cours avec ${target ? target.name : 'cette nation'}` };
+  }
+  if (badFaith) {
+    return { chance: 0, score: -999, label: 'Refus', reason: `${target.name} refuse la trêve : vous attaquez pendant les pourparlers` };
+  }
+
+  const factors = [];
+  const add = (value, reason) => factors.push({ value, reason });
+
+  // Dynamique du conflit : celui qui avance ne veut pas s'arrêter, celui qui recule demande grâce
+  const ledger = getWarLedger(dip, proposer.id, target.id);
+  if (ledger) {
+    const targetGain = target.id === ledger.a ? ledger.gainA : ledger.gainB;
+    const proposerGain = target.id === ledger.a ? ledger.gainB : ledger.gainA;
+    const momentum = (targetGain - proposerGain) / (targetGain + proposerGain + 8);
+    add(-momentum * 32, `${target.name} se sait en position de force`);
+    add(Math.min(18, (now - ledger.startedAt) * 0.15), null);
+  }
+
+  // Épuisement : une armée à bout de souffle accepte, même victorieuse
+  const capRatio = target.maxTroops > 0 ? target.troops / target.maxTroops : 0;
+  add((0.5 - capRatio) * 40, `${target.name} a encore des réserves`);
+
+  const ratio = target.troops / Math.max(100, proposer.troops);
+  if (ratio > 1) add(-Math.min(20, (ratio - 1) * 12), `${target.name} se croit plus fort`);
+  else add(Math.min(18, (1 - ratio) * 24), null);
+
+  // Autres fronts : une paix ici libère des troupes ailleurs
+  let otherFronts = 0;
+  for (const attId of target.incomingFrom.keys()) {
+    if (attId !== proposer.id && isDiplomaticNation(state.getEntity(attId))) otherFronts++;
+  }
+  for (let i = 0; i < target.waves.length; i++) {
+    const tid = target.waves[i].targetOwnerId;
+    if (tid !== 0 && tid !== proposer.id) otherFronts += 0.5;
+  }
+  add(Math.min(26, otherFronts * 12), null);
+
+  // Confiance et rancune
+  const rel = getRelation(dip, proposer.id, target.id);
+  add(Math.max(-20, rel * 0.25), `${target.name} ne vous fait pas confiance`);
+  if (isTraitor(dip, proposer.id, now)) add(-22, `${target.name} ne croit pas la parole d’un traître`);
+
+  // Tempérament : un profil belliqueux veut en découdre
+  let temper = (1.02 - (target.personality || 1)) * 18;
+  if (target.archetype && AI_ARCHETYPES[target.archetype]) temper += AI_ARCHETYPES[target.archetype].diplomacyBias * 0.8;
+  add(temper, `${target.name} veut en découdre`);
+
+  let score = -4;
+  let worst = null;
+  for (let i = 0; i < factors.length; i++) {
+    const f = factors[i];
+    score += f.value;
+    if (f.reason && f.value < 0 && (!worst || f.value < worst.value)) worst = f;
+  }
+  const chance = Math.max(0, Math.min(1, (score + 10) / 30));
+  const reason = worst ? `Trêve refusée : ${worst.reason}` : `${target.name} a décliné la trêve`;
+  return { chance, score, label: chanceLabel(chance), reason };
+}
+
+// État du bouton « Demander une trêve » pour le joueur face à target.
+export function inspectPlayerTruce(state, player, target) {
+  if (!isTruceContext(state, player, target)) return { context: false, canRequest: false, meta: '' };
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  if (hasPendingEmissary(dip, player.id, target.id, 'truce')) return { context: true, canRequest: false, meta: 'Émissaire en route' };
+  const cd = (dip.truceCooldowns.get(dirKey(player.id, target.id)) || 0) - now;
+  if (cd > 0) return { context: true, canRequest: false, meta: `Attente ${Math.ceil(cd)}s` };
+  const evalRes = evaluateTruceAcceptance(state, player, target);
+  return { context: true, canRequest: evalRes.chance > 0, meta: evalRes.label };
+}
+
+export function signTruce(state, entA, entB, toast) {
+  const dip = state.diplomacy;
+  const now = state.elapsedSeconds;
+  const key = pairKey(entA.id, entB.id);
+  dip.truces.set(key, {
+    a: Math.min(entA.id, entB.id), b: Math.max(entA.id, entB.id), until: now + TRUCE_DURATION, reason: 'negotiated',
+  });
+  dip.warLedger.delete(key);
+  dip.offers = dip.offers.filter((o) => !(o.kind === 'truce' && pairKey(o.fromId, o.toId) === key));
+  adjustRelation(dip, entA.id, entB.id, REL_TRUCE_SIGNED);
+  cancelResidualHostilities(state, entA, entB, toast);
+  state.territoryDirty = true;
+
+  if (!toast) return;
+  if (entA.isPlayer || entB.isPlayer) {
+    const other = entA.isPlayer ? entB : entA;
+    toast(`Trêve conclue avec ${other.name} · ${TRUCE_DURATION}s`, { icon: 'truce', tone: 'success' });
+  } else {
+    toast(`${entA.name} et ${entB.name} concluent une trêve`, { logOnly: true, scope: 'world' });
+  }
+}
+
+function refuseTruce(state, proposer, target, cooldown) {
+  const dip = state.diplomacy;
+  dip.truceCooldowns.set(dirKey(proposer.id, target.id), state.elapsedSeconds + cooldown);
+  adjustRelation(dip, proposer.id, target.id, REL_TRUCE_REFUSED);
+}
+
+/**
+ * Verdict à l'arrivée de l'émissaire, sur la situation du moment : le joueur ciblé reçoit une carte de décision,
+ * une IA tire au sort selon sa propre lecture de la guerre.
+ */
+export function resolveTruceArrival(state, emissary, from, to, toast) {
+  if (to.isPlayer) {
+    if (isTruceContext(state, from, to)) pushPlayerOffer(state, from, 'truce', toast);
+    return;
+  }
+  const evalRes = evaluateTruceAcceptance(state, from, to, Boolean(emissary.badFaith));
+  if (evalRes.chance > 0 && state.rng() < evalRes.chance) {
+    signTruce(state, from, to, toast);
+    return;
+  }
+  refuseTruce(state, from, to, TRUCE_COOLDOWN);
+  if (from.isPlayer && toast) toast(evalRes.reason, { icon: 'betrayal', tone: 'danger' });
+}
+
+export function respondToTruceOffer(state, offerId, accepted, toast) {
+  const dip = state.diplomacy;
+  const idx = dip.offers.findIndex((o) => o.id === offerId);
+  if (idx === -1) return false;
+  const offer = dip.offers[idx];
+  dip.offers.splice(idx, 1);
+  const fromEnt = state.getEntity(offer.fromId);
+  const player = state.player;
+  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(player)) return false;
+
+  if (!accepted) {
+    refuseTruce(state, fromEnt, player, TRUCE_COOLDOWN);
+    if (toast) toast(`Demande de trêve de ${fromEnt.name} refusée`, { logOnly: true });
+    return true;
+  }
+  if (!isTruceContext(state, fromEnt, player)) {
+    if (toast) toast(`Trêve avec ${fromEnt.name} sans objet`, { tone: 'warning', feedback: true });
+    return false;
+  }
+  signTruce(state, fromEnt, player, toast);
+  return true;
+}

@@ -1,21 +1,66 @@
 /**
- * Rôle : Classification finale des tuiles, ombrage topographique et étiquetage des masses terrestres.
+ * Rôle : Classification finale des tuiles (eaux, relief, biomes, deltas), lissage des pixels isolés, ombrage et masses terrestres.
  * Exports : classifyTerrainAndLandmasses.
- * Dépendances : src/config/constants.js, src/config/terrain.js.
+ * Dépendances : src/config/constants.js, src/config/ocean.js, src/config/terrain.js, biomes.js.
  */
 
 import { DX4, DY4, SEA_LEVEL } from '../config/constants.js';
+import { SHELF_BREAK_DEPTH } from '../config/ocean.js';
 import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { isLowlandBiome, pickLandTerrain } from './biomes.js';
+
+// Littoral : basses terres à 2 pixels au plus de la mer
+function isNearSea(elevation, width, height, x, y) {
+  for (let dy = -2; dy <= 2; dy++) {
+    const yy = y + dy;
+    if (yy < 0 || yy >= height) continue;
+    for (let dx = -2; dx <= 2; dx++) {
+      const xx = x + dx;
+      if (xx >= 0 && xx < width && elevation[yy * width + xx] <= SEA_LEVEL) return true;
+    }
+  }
+  return false;
+}
+
+// Un pixel de biome sans aucun voisin identique prend le biome majoritaire autour de lui (bords plus lisibles)
+function smoothIsolatedBiomes(terrain, width, height) {
+  const counts = new Uint8Array(32);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const idx = y * width + x;
+      const t = terrain[idx];
+      if (!isLowlandBiome(t)) continue;
+      const n0 = terrain[idx - 1];
+      const n1 = terrain[idx + 1];
+      const n2 = terrain[idx - width];
+      const n3 = terrain[idx + width];
+      if (n0 === t || n1 === t || n2 === t || n3 === t) continue;
+      let best = t;
+      let bestCount = 0;
+      for (const n of [n0, n1, n2, n3]) {
+        if (!isLowlandBiome(n)) continue;
+        const c = ++counts[n];
+        if (c > bestCount) { bestCount = c; best = n; }
+      }
+      counts[n0] = 0; counts[n1] = 0; counts[n2] = 0; counts[n3] = 0;
+      terrain[idx] = best;
+    }
+  }
+}
 
 export function classifyTerrainAndLandmasses({
   width,
   height,
   elevation,
   moisture,
+  temperature,
+  waterNear,
   detail,
-  coastDist,
+  seaDepth,
   riverMask,
   lakeMask,
+  fleuveMask,
+  deltaMask,
   bfsQ,
 }) {
   const size = width * height;
@@ -29,31 +74,30 @@ export function classifyTerrainAndLandmasses({
       const idx = row + x;
       const e = elevation[idx];
       const m = moisture[idx];
-      const cd = coastDist[idx];
 
       let t;
       if (e <= SEA_LEVEL) {
-        t = cd <= 8 ? TERRAIN.SHALLOW_WATER : TERRAIN.DEEP_OCEAN;
+        // Eaux côtières jusqu'au rebord du plateau continental (hauts-fonds des monts sous-marins compris)
+        t = seaDepth[idx] <= SHELF_BREAK_DEPTH ? TERRAIN.SHALLOW_WATER : TERRAIN.DEEP_OCEAN;
+      } else if (fleuveMask[idx]) {
+        t = TERRAIN.FLEUVE;
       } else if (lakeMask[idx]) {
         t = TERRAIN.LAKE;
       } else if (riverMask[idx]) {
         t = TERRAIN.RIVER;
-      } else if (e < SEA_LEVEL + 0.014 && cd <= 1) {
+      } else if (e < SEA_LEVEL + 0.016 && isNearSea(elevation, width, height, x, y)) {
         t = TERRAIN.BEACH;
-      } else if (e > 0.785) {
-        t = TERRAIN.PEAK;
-      } else if (e > 0.675) {
-        t = TERRAIN.MOUNTAIN;
-      } else if (e > 0.565) {
-        t = TERRAIN.HIGHLANDS;
-      } else if (m > 0.58) {
-        t = TERRAIN.VALLEY;
       } else {
-        t = TERRAIN.PLAINS;
+        const slope = Math.abs(
+          (x < width - 1 ? elevation[idx + 1] : e) - (x > 0 ? elevation[idx - 1] : e)
+        ) + Math.abs((y < height - 1 ? elevation[idx + width] : e) - (y > 0 ? elevation[idx - width] : e));
+        // Deltas des grands fleuves : zones humides, sauf sous climat glacé
+        t = deltaMask[idx] && temperature[idx] > 0.12
+          ? TERRAIN.MARSH
+          : pickLandTerrain(e, temperature[idx], m, waterNear[idx], slope);
       }
 
       terrain[idx] = t;
-      if (isPassableTerrain(t)) totalPassableLand++;
 
       const eL = x > 0 ? elevation[idx - 1] : e;
       const eR = x < width - 1 ? elevation[idx + 1] : e;
@@ -65,6 +109,11 @@ export function classifyTerrainAndLandmasses({
       const rawShade = 1.0 - dx * 0.74 - dy * 0.66 + detail[idx] * 0.45;
       shade[idx] = rawShade < 0.76 ? 0.76 : rawShade > 1.22 ? 1.22 : rawShade;
     }
+  }
+
+  smoothIsolatedBiomes(terrain, width, height);
+  for (let i = 0; i < size; i++) {
+    if (isPassableTerrain(terrain[i])) totalPassableLand++;
   }
 
   const landComponent = new Uint16Array(size);

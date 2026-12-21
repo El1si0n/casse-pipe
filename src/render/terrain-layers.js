@@ -1,23 +1,52 @@
 /**
- * Rôle : Transfert rapide (sans recopie CPU) des tampons Relief et Tactique vers les canvas hors écran.
- * Exports : uploadBaseLayer, getBaseLayerPixels.
- * Dépendances : src/map/base-layers.js.
+ * Rôle : Transfert rapide (sans recopie CPU) des tampons de fond (Paysage, Politique, lectures de l'Atlas préparées à la demande) vers les canvas hors écran.
+ * Exports : BASE_LAYERS, baseLayerKey, uploadBaseLayer, getBaseLayerPixels.
+ * Dépendances : src/map/base-layers.js, src/map/climate-layer.js, src/map/climate-lenses.js, src/map/plate-layer.js.
  */
 
-import { bakeBaseLayerBuffers } from '../map/base-layers.js';
+import { bakeLandscapePixels, bakePoliticalPixels } from '../map/base-layers.js';
+import { bakeClimateLayer } from '../map/climate-layer.js';
+import { bakeAltitudeLens, bakeMoistureLens, bakeTemperatureLens, bakeWindLens } from '../map/climate-lenses.js';
+import { bakePlateLens } from '../map/plate-layer.js';
 
-export function getBaseLayerPixels(map, isTactical) {
-  if (!map.reliefPixels || !map.tacticalPixels) {
-    const baked = bakeBaseLayerBuffers(map);
-    map.reliefPixels = baked.reliefPixels;
-    map.tacticalPixels = baked.tacticalPixels;
-  }
-  return isTactical ? map.tacticalPixels : map.reliefPixels;
+export const BASE_LAYERS = [
+  'landscape', 'political', 'climate',
+  'climate-altitude', 'climate-temperature', 'climate-moisture', 'climate-winds', 'climate-plates',
+];
+
+// Calque de fond d'une vue : l'Atlas (clé interne 'climate') se décline en lectures, Biomes par défaut
+export function baseLayerKey(viewMode, climateLens = 'biomes') {
+  if (viewMode !== 'climate' || climateLens === 'biomes') return viewMode;
+  return `climate-${climateLens}`;
 }
 
-export function uploadBaseLayer(map, isTactical, targetCanvas) {
+const LENS_BAKERS = {
+  'climate-altitude': (map) => bakeAltitudeLens(map, getBaseLayerPixels(map, 'climate')),
+  'climate-winds': (map) => bakeWindLens(map, getBaseLayerPixels(map, 'climate')),
+  'climate-temperature': (map) => bakeTemperatureLens(map, getBaseLayerPixels(map, 'climate')),
+  'climate-moisture': (map) => bakeMoistureLens(map, getBaseLayerPixels(map, 'climate')),
+  'climate-plates': (map) => bakePlateLens(map),
+};
+
+export function getBaseLayerPixels(map, layer) {
+  // Repli : le Worker envoie la Politique juste après la carte, elle n'est cuite ici que si elle manque encore
+  if (!map.landscapePixels) map.landscapePixels = bakeLandscapePixels(map);
+  if (layer === 'political' && !map.politicalPixels) map.politicalPixels = bakePoliticalPixels(map);
+  if (layer === 'climate') {
+    if (!map.climatePixels) map.climatePixels = bakeClimateLayer(map);
+    return map.climatePixels;
+  }
+  if (LENS_BAKERS[layer]) {
+    if (!map.lensPixels) map.lensPixels = {};
+    if (!map.lensPixels[layer]) map.lensPixels[layer] = LENS_BAKERS[layer](map);
+    return map.lensPixels[layer];
+  }
+  return layer === 'political' ? map.politicalPixels : map.landscapePixels;
+}
+
+export function uploadBaseLayer(map, layer, targetCanvas) {
   const { width, height } = map;
-  const pixels = getBaseLayerPixels(map, isTactical);
+  const pixels = getBaseLayerPixels(map, layer);
   const ctx = targetCanvas.getContext('2d');
   const bytes = new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength);
   const img = new ImageData(bytes, width, height);

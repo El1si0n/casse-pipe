@@ -14,3 +14,13 @@ desktop.ini
 .env
 .env.*
 *.log
+
+# Assistants IA (instructions et configuration locales)
+CLAUDE.md
+GEMINI.md
+AGENTS.md
+.claude/
+.gemini/
+.antigravity/
+.cursor/
+.cursorrules

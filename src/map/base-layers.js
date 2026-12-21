@@ -1,17 +1,91 @@
 /**
- * Rôle : Pré-calcul hors DOM des tampons RGBA Relief et Tactique (exécutable dans le Web Worker).
- * Exports : bakeBaseLayerBuffers.
- * Dépendances : src/config/terrain.js, src/core/format.js.
+ * Rôle : Pré-calcul hors DOM des tampons RGBA Paysage (teintes climatiques, mers selon leur profondeur) et Politique (fond neutre gris pierre), exécutable dans le Worker.
+ * Exports : bakeBaseLayerBuffers, bakeLandscapePixels, bakePoliticalPixels.
+ * Dépendances : src/config/terrain.js, src/core/format.js, src/core/noise.js, biome-tint.js, inland-water.js.
  */
 
 import { TERRAIN, TERRAIN_META } from '../config/terrain.js';
 import { clampByte, packRGBA } from '../core/format.js';
+import { smoothstep } from '../core/noise.js';
+import { seaDepthColor, tintLandRelief, tintSeaRelief } from './biome-tint.js';
+import { tintInlandWater, blendRiverBanks } from './inland-water.js';
 
+// Vue Politique : terres gris pierre à peine nuancées par le terrain, mer sombre unie, eaux douces bleu éteint
+const POLITICAL_SEA = [14, 21, 32];
+const POLITICAL_COAST = [30, 44, 62];
+const POLITICAL_INLAND = [38, 58, 82];
+const POLITICAL_RIVER = [50, 72, 98];
+
+function politicalBackdrop(tid, meta, cd, shade) {
+  if (tid === TERRAIN.DEEP_OCEAN || tid === TERRAIN.SHALLOW_WATER) {
+    const c = cd === 1 ? POLITICAL_COAST : POLITICAL_SEA;
+    return packRGBA(c[0], c[1], c[2], 255);
+  }
+  if (tid === TERRAIN.LAKE || tid === TERRAIN.FLEUVE) {
+    return packRGBA(POLITICAL_INLAND[0], POLITICAL_INLAND[1], POLITICAL_INLAND[2], 255);
+  }
+  if (tid === TERRAIN.RIVER) {
+    return packRGBA(POLITICAL_RIVER[0], POLITICAL_RIVER[1], POLITICAL_RIVER[2], 255);
+  }
+  const [r, g, b] = meta.political;
+  const lum = r * 0.3 + g * 0.59 + b * 0.11;
+  const light = (0.94 + (shade - 1) * 0.12) * (66 + lum * 0.24);
+  return packRGBA(clampByte(light + 2), clampByte(light + 1), clampByte(light - 1), 255);
+}
+
+// Teinte de la mer lue sur une profondeur adoucie : le passage du plateau au large se fait en dégradé, sans arête
+const SEA_TINT_BLUR = 4;
+// Bande (px) où la mer rejoint le fond de page aux bords de la carte
+const EDGE_BLEND = 64;
+const PAGE_SEA = [23, 41, 64];
+
+// Flou boîte séparable (sommes glissantes) de la profondeur ; la terre compte pour un haut-fond
+function smoothDepth(seaDepth, width, height, r) {
+  const tmp = new Float32Array(width * height);
+  const out = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let sum = 0;
+    for (let x = -r; x <= r; x++) sum += seaDepth[row + Math.min(width - 1, Math.max(0, x))];
+    for (let x = 0; x < width; x++) {
+      tmp[row + x] = sum / (2 * r + 1);
+      sum += seaDepth[row + Math.min(width - 1, x + r + 1)] - seaDepth[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    let sum = 0;
+    for (let y = -r; y <= r; y++) sum += tmp[Math.min(height - 1, Math.max(0, y)) * width + x];
+    for (let y = 0; y < height; y++) {
+      out[y * width + x] = sum / (2 * r + 1);
+      sum += tmp[Math.min(height - 1, y + r + 1) * width + x] - tmp[Math.max(0, y - r) * width + x];
+    }
+  }
+  return out;
+}
+
+/** Calques Paysage et Politique en une fois (repli quand la carte arrive sans eux). */
 export function bakeBaseLayerBuffers(map) {
-  const { width, height, terrain, elevation, shade, coastDist } = map;
+  return { landscapePixels: bakeLandscapePixels(map), politicalPixels: bakePoliticalPixels(map) };
+}
+
+/** Fond neutre gris pierre de la vue Politique, indépendant du Paysage : préparable après l'envoi de la carte. */
+export function bakePoliticalPixels(map) {
+  const { width, height, terrain, shade, coastDist } = map;
   const total = width * height;
-  const reliefPixels = new Uint32Array(total);
-  const tacticalPixels = new Uint32Array(total);
+  const politicalPixels = new Uint32Array(total);
+  for (let idx = 0; idx < total; idx++) {
+    const tid = terrain[idx];
+    politicalPixels[idx] = politicalBackdrop(tid, TERRAIN_META[tid], coastDist[idx], shade[idx]);
+  }
+  return politicalPixels;
+}
+
+export function bakeLandscapePixels(map) {
+  const { width, height, terrain, elevation, shade, coastDist, seaDepth, temperature, moisture } = map;
+  const total = width * height;
+  const tint = new Float32Array(3);
+  const landscapePixels = new Uint32Array(total);
+  const softDepth = smoothDepth(seaDepth, width, height, SEA_TINT_BLUR);
 
   for (let y = 0; y < height; y++) {
     const row = y * width;
@@ -22,68 +96,49 @@ export function bakeBaseLayerBuffers(map) {
       const elev = elevation[idx];
       const cd = coastDist[idx];
 
-      let [rr, rg, rb] = meta.relief;
+      let [rr, rg, rb] = meta.landscape;
 
       if (tid === TERRAIN.DEEP_OCEAN || tid === TERRAIN.SHALLOW_WATER) {
-        if (cd <= 8) {
-          const t = 1 - (cd - 1) / 8;
-          rr = 23 + t * 19;
-          rg = 41 + t * 37;
-          rb = 64 + t * 48;
-        } else {
-          rr = 23;
-          rg = 41;
-          rb = 64;
+        // Plateau continental à peine plus clair, fondu en dégradé vers le large au ton de la page, cadre de carte effacé
+        const depth = softDepth[idx];
+        seaDepthColor(tint, depth);
+        if (temperature) tintSeaRelief(tint, temperature[idx], depth);
+        rr = tint[0]; rg = tint[1]; rb = tint[2];
+        const edge = Math.min(x, y, width - 1 - x, height - 1 - y);
+        if (edge < EDGE_BLEND) {
+          const f = 1 - smoothstep(0, EDGE_BLEND, edge);
+          rr += (PAGE_SEA[0] - rr) * f;
+          rg += (PAGE_SEA[1] - rg) * f;
+          rb += (PAGE_SEA[2] - rb) * f;
         }
         if (cd === 1) {
           rr += 16;
           rg += 26;
           rb += 34;
         }
-      } else if (tid === TERRAIN.LAKE) {
-        const isLakeEdge =
-          (x > 0 && terrain[idx - 1] !== TERRAIN.LAKE) ||
-          (x < width - 1 && terrain[idx + 1] !== TERRAIN.LAKE) ||
-          (y > 0 && terrain[idx - width] !== TERRAIN.LAKE) ||
-          (y < height - 1 && terrain[idx + width] !== TERRAIN.LAKE);
-        if (isLakeEdge) {
-          rr += 14;
-          rg += 20;
-          rb += 24;
-        }
+      } else if (tid === TERRAIN.LAKE || tid === TERRAIN.FLEUVE) {
+        tintInlandWater(tint, terrain, width, height, x, y, tid);
+        rr = tint[0]; rg = tint[1]; rb = tint[2];
       } else if (tid === TERRAIN.RIVER) {
-        const riverLight = 0.94 + (elev - 0.42) * 0.22;
-        rr *= riverLight;
-        rg *= riverLight;
-        rb *= riverLight;
+        // Couleur définitive posée par blendRiverBanks, une fois les berges cuites
       } else {
+        if (temperature && moisture) {
+          tint[0] = rr; tint[1] = rg; tint[2] = rb;
+          tintLandRelief(tint, tid, x, y, elev, temperature[idx], moisture[idx]);
+          rr = tint[0]; rg = tint[1]; rb = tint[2];
+        }
         const sh = shade[idx];
         rr *= sh;
         rg *= sh;
         rb *= sh;
       }
 
-      reliefPixels[idx] = packRGBA(clampByte(rr), clampByte(rg), clampByte(rb), 255);
-
-      let [tr, tg, tb] = meta.tactical;
-      if (tid === TERRAIN.SHALLOW_WATER && cd === 1) {
-        tr += 16;
-        tg += 26;
-        tb += 34;
-      } else if (
-        tid !== TERRAIN.DEEP_OCEAN &&
-        tid !== TERRAIN.SHALLOW_WATER &&
-        tid !== TERRAIN.LAKE &&
-        tid !== TERRAIN.RIVER
-      ) {
-        const subtleShade = 0.8 + (shade[idx] - 1) * 0.14;
-        tr *= subtleShade;
-        tg *= subtleShade;
-        tb *= subtleShade;
-      }
-      tacticalPixels[idx] = packRGBA(clampByte(tr), clampByte(tg), clampByte(tb), 255);
+      landscapePixels[idx] = packRGBA(clampByte(rr), clampByte(rg), clampByte(rb), 255);
     }
   }
 
-  return { reliefPixels, tacticalPixels };
+  // Rivières et fleuves fondus dans le paysage ; la vue politique garde ses aplats neutres posés plus haut
+  blendRiverBanks(landscapePixels, terrain, shade, width, height, 1);
+
+  return landscapePixels;
 }

@@ -1,7 +1,7 @@
 /**
- * Rôle : Contrôleur décisionnel IA symétrique pour les nations à comportement humain (et orchestration des tribus).
+ * Rôle : Contrôleur décisionnel IA symétrique pour les nations à comportement humain (lecture du terrain, orchestration des tribus).
  * Exports : AIController.
- * Dépendances : constants.js, diplomacy.js, factions.js, diplomacy-store.js, ai-borders.js, ai-bot.js, ai-naval.js, ai-profiles.js, diplomacy-ai.js, orders.js, ships.js.
+ * Dépendances : constants.js, diplomacy.js, factions.js, diplomacy-store.js, ai-borders.js, ai-bot.js, ai-naval.js, ai-profiles.js, ai-terrain.js, diplomacy-ai.js, orders.js, ships.js.
  */
 
 import { MAX_SHIPS_PER_ENTITY } from '../config/constants.js';
@@ -24,10 +24,12 @@ import {
   estimateForce,
   pickHumanRatio,
 } from './ai-profiles.js';
+import { isTerrainMisread, pickAttackSector, terrainFactorFor, terrainJudgment, terrainShield } from './ai-terrain.js';
 import {
   computeAlliedDeterrence,
   getDiplomacyThresholdShift,
   runAIDiplomacy,
+  tryAITruceRequest,
   tryAIAllyDefense,
 } from './diplomacy-ai.js';
 import { launchEntityAttack } from './orders.js';
@@ -70,6 +72,8 @@ export class AIController {
     let capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
     const arch = ensureNationArchetype(state, nation, this.profile);
     const estErr = this.profile.estimateError || 0.16;
+    // Lecture du terrain humaine : rarement fausse, jamais parfaite (difficulté × tempérament)
+    const judgment = terrainJudgment(this.profile, arch);
 
     if (nation.incomingFrom.size > 0) {
       const threats = collectActiveThreats(state, nation);
@@ -80,6 +84,8 @@ export class AIController {
         const hesitated = state.rng() < (this.profile.overcommitChance || 0) * 0.35;
 
         if (hesitated) return;
+        // Sous le feu, l'IA peut demander la paix tout en continuant de se défendre
+        tryAITruceRequest(state, nation);
         if (!tryEvacuate) {
           let totalThreat = 0;
           for (let i = 0; i < threats.length; i++) totalThreat += threats[i].waveForce;
@@ -103,7 +109,9 @@ export class AIController {
                   w.targetOwnerId === attacker.id &&
                   Math.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
               );
-              const perceivedWave = estimateForce(state, waveForce, estErr);
+              // Derrière un fleuve ou une crête, le terrain fait une partie du travail : riposte plus économe
+              const shield = terrainShield(state, nation.id, alert.x, alert.y, judgment);
+              const perceivedWave = estimateForce(state, waveForce, estErr) / shield;
               const needsCounter = !myCounter || myCounter.remainingTroops < perceivedWave * 0.78;
               if (!needsCounter) continue;
 
@@ -141,7 +149,9 @@ export class AIController {
           if (tryAINavalExpansion(state, nation, true, toast, scan.neighbors)) return;
         }
         const ratio = pickHumanRatio(state, capRatio > 0.68 ? 0.3 : 0.25, this.profile, arch, 0.15, 0.45);
-        launchEntityAttack(state, nation, 0, -1, -1, ratio);
+        // Cap sur les plaines et vallées fertiles plutôt que sur le désert ou la montagne
+        const focus = isTerrainMisread(state, judgment) ? null : scan.expansionFocus;
+        launchEntityAttack(state, nation, 0, focus ? focus.x : -1, focus ? focus.y : -1, ratio);
         return;
       }
     }
@@ -170,7 +180,10 @@ export class AIController {
 
     let bestTargetId = 0;
     let bestInfo = null;
+    let bestSector = null;
     let bestScore = -Infinity;
+    // Voisin qu'on battrait en plaine mais que montagnes et fleuves protègent : candidat à un débarquement
+    let terrainBlockedId = 0;
     const isStagnant = scan.unclaimedCount <= 10 && nation.restlessness >= 10;
     const restlessnessDiscount = isStagnant ? Math.min(0.85, (nation.restlessness - 8) * 0.05) : 0;
     const nationWarPenalty = scan.unclaimedCount > 28 ? 0.45 : scan.unclaimedCount > 12 ? 0.2 : 0;
@@ -182,9 +195,6 @@ export class AIController {
       if (!target || !target.alive) continue;
       if (!canAttackEntity(state, nation.id, target.id).ok) continue;
 
-      const avgDef = info.costSum / info.count;
-      const terrainFactor =
-        avgDef > 2.3 ? (isStagnant ? 0.72 : 0.54) : avgDef > 1.55 ? (isStagnant ? 0.88 : 0.8) : 1.05;
       const perceivedTroops = estimateForce(state, target.troops, estErr);
       const deter = target.type === 'bot' ? 0 : computeAlliedDeterrence(state, nation, target, scan.neighbors);
       const troopRatio = nation.troops / Math.max(180, perceivedTroops + deter);
@@ -192,11 +202,16 @@ export class AIController {
       const distraction = computeDistractionScore(state, target, nation.id);
       const vulnerableBonus = (targetCapRatio < 0.34 ? 0.25 : 0) + distraction;
 
+      // Lecture du terrain seulement pour un voisin à portée : on attaque par le secteur le plus praticable
+      if (troopRatio < (target.type === 'bot' ? 1.32 : 0.95)) continue;
+      const sector = pickAttackSector(state, nation, target, judgment);
+      const avgDef = sector ? sector.avgDef : info.costSum / info.count;
+      const terrainFactor = terrainFactorFor(avgDef, isStagnant);
+      const richBonus = sector ? (sector.richness - 0.8) * 0.35 : 0;
+
       if (target.type === 'bot') {
-        if (troopRatio >= 1.32) {
-          const score = 2.6 + troopRatio * 1.15 * terrainFactor + Math.min(1.0, info.count * 0.02);
-          if (score > bestScore) { bestScore = score; bestTargetId = neighborId; bestInfo = info; }
-        }
+        const score = 2.6 + troopRatio * 1.15 * terrainFactor + Math.min(1.0, info.count * 0.02) + richBonus;
+        if (score > bestScore) { bestScore = score; bestTargetId = neighborId; bestInfo = info; bestSector = sector; }
       } else {
         const targetIsHegemon = target.tileCount / totalLand >= HEGEMON_LAND_SHARE;
         const aggressionBias = this.profile.aggression * arch.aggressionMult * nation.personality;
@@ -208,8 +223,10 @@ export class AIController {
         const effectiveStrength = troopRatio * terrainFactor + vulnerableBonus * 0.34;
         if (effectiveStrength >= effectiveThreshold) {
           const balanceBias = targetIsHegemon ? 0.18 : 0;
-          const score = effectiveStrength + balanceBias + Math.min(1.0, info.count * 0.014);
-          if (score > bestScore) { bestScore = score; bestTargetId = neighborId; bestInfo = info; }
+          const score = effectiveStrength + balanceBias + Math.min(1.0, info.count * 0.014) + richBonus;
+          if (score > bestScore) { bestScore = score; bestTargetId = neighborId; bestInfo = info; bestSector = sector; }
+        } else if (troopRatio * 1.05 + vulnerableBonus * 0.34 >= effectiveThreshold) {
+          terrainBlockedId = neighborId;
         }
       }
     }
@@ -221,14 +238,19 @@ export class AIController {
       canSendShip &&
       (scan.unclaimedCount <= 12 || state.rng() < 0.18 * navalRate);
 
+    // Route terrestre fermée par la nature : la mer devient l'option privilégiée pour prendre à revers
+    if (!bestTargetId && terrainBlockedId && canSendShip && capRatio >= 0.48 && state.rng() < 0.55 * navalRate) {
+      if (tryAINavalExpansion(state, nation, false, toast, scan.neighbors, terrainBlockedId)) return;
+    }
+
     if (wantsSeaStrike && (!bestTargetId || state.rng() < 0.14 * navalRate)) {
       if (tryAINavalExpansion(state, nation, false, toast, scan.neighbors)) return;
     }
 
     if (bestTargetId && bestInfo) {
       const target = state.getEntity(bestTargetId);
-      const midX = bestInfo.sumX / bestInfo.count;
-      const midY = bestInfo.sumY / bestInfo.count;
+      const midX = bestSector ? bestSector.x : bestInfo.sumX / bestInfo.count;
+      const midY = bestSector ? bestSector.y : bestInfo.sumY / bestInfo.count;
       const baseCommit =
         target && target.type === 'bot'
           ? Math.max(0.2, Math.min(0.3, (target.troops / Math.max(1, nation.troops)) * 0.55))

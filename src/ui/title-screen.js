@@ -1,7 +1,7 @@
 /**
- * Rôle : Contrôleurs de l'écran titre (géographie, taille, difficulté IA, couleur joueur, graine et bouton Jouer).
+ * Rôle : Contrôleurs de l'écran titre (version et notes de version, géographie, taille, difficulté IA, couleur joueur, graine et bouton Jouer).
  * Exports : initTitleScreen.
- * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/ui/sliding-pill.js.
+ * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/ui/sliding-pill.js, src/ui/patch-notes.js.
  */
 
 import { DIFF_ORDER, GAME_VERSION, SIZE_ORDER } from '../config/constants.js';
@@ -16,6 +16,7 @@ import { MAP_PRESETS } from '../config/map-presets.js';
 import { attachSlidingPill } from './sliding-pill.js';
 import { randomSeedString } from '../core/noise.js';
 import { saveMenuSettings } from '../state/app-store.js';
+import { initPatchNotes } from './patch-notes.js';
 
 export function initTitleScreen({
   dom,
@@ -131,6 +132,7 @@ export function initTitleScreen({
 
   if (dom.appVersion) {
     dom.appVersion.textContent = `v${GAME_VERSION}`;
+    initPatchNotes(dom.appVersion);
   }
   dom.seedInput.value = app.config.seed;
   syncSeedInputWidth();

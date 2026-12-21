@@ -1,12 +1,14 @@
 /**
- * Rôle : Hydrologie Priority-Flood de Barnes, accumulation de flux D8, rivières et lacs glaciaires.
+ * Rôle : Hydrologie Priority-Flood de Barnes, accumulation de flux D8, rivières (largeur, deltas via rivers.js) et lacs (lakes.js).
  * Exports : computeHydrology.
- * Dépendances : src/config/constants.js, src/core/min-heap.js, src/core/noise.js.
+ * Dépendances : src/config/constants.js, src/core/min-heap.js, src/core/noise.js, rivers.js, lakes.js.
  */
 
 import { HYDRO_DX8, HYDRO_DY8, SEA_LEVEL } from '../config/constants.js';
 import { TypedMinHeap } from '../core/min-heap.js';
 import { smoothstep } from '../core/noise.js';
+import { placeNaturalLakes } from './lakes.js';
+import { shapeRiverCourses } from './rivers.js';
 
 export function computeHydrology({
   width,
@@ -23,6 +25,7 @@ export function computeHydrology({
   const size = width * height;
   const riverMask = new Uint8Array(size);
   const lakeMask = new Uint8Array(size);
+  const fleuveMask = new Uint8Array(size);
   const flow = new Float32Array(size);
   const parent = new Int32Array(size);
   parent.fill(-1);
@@ -46,6 +49,7 @@ export function computeHydrology({
       }
     }
   }
+  const baseHydro = Float32Array.from(hydroElev);
 
   for (let y = 0; y < height; y++) {
     const row = y * width;
@@ -106,7 +110,6 @@ export function computeHydrology({
     180,
     Math.round(totalLandPixels * (archetype === 'archipelago' ? 0.0052 : 0.0062))
   );
-  const wideRiverThresh = riverThresh * 3.6;
 
   let riverCount = 0;
   const lakeCandidates = [];
@@ -137,78 +140,20 @@ export function computeHydrology({
     ) {
       lakeCandidates.push({ x, y, f });
     }
-
-    if (f >= wideRiverThresh && e < 0.54) {
-      if (x + 1 < width && elevation[idx + 1] > SEA_LEVEL) riverMask[idx + 1] = 1;
-    }
   }
 
-  const maxLakes = archetype === 'archipelago' ? 1 : archetype === 'pangea' ? 3 : 2;
-  const placedLakes = [];
-  const minLakeDistSq = Math.pow(Math.min(width, height) * 0.24, 2);
+  // Grands fleuves élargis vers l'aval et deltas sur les côtes basses
+  const deltaMask = new Uint8Array(size);
+  shapeRiverCourses({
+    width, height, archetype, elevation, flow, parent, riverMask, lakeMask, fleuveMask, riverThresh, deltaMask, detailNoise,
+  });
 
-  for (let i = lakeCandidates.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    const tmp = lakeCandidates[i];
-    lakeCandidates[i] = lakeCandidates[j];
-    lakeCandidates[j] = tmp;
-  }
+  // Profondeur de remplissage des cuvettes (eau relevée par le Priority-Flood au-dessus du relief)
+  const fillDepth = baseHydro;
+  for (let i = 0; i < size; i++) fillDepth[i] = hydroElev[i] - baseHydro[i];
+  placeNaturalLakes({
+    width, height, archetype, elevation, fillDepth, riverMask, lakeMask, fleuveMask, lakeCandidates, detailNoise, rng,
+  });
 
-  for (let c = 0; c < lakeCandidates.length && placedLakes.length < maxLakes; c++) {
-    const cand = lakeCandidates[c];
-    let nearOcean = false;
-    for (let oy = -12; oy <= 12 && !nearOcean; oy += 4) {
-      for (let ox = -12; ox <= 12; ox += 4) {
-        if (elevation[(cand.y + oy) * width + (cand.x + ox)] <= SEA_LEVEL) {
-          nearOcean = true;
-          break;
-        }
-      }
-    }
-    if (nearOcean) continue;
-
-    let tooClose = false;
-    for (let l = 0; l < placedLakes.length; l++) {
-      const dx = cand.x - placedLakes[l].x;
-      const dy = cand.y - placedLakes[l].y;
-      if (dx * dx + dy * dy < minLakeDistSq) {
-        tooClose = true;
-        break;
-      }
-    }
-    if (tooClose) continue;
-
-    placedLakes.push(cand);
-    const lakeAngle = rng() * Math.PI;
-    const rx = 5.5 + rng() * 4.5;
-    const ry = 2.4 + rng() * 1.8;
-    const cosA = Math.cos(lakeAngle);
-    const sinA = Math.sin(lakeAngle);
-    const invRx = 1 / rx;
-    const invRy = 1 / ry;
-    const bound = Math.ceil(Math.max(rx, ry)) + 3;
-
-    for (let oy = -bound; oy <= bound; oy++) {
-      const py = cand.y + oy;
-      if (py <= 2 || py >= height - 3) continue;
-      for (let ox = -bound; ox <= bound; ox++) {
-        const px = cand.x + ox;
-        if (px <= 2 || px >= width - 3) continue;
-        const lx = ox * cosA + oy * sinA;
-        const ly = -ox * sinA + oy * cosA;
-        const curveY = ly - lx * lx * 0.045;
-        const n = detailNoise(px * 0.22, py * 0.22) * 0.22;
-        const d = lx * invRx * (lx * invRx) + curveY * invRy * (curveY * invRy) + n;
-        if (d <= 1.0) {
-          const lIdx = py * width + px;
-          if (elevation[lIdx] > SEA_LEVEL) {
-            lakeMask[lIdx] = 1;
-            riverMask[lIdx] = 0;
-          }
-        }
-      }
-    }
-  }
-
-  return { riverMask, lakeMask, riverCount };
+  return { riverMask, lakeMask, fleuveMask, deltaMask, riverCount };
 }

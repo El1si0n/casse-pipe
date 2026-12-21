@@ -1,5 +1,5 @@
 /**
- * Rôle : Archétypes de joueurs IA, estimation humaine, paliers à 5 % et prudence frontalière.
+ * Rôle : Archétypes de joueurs IA, estimation humaine, paliers à 5 % et prudence frontalière (allégée derrière une barrière naturelle).
  * Exports : AI_ARCHETYPES, ensureNationArchetype, snapAttackRatio, estimateForce, pickHumanRatio, computeDistractionScore, computeRearThreatPenalty.
  * Dépendances : src/config/constants.js, src/state/diplomacy-store.js.
  */
@@ -10,6 +10,7 @@ import { canAttackEntity } from '../state/diplomacy-store.js';
 export const AI_ARCHETYPES = {
   cautious: {
     id: 'cautious',
+    misreadMult: 0.7,
     expandMinCap: 0.44,
     launchMinCap: 0.54,
     aggressionMult: 0.78,
@@ -19,6 +20,7 @@ export const AI_ARCHETYPES = {
   },
   balanced: {
     id: 'balanced',
+    misreadMult: 1.0,
     expandMinCap: 0.38,
     launchMinCap: 0.44,
     aggressionMult: 1.0,
@@ -28,6 +30,7 @@ export const AI_ARCHETYPES = {
   },
   impulsive: {
     id: 'impulsive',
+    misreadMult: 1.7,
     expandMinCap: 0.32,
     launchMinCap: 0.36,
     aggressionMult: 1.24,
@@ -37,6 +40,7 @@ export const AI_ARCHETYPES = {
   },
   expansionist: {
     id: 'expansionist',
+    misreadMult: 1.15,
     expandMinCap: 0.34,
     launchMinCap: 0.44,
     aggressionMult: 1.05,
@@ -127,7 +131,10 @@ export function computeRearThreatPenalty(state, nation, targetId, scanNeighbors)
     if (!canAttackEntity(state, other.id, nation.id).ok) continue;
     const threatRatio = other.troops / Math.max(200, nation.troops);
     if (threatRatio >= 0.72) {
-      penalty += Math.min(0.24, (threatRatio - 0.65) * 0.28);
+      // Un voisin tenu à distance par un fleuve ou une chaîne inquiète moins
+      const ownDef = info.ownDefSum ? info.ownDefSum / info.count : 1;
+      const barrier = ownDef > 2.2 ? 0.45 : ownDef > 1.5 ? 0.7 : 1;
+      penalty += Math.min(0.24, (threatRatio - 0.65) * 0.28) * barrier;
     }
   }
   return Math.min(0.42, penalty);

@@ -8,7 +8,7 @@ import { formatTroops } from '../core/format.js';
 import { createLegendController } from './legend.js';
 
 export function createPopoversController({ dom, engine, camera, holdConfirm, onNewMap, onGoHome, syncUIState }) {
-  const legend = createLegendController(dom);
+  const legend = createLegendController(dom, () => engine.viewMode, () => engine.climateLens);
 
   function populateLegend() {
     legend.populate();

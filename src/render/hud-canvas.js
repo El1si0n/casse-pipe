@@ -116,7 +116,9 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const isTactical = engine.viewMode === 'tactical';
+  const isPolitical = engine.viewMode === 'political';
+  // Vue Politique : noms plus grands et plus clairs, ce sont les États qu'on lit d'abord
+  const labelScale = isPolitical ? 1.14 : 1;
   const entities = engine.entities;
 
   for (let i = 0; i < entities.length; i++) {
@@ -145,9 +147,9 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
     if (ent.type === 'bot') {
       if (visualDiameter < 20) continue;
       const fade = Math.min(1, (visualDiameter - 20) / 10);
-      const size = Math.round(Math.max(8.5, Math.min(10.5, 6.6 + visualDiameter * 0.062)) * 2) * 0.5;
+      const size = Math.round(Math.max(8.5, Math.min(10.5, 6.6 + visualDiameter * 0.062)) * labelScale * 2) * 0.5;
       const subSize = Math.max(7.5, size - 1.2);
-      const mix = isTactical ? 0.4 : 0.2;
+      const mix = isPolitical ? 0.5 : 0.2;
 
       ctx.shadowColor = `rgba(4, 7, 11, ${(0.88 * fade).toFixed(2)})`;
       ctx.shadowBlur = 2.5;
@@ -169,10 +171,10 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
     const fade = ent.isPlayer ? 1 : Math.min(1, (visualDiameter - 13) / 9);
 
     const titleSize =
-      Math.round(Math.max(10, Math.min(16.5, 8.2 + visualDiameter * 0.075)) * 2) * 0.5;
+      Math.round(Math.max(10, Math.min(16.5, 8.2 + visualDiameter * 0.075)) * labelScale * 2) * 0.5;
     const subSize = Math.round(Math.max(8.5, titleSize - 2.2) * 2) * 0.5;
-    const nameMix = isTactical ? 0.5 : 0.22;
-    const troopMix = isTactical ? 0.58 : 0.32;
+    const nameMix = isPolitical ? 0.62 : 0.22;
+    const troopMix = isPolitical ? 0.66 : 0.32;
 
     if (engine.state === 'PLAYING' && ent.id === engine.leaderId) {
       drawLeaderCrown(ctx, sx, sy - titleSize * 1.08);

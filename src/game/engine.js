@@ -1,7 +1,7 @@
 /**
- * Rôle : Façade coordinatrice GameEngine orchestrant la simulation à 15 ticks/s sur GameState.
+ * Rôle : Façade coordinatrice GameEngine orchestrant la simulation à 15 ticks/s sur GameState (dont vue et lecture de l'Atlas affichées).
  * Exports : GameEngine.
- * Dépendances : constants, state/*, world-setup, labels, player-fronts, player-alerts, match-report, orders, enclaves, combat*, diplomacy*, emissaries, contingent-fate, naval-*, ships, ai.
+ * Dépendances : constants, state/*, world-setup, labels, player-fronts, player-alerts, match-report, orders, enclaves, combat*, diplomacy*, emissaries, emissary-transit, truces, contingent-fate, naval-*, ships, seasons, ai.
  */
 
 import { TICK_STEP } from '../config/constants.js';
@@ -17,7 +17,8 @@ import { advanceAllWaves } from './combat.js';
 import { getContingentAt, inspectReinforceTarget, sendContingent, updateContingents } from './diplomacy-aid.js';
 import { inspectDiplomacyTarget, listExpiringPlayerAlliances, updateDiplomacy } from './diplomacy-events.js';
 import { betrayAlliance, isActivelyAtWar, respondToDiplomacyOffer } from './diplomacy.js';
-import { getEmissaryAt, proposeAlliance, updateEmissaries } from './emissaries.js';
+import { getEmissaryAt, proposeAlliance, proposeTruce } from './emissaries.js';
+import { toggleEmissaryCourse, updateEmissaries } from './emissary-transit.js';
 import { toggleContingentCourse } from './contingent-fate.js';
 import { checkMatchOutcome } from './enclaves.js';
 import { refreshDirtyLabels } from './labels.js';
@@ -25,10 +26,14 @@ import { toggleShipCourse } from './naval-arrival.js';
 import { NavalNavigator } from './naval-pathfinder.js';
 import { buildMatchReport, sampleMatchRecord } from './match-report.js';
 import { cancelPlayerWave, launchPlayerExpansion } from './orders.js';
+import { respondToTruceOffer } from './truces.js';
 import { updatePlayerAlerts } from './player-alerts.js';
 import { getPlayerFronts } from './player-fronts.js';
+import { updateSeason } from './seasons.js';
 import { getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips } from './ships.js';
 import { isValidSpawnTile, populateWorldFactions, spawnPlayerAt } from './world-setup.js';
+
+const CLIMATE_LENSES = ['biomes', 'altitude', 'temperature', 'moisture', 'winds', 'plates'];
 
 export class GameEngine {
   constructor() {
@@ -43,6 +48,7 @@ export class GameEngine {
   set state(v) { this.world.state = v; }
   get viewMode() { return this.world.viewMode; }
   set viewMode(v) { this.world.viewMode = v; }
+  get climateLens() { return this.world.climateLens; }
   get difficulty() { return this.world.difficulty; }
   get sizeKey() { return this.world.sizeKey; }
   set sizeKey(v) { this.world.sizeKey = v; }
@@ -58,6 +64,7 @@ export class GameEngine {
   get speed() { return this.world.speed; }
   set speed(v) { this.world.speed = v; }
   get elapsedSeconds() { return this.world.elapsedSeconds; }
+  get season() { return this.world.season; }
   get attackRatio() { return this.world.attackRatio; }
   set attackRatio(v) { this.world.attackRatio = v; }
   get matchOutcome() { return this.world.matchOutcome; }
@@ -137,17 +144,36 @@ export class GameEngine {
     }
   }
 
+  // Cycle des vues : Paysage, Politique, Géographie (clé interne 'climate')
   toggleViewMode() {
-    this.world.viewMode = this.world.viewMode === 'relief' ? 'tactical' : 'relief';
+    const order = ['landscape', 'political', 'climate'];
+    this.world.viewMode = order[(order.indexOf(this.world.viewMode) + 1) % order.length];
     this.world.territoryDirty = true;
     return this.world.viewMode;
   }
 
   setViewMode(mode) {
-    if (mode === 'relief' || mode === 'tactical') {
+    if (mode === 'landscape' || mode === 'political' || mode === 'climate') {
       this.world.viewMode = mode;
       this.world.territoryDirty = true;
     }
+  }
+
+  // Lectures de l'Atlas (clé interne 'climate') : choix direct ou cycle (Maj+V), l'Atlas s'ouvre si besoin
+  setClimateLens(lens) {
+    if (!CLIMATE_LENSES.includes(lens)) return;
+    this.world.climateLens = lens;
+    this.setViewMode('climate');
+  }
+
+  cycleClimateLens() {
+    if (this.world.viewMode !== 'climate') {
+      this.setViewMode('climate');
+      return this.world.climateLens;
+    }
+    const i = CLIMATE_LENSES.indexOf(this.world.climateLens);
+    this.setClimateLens(CLIMATE_LENSES[(i + 1) % CLIMATE_LENSES.length]);
+    return this.world.climateLens;
   }
 
   isValidSpawnTile(tx, ty) {
@@ -193,7 +219,7 @@ export class GameEngine {
   }
 
   /**
-   * Clic gauche sur un bateau ou un contingent du joueur : demi-tour vers sa terre la plus proche,
+   * Clic gauche sur un bateau, un contingent ou un émissaire du joueur : demi-tour vers sa terre la plus proche,
    * ou reprise de la route d'origine au clic suivant. Retourne true si le clic a visé une unité du joueur.
    */
   recallPlayerUnitAt(wx, wy) {
@@ -211,6 +237,11 @@ export class GameEngine {
     const c = getContingentAt(this.world, wx, wy, 3.2);
     if (c && c.fromId === p.id) {
       feedback(toggleContingentCourse(this.world, c, this._toastFn));
+      return true;
+    }
+    const envoy = getEmissaryAt(this.world, wx, wy, 3.6);
+    if (envoy && envoy.fromId === p.id) {
+      feedback(toggleEmissaryCourse(this.world, envoy));
       return true;
     }
     return false;
@@ -237,12 +268,19 @@ export class GameEngine {
     return proposeAlliance(this.world, this.world.player, target, this._toastFn);
   }
 
+  requestPlayerTruce(targetId) {
+    const target = this.world.getEntity(targetId);
+    return proposeTruce(this.world, this.world.player, target, this._toastFn);
+  }
+
   betrayPlayerAlliance(targetId) {
     const target = this.world.getEntity(targetId);
     return betrayAlliance(this.world, this.world.player, target, this._toastFn);
   }
 
   respondToDiplomacyOffer(offerId, accepted) {
+    const offer = this.world.diplomacy.offers.find((o) => o.id === offerId);
+    if (offer && offer.kind === 'truce') return respondToTruceOffer(this.world, offerId, accepted, this._toastFn);
     return respondToDiplomacyOffer(this.world, offerId, accepted, this._toastFn);
   }
 
@@ -317,6 +355,7 @@ export class GameEngine {
   stepSimulation(stepDt) {
     const w = this.world;
     w._simTick++;
+    updateSeason(w, this._toastFn);
 
     let heatChanged = decayFrontHeat(w);
 

@@ -1,11 +1,11 @@
 /**
  * Rôle : Gestion élémentaire des entités (création, reset, possession de tuiles, stats, alertes).
- * Exports : createEntityRecord, resetEntityState, wipeEntityTiles, assignTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
+ * Exports : createEntityRecord, resetEntityState, wipeEntityTiles, getTileCapWeight, assignTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
  * Dépendances : src/config/factions.js, src/config/terrain.js, match-record.js.
  */
 
 import { BOT_GROWTH_MULT, brightenRGB, DIFFICULTY_PRESETS } from '../config/factions.js';
-import { getTerrainMeta } from '../config/terrain.js';
+import { FERTILITY_CAP_BONUS, getTerrainMeta } from '../config/terrain.js';
 import { noteTileTransfer } from './match-record.js';
 
 export function createEntityRecord(state, { id, name, type, isPlayer = false, palette }) {
@@ -95,12 +95,19 @@ export function wipeEntityTiles(state, ent) {
   resetEntityState(ent, w, state.map.height);
 }
 
+// Poids d'une tuile dans le plafond de troupes : aptitude du terrain, relevée par la fertilité du sol
+export function getTileCapWeight(map, idx) {
+  const base = getTerrainMeta(map.terrain[idx]).capWeight || 0;
+  const fert = map.fertility ? map.fertility[idx] / 255 : 0;
+  return base * (1 + FERTILITY_CAP_BONUS * fert);
+}
+
 export function assignTile(state, idx, x, y, newOwner) {
   const prevId = state.ownerGrid[idx];
   if (prevId === newOwner.id) return;
   if (state.state === 'PLAYING') noteTileTransfer(state.record, prevId, newOwner);
 
-  const capW = getTerrainMeta(state.map.terrain[idx]).capWeight || 1.0;
+  const capW = getTileCapWeight(state.map, idx) || 1.0;
   const compId = state.map.landComponent ? state.map.landComponent[idx] : 0;
 
   if (prevId !== 0) {

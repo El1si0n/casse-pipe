@@ -6,14 +6,14 @@
 
 import { packRGBA } from '../core/format.js';
 
-const FILL_GLOW_RELIEF = packRGBA(255, 255, 255, 44);
-const FILL_GLOW_TACTICAL = packRGBA(255, 255, 255, 96);
-const BORDER_GLOW_RELIEF = packRGBA(255, 255, 255, 188);
-const BORDER_GLOW_TACTICAL = packRGBA(255, 255, 255, 250);
-const DANGER_FILL_RELIEF = packRGBA(255, 69, 58, 66);
-const DANGER_FILL_TACTICAL = packRGBA(255, 69, 58, 120);
-const DANGER_BORDER_RELIEF = packRGBA(255, 105, 97, 228);
-const DANGER_BORDER_TACTICAL = packRGBA(255, 105, 97, 255);
+const FILL_GLOW_LANDSCAPE = packRGBA(255, 255, 255, 44);
+const FILL_GLOW_POLITICAL = packRGBA(255, 255, 255, 96);
+const BORDER_GLOW_LANDSCAPE = packRGBA(255, 255, 255, 188);
+const BORDER_GLOW_POLITICAL = packRGBA(255, 255, 255, 250);
+const DANGER_FILL_LANDSCAPE = packRGBA(255, 69, 58, 66);
+const DANGER_FILL_POLITICAL = packRGBA(255, 69, 58, 120);
+const DANGER_BORDER_LANDSCAPE = packRGBA(255, 105, 97, 228);
+const DANGER_BORDER_POLITICAL = packRGBA(255, 105, 97, 255);
 
 export class AllyHighlightLayer {
   constructor() {
@@ -130,21 +130,21 @@ export class AllyHighlightLayer {
       }
       this._dirtyPixels.length = 0;
 
-      const isTactical = engine.viewMode === 'tactical';
+      const isPolitical = engine.viewMode === 'political';
       if (whiteIds) {
         this._paintEntities(
           engine,
           whiteIds,
-          isTactical ? FILL_GLOW_TACTICAL : FILL_GLOW_RELIEF,
-          isTactical ? BORDER_GLOW_TACTICAL : BORDER_GLOW_RELIEF
+          isPolitical ? FILL_GLOW_POLITICAL : FILL_GLOW_LANDSCAPE,
+          isPolitical ? BORDER_GLOW_POLITICAL : BORDER_GLOW_LANDSCAPE
         );
       }
       if (dangerIds.length > 0) {
         this._paintEntities(
           engine,
           dangerIds,
-          isTactical ? DANGER_FILL_TACTICAL : DANGER_FILL_RELIEF,
-          isTactical ? DANGER_BORDER_TACTICAL : DANGER_BORDER_RELIEF
+          isPolitical ? DANGER_FILL_POLITICAL : DANGER_FILL_LANDSCAPE,
+          isPolitical ? DANGER_BORDER_POLITICAL : DANGER_BORDER_LANDSCAPE
         );
       }
 

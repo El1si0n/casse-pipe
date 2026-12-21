@@ -1,13 +1,14 @@
 /**
- * Rôle : Sélection autonome de cibles maritimes IA (colonisation d'îles et assauts amphibies symétriques).
+ * Rôle : Sélection autonome de cibles maritimes IA (colonisation d'îles, assauts amphibies, contournement des chaînes par la mer), prudente face aux périls de la route.
  * Exports : tryAINavalExpansion.
- * Dépendances : constants.js, factions.js, terrain.js, diplomacy-store.js, ai-profiles.js, diplomacy-ai.js, ships.js.
+ * Dépendances : constants.js, factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, ships.js.
  */
 
 import { MAX_SHIPS_PER_ENTITY } from '../config/constants.js';
 import { DIFFICULTY_PRESETS } from '../config/factions.js';
 import { isPassableTerrain } from '../config/terrain.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
+import { getTileCapWeight } from '../state/entity-store.js';
 import {
   computeRearThreatPenalty,
   ensureNationArchetype,
@@ -22,7 +23,8 @@ export function tryAINavalExpansion(
   nation,
   preferColonizeOnly = false,
   toast = null,
-  scanNeighbors = null
+  scanNeighbors = null,
+  bypassTargetId = 0
 ) {
   if (!state.naval || !nation || !nation.alive) return false;
 
@@ -47,7 +49,7 @@ export function tryAINavalExpansion(
   let bestCandidate = null;
   let bestScore = -Infinity;
 
-  for (let tries = 0; tries < 96; tries++) {
+  for (let tries = 0; tries < (bypassTargetId ? 0 : 96); tries++) {
     const tx = 8 + Math.floor(state.rng() * (width - 16));
     const ty = 8 + Math.floor(state.rng() * (height - 16));
     const idx = ty * width + tx;
@@ -57,7 +59,8 @@ export function tryAINavalExpansion(
 
     const dist = Math.hypot(tx - nation.labelX, ty - nation.labelY);
     if (dist > Math.max(width, height) * 0.62) continue;
-    const score = 210 - dist * 0.62;
+    // Préférence pour les terres fertiles : une IA ne débarque pas volontiers dans un désert ou sur un glacier
+    const score = 210 - dist * 0.62 + (getTileCapWeight(state.map, idx) - 0.8) * 60;
     if (score > bestScore) {
       bestScore = score;
       bestCandidate = {
@@ -69,7 +72,7 @@ export function tryAINavalExpansion(
     }
   }
 
-  if (!bestCandidate && !preferColonizeOnly && state.elapsedSeconds >= 45) {
+  if (!bestCandidate && !preferColonizeOnly && (state.elapsedSeconds >= 45 || bypassTargetId)) {
     const isStagnant = nation.restlessness >= 8;
     for (let i = 0; i < state.entities.length; i++) {
       const target = state.entities[i];
@@ -87,7 +90,10 @@ export function tryAINavalExpansion(
           break;
         }
       }
-      if (sharesLandmass && dist < 45) continue;
+      // Voisin protégé par montagnes ou fleuves : seul cas où l'on débarque sur la même terre, à revers
+      const isBypass = target.id === bypassTargetId;
+      if (bypassTargetId && !isBypass) continue;
+      if (sharesLandmass && dist < 45 && !isBypass) continue;
 
       const perceivedTroops = estimateForce(state, target.troops, profile.estimateError);
       const deter =
@@ -102,7 +108,7 @@ export function tryAINavalExpansion(
         target.type === 'bot' ? 1.24 : Math.max(1.12, baseNationMin - (navalSkill - 0.5) * 0.24);
       if (troopRatio < minRatio) continue;
 
-      const islandBonus = sharesLandmass ? 0 : 32;
+      const islandBonus = sharesLandmass ? (isBypass ? 40 : 0) : 32;
       const score = islandBonus + (target.type === 'bot' ? 92 : 76) + troopRatio * 34 - dist * 0.42;
       if (score > bestScore) {
         bestScore = score;
@@ -117,6 +123,9 @@ export function tryAINavalExpansion(
   }
 
   if (!bestCandidate) return false;
+  // Lecture imparfaite des périls : l'IA renonce à une traversée trop risquée (hiver en mer froide, longue route au large),
+  // plus téméraire quand elle piétine
+  const riskTolerance = (0.022 + (nation.restlessness >= 8 ? 0.015 : 0)) * (0.75 + state.rng() * 0.5);
   const res = launchNavalInvasion(
     state,
     nation,
@@ -124,7 +133,8 @@ export function tryAINavalExpansion(
     bestCandidate.x,
     bestCandidate.y,
     bestCandidate.ratio,
-    toast
+    toast,
+    riskTolerance
   );
   if (res.ok) nation.restlessness = 0;
   return res.ok;

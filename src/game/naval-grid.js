@@ -1,12 +1,13 @@
 /**
- * Rôle : Grille océanique grossière 3×3, bassins navigables et visibilité en ligne droite sur mer.
+ * Rôle : Grille océanique grossière 3×3 (coût de traversée selon les fonds), bassins navigables et visibilité en ligne droite sur mer.
  * Exports : NavalGrid.
- * Dépendances : src/config/constants.js, src/config/terrain.js, src/game/naval-coasts.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, src/game/naval-coasts.js, src/game/sea-hazards.js.
  */
 
 import { DX4, DY4, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
 import { isNavigableOcean } from '../config/terrain.js';
-import { findDepartureCoast, findLandingCoast } from './naval-coasts.js';
+import { findLandingCoast } from './naval-coasts.js';
+import { seaZoneAt } from './sea-hazards.js';
 
 export const CELL_STEP = 3;
 
@@ -21,6 +22,8 @@ export class NavalGrid {
     const cSize = this.cw * this.ch;
     this.nav = new Uint8Array(cSize);
     this.coastPenalty = new Float32Array(cSize);
+    // Temps de traversée relatif d'une cellule (inverse de la vitesse selon les fonds) : le large est plus rapide
+    this.seaCost = new Float32Array(cSize).fill(1);
     this.anchorX = new Uint16Array(cSize);
     this.anchorY = new Uint16Array(cSize);
     this.oceanComp = new Uint16Array(cSize);
@@ -33,7 +36,7 @@ export class NavalGrid {
 
   _buildCoarseGrid() {
     const { width, height, terrain, coastDist } = this.map;
-    const { cw, ch, nav, coastPenalty, anchorX, anchorY, oceanComp } = this;
+    const { cw, ch, nav, coastPenalty, seaCost, anchorX, anchorY, oceanComp } = this;
 
     for (let cy = 0; cy < ch; cy++) {
       const y0 = cy * CELL_STEP;
@@ -46,6 +49,7 @@ export class NavalGrid {
         let bx = x0;
         let by = y0;
         let oceanPixels = 0;
+        let slowSum = 0;
 
         for (let y = y0; y < y1; y++) {
           const row = y * width;
@@ -53,6 +57,8 @@ export class NavalGrid {
             const idx = row + x;
             if (isNavigableOcean(terrain[idx])) {
               oceanPixels++;
+              const zone = seaZoneAt(this.map, idx);
+              slowSum += zone ? 1 / zone.speed : 1;
               const cd = coastDist[idx];
               if (cd > bestCd) {
                 bestCd = cd;
@@ -69,6 +75,7 @@ export class NavalGrid {
           anchorX[cIdx] = bx;
           anchorY[cIdx] = by;
           coastPenalty[cIdx] = bestCd <= 1 ? 0.55 : bestCd === 2 ? 0.2 : 0;
+          seaCost[cIdx] = slowSum / oceanPixels;
         }
       }
     }
@@ -182,10 +189,6 @@ export class NavalGrid {
       }
     }
     return comps;
-  }
-
-  findDepartureCoast(attacker, targetX, targetY, ownerGrid, requiredOceanComp) {
-    return findDepartureCoast(this, attacker, targetX, targetY, ownerGrid, requiredOceanComp);
   }
 
   findLandingCoast(targetX, targetY, targetOwnerId, ownerGrid, allowedOceanComps, fromX, fromY, targetEntity = null) {

@@ -1,6 +1,6 @@
 /**
- * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, traîtres, offres, dilemmes, contingents et émissaires).
- * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, hasPendingEmissary, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
+ * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, bilans de guerre, traîtres, offres, dilemmes, contingents et émissaires).
+ * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, hasPendingEmissary, findEmissary, getWarLedger, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
  * Dépendances : src/config/diplomacy.js.
  */
 
@@ -11,8 +11,10 @@ export function createDiplomacyState() {
     relations: new Map(),
     alliances: new Map(),
     truces: new Map(),
+    warLedger: new Map(),
     traitorUntil: new Map(),
     cooldowns: new Map(),
+    truceCooldowns: new Map(),
     helpGainByConflict: new Map(),
     defenseCalls: new Map(),
     aidCooldowns: new Map(),
@@ -62,13 +64,31 @@ export function adjustRelation(dip, idA, idB, delta) {
   return setRelation(dip, idA, idB, getRelation(dip, idA, idB) + delta);
 }
 
-export function hasPendingEmissary(dip, idA, idB) {
+// kind facultatif : 'alliance' ou 'truce' pour ne compter qu'un type d'émissaire
+export function hasPendingEmissary(dip, idA, idB, kind = null) {
   if (!dip) return false;
   for (let i = 0; i < dip.emissaries.length; i++) {
     const e = dip.emissaries[i];
+    if (e.returning || (kind && e.kind !== kind)) continue;
     if ((e.fromId === idA && e.toId === idB) || (e.fromId === idB && e.toId === idA)) return true;
   }
   return false;
+}
+
+// Émissaire à l'aller de fromId vers toId (sens strict), d'un type donné ; un émissaire qui rentre ne compte plus
+export function findEmissary(dip, fromId, toId, kind) {
+  if (!dip) return null;
+  for (let i = 0; i < dip.emissaries.length; i++) {
+    const e = dip.emissaries[i];
+    if (!e.returning && e.fromId === fromId && e.toId === toId && e.kind === kind) return e;
+  }
+  return null;
+}
+
+// Bilan de guerre d'une paire : { a, b, gainA, gainB, startedAt, lastAt } (gainX = tuiles prises par X, amorties)
+export function getWarLedger(dip, idA, idB) {
+  if (!dip || idA === idB) return null;
+  return dip.warLedger.get(pairKey(idA, idB)) || null;
 }
 
 export function getAlliance(dip, idA, idB) {
@@ -205,6 +225,9 @@ export function clearEntityDiplomacy(dip, entityId) {
   for (const [key, truce] of dip.truces.entries()) {
     if (truce.a === entityId || truce.b === entityId) dip.truces.delete(key);
   }
+  for (const [key, ledger] of dip.warLedger.entries()) {
+    if (ledger.a === entityId || ledger.b === entityId) dip.warLedger.delete(key);
+  }
   for (const key of dip.relations.keys()) {
     const [aStr, bStr] = key.split(':');
     if (Number(aStr) === entityId || Number(bStr) === entityId) dip.relations.delete(key);
@@ -212,6 +235,10 @@ export function clearEntityDiplomacy(dip, entityId) {
   for (const key of dip.cooldowns.keys()) {
     const [aStr, bStr] = key.split('>');
     if (Number(aStr) === entityId || Number(bStr) === entityId) dip.cooldowns.delete(key);
+  }
+  for (const key of dip.truceCooldowns.keys()) {
+    const [aStr, bStr] = key.split('>');
+    if (Number(aStr) === entityId || Number(bStr) === entityId) dip.truceCooldowns.delete(key);
   }
   for (const key of dip.aidCooldowns.keys()) {
     const [aStr, bStr] = key.split('>');

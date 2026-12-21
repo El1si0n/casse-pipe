@@ -1,5 +1,5 @@
 /**
- * Rôle : Matrice d'hostilité territoriale et choix des points de départ (frontière/côte) et d'arrivée des contingents.
+ * Rôle : Matrice d'hostilité territoriale, départ heuristique de repli (frontière/côte) et point d'arrivée des contingents.
  * Exports : isWaterTile, classifyTileHostility, buildOwnerCostLUT, findContingentDeparture, findContingentDestination.
  * Dépendances : config/terrain.js, state/diplomacy-store.js, game/diplomacy.js.
  */
@@ -9,7 +9,7 @@ import { areAllied, getAllyIds, getRelation } from '../state/diplomacy-store.js'
 import { isActivelyAtWar } from './diplomacy.js';
 
 export function isWaterTile(tid) {
-  return tid === TERRAIN.DEEP_OCEAN || tid === TERRAIN.SHALLOW_WATER || tid === TERRAIN.LAKE;
+  return tid === TERRAIN.DEEP_OCEAN || tid === TERRAIN.SHALLOW_WATER || tid === TERRAIN.LAKE || tid === TERRAIN.FLEUVE;
 }
 
 export function classifyTileHostility(state, sender, receiver, tileOwnerId) {

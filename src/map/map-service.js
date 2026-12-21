@@ -1,5 +1,5 @@
 /**
- * Rôle : Pont client vers le Web Worker de génération de carte avec annulation des jobs obsolètes et repli synchrone.
+ * Rôle : Pont client vers le Web Worker de génération (annulation des jobs obsolètes, calque Politique reçu après la carte) avec repli synchrone.
  * Exports : MapService.
  * Dépendances : src/config/map-presets.js, src/map/generator.js.
  */
@@ -12,12 +12,23 @@ export class MapService {
     this.worker = null;
     this.pendingJobId = 0;
     this.pendingCallback = null;
+    // Dernière carte livrée : le calque Politique la rejoint dès qu'il arrive en second message
+    this.deliveredJobId = 0;
+    this.deliveredMap = null;
 
     try {
       this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
       this.worker.onmessage = (event) => {
-        const { jobId, mapData } = event.data;
+        const { jobId, mapData, politicalPixels } = event.data;
+        if (politicalPixels) {
+          if (jobId === this.deliveredJobId && this.deliveredMap && !this.deliveredMap.politicalPixels) {
+            this.deliveredMap.politicalPixels = politicalPixels;
+          }
+          return;
+        }
         if (jobId !== this.pendingJobId) return;
+        this.deliveredJobId = jobId;
+        this.deliveredMap = mapData;
         if (this.pendingCallback) {
           const cb = this.pendingCallback;
           this.pendingCallback = null;
@@ -32,7 +43,7 @@ export class MapService {
     }
   }
 
-  requestMap(config, onReady, syncImmediate = false, isTactical = false) {
+  requestMap(config, onReady, syncImmediate = false, isPolitical = false) {
     const preset = MAP_PRESETS[config.size] || MAP_PRESETS.standard;
     const params = {
       width: preset.width,
@@ -50,6 +61,6 @@ export class MapService {
 
     const jobId = ++this.pendingJobId;
     this.pendingCallback = onReady;
-    this.worker.postMessage({ jobId, params, isTactical });
+    this.worker.postMessage({ jobId, params, isPolitical });
   }
 }

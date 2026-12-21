@@ -1,7 +1,7 @@
 /**
  * Rôle : Avancée tactique des vagues actives (terrain, densité locale, multi-fronts, chaleur combat).
  * Exports : advanceAllWaves.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js.
  */
 
 import { DX4, DY4, MAX_ENCIRCLED_POCKET } from '../config/constants.js';
@@ -12,6 +12,7 @@ import { computeCombatHeatLevel, packCombatHeat } from './combat-clash.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { captureAdjacentEnclaves, handleElimination, tryAnnexEncircledPocket } from './enclaves.js';
 import { buildSharedFrontier, countOwnerNeighbors, scoreFrontierTile } from './frontiers.js';
+import { seasonalMoveMult } from './seasons.js';
 
 export function advanceAllWaves(state, toast) {
   const { width, height, terrain } = state.map;
@@ -130,6 +131,8 @@ export function advanceAllWaves(state, toast) {
         const x = idx % width;
         const y = (idx / width) | 0;
         const meta = getTerrainMeta(tid);
+        // Neige au cœur de l'hiver, boue de la saison des pluies : la progression coûte plus cher
+        const moveCost = meta.moveCost * seasonalMoveMult(state, idx);
         if (countOwnerNeighbors(state, x, y, attacker.id) === 0) {
           if (++skippedInvalid > 200) break;
           continue;
@@ -138,7 +141,7 @@ export function advanceAllWaves(state, toast) {
         let tileCost;
         let defenderLoss = 0;
         if (targetId === 0) {
-          tileCost = 1.05 * meta.moveCost;
+          tileCost = 1.05 * moveCost;
         } else {
           const terrainDef = meta.defense;
           const botGrit = defender.type === 'bot' ? 0.88 : 1.0;
@@ -147,7 +150,7 @@ export function advanceAllWaves(state, toast) {
           const garrisonFactor = 0.35 + 0.85 * reserveRatio;
 
           tileCost =
-            (1.45 * meta.moveCost + densityFactor * garrisonFactor * 1.15 * terrainDef) *
+            (1.45 * moveCost + densityFactor * garrisonFactor * 1.15 * terrainDef) *
             overextCostMult;
           defenderLoss = Math.min(
             defender.troops,
@@ -184,7 +187,7 @@ export function advanceAllWaves(state, toast) {
         anyTileChanged = true;
 
         captureAdjacentEnclaves(state, attacker, x, y, toast);
-        tilesAllowance -= meta.moveCost * (defender ? 1.32 : 0.9);
+        tilesAllowance -= moveCost * (defender ? 1.32 : 0.9);
 
         if (defender && defender.tileCount <= 0) {
           if (defender.alive) handleElimination(state, defender, attacker, false, toast);

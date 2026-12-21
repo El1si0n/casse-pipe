@@ -1,5 +1,5 @@
 /**
- * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie, compte rendu, blocs à repeindre).
+ * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie, compte rendu, blocs à repeindre, vue affichée).
  * Exports : GameState.
  * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, match-record.js.
  */
@@ -17,7 +17,9 @@ const DIRTY_BLOCK_SHIFT = 5;
 export class GameState {
   constructor() {
     this.state = 'MENU';
-    this.viewMode = 'relief';
+    this.viewMode = 'landscape';
+    // Lecture de l'Atlas (viewMode 'climate') : biomes, altitude, temperature, moisture, winds ou plates
+    this.climateLens = 'biomes';
     this.difficulty = 'normal';
     this.sizeKey = 'standard';
     this.playerColorId = 'blue';
@@ -35,6 +37,10 @@ export class GameState {
     this.paused = false;
     this.speed = 1;
     this.elapsedSeconds = 0;
+    // Saison courante (calculée par game/seasons.js), phase d'ouverture tirée au hasard et parts climatiques de la carte
+    this.season = null;
+    this.seasonStartPhase = null;
+    this.seasonShares = null;
     this.attackRatio = 0.25;
     this.matchOutcome = null;
     this.outcomeDismissed = false;
@@ -192,6 +198,9 @@ export class GameState {
     });
 
     this.elapsedSeconds = 0;
+    this.season = null;
+    this.seasonStartPhase = null;
+    this.seasonShares = null;
     this.paused = false;
     this._tickAccum = 0;
     this.territoryDirty = true;
@@ -212,6 +221,9 @@ export class GameState {
     this.entityById.clear();
     this.entityById.set(1, this.player);
     resetEntityState(this.player, this.map.width, this.map.height);
+    // Nouvelle partie sur la même carte : nouvelle saison d'ouverture
+    this.season = null;
+    this.seasonStartPhase = null;
     this.territoryDirty = true;
   }
 
