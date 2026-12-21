@@ -48,7 +48,7 @@ export function createOutcomeChart({ host, svg, tooltip, seriesList, eventFilter
   let geom = null;
   let clusters = [];
   const filters = createEventFilters(eventFilters, () => render());
-  const modePill = attachSlidingPill(modeTabs[0].parentElement, { itemSelector: '.stats-seg-btn', pillClass: 'stats-pill' });
+  const modePill = attachSlidingPill(modeTabs[0].parentElement, { itemSelector: '.win-seg-btn', pillClass: 'win-pill' });
 
   function valueOf(s, i) {
     const v = mode === 'troops' ? s.troops[i] : s.tiles[i];

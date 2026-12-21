@@ -1,7 +1,7 @@
 /**
- * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie, compte rendu, blocs à repeindre, vue affichée).
+ * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie, compte rendu, fronts suivis, blocs à repeindre, vue affichée).
  * Exports : GameState.
- * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, match-record.js.
+ * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, match-record.js, match-rules.js.
  */
 
 import { MAX_INLAND_ENCLAVE } from '../config/constants.js';
@@ -10,6 +10,7 @@ import { createRng, hashSeed } from '../core/noise.js';
 import { createDiplomacyState } from './diplomacy-store.js';
 import { createEntityRecord, resetEntityState } from './entity-store.js';
 import { createMatchRecord } from './match-record.js';
+import { defaultRules } from './match-rules.js';
 
 // Blocs de 32 px pour la repeinte partielle du calque des territoires.
 const DIRTY_BLOCK_SHIFT = 5;
@@ -23,6 +24,8 @@ export class GameState {
     this.difficulty = 'normal';
     this.sizeKey = 'standard';
     this.playerColorId = 'blue';
+    // Paramètres de partie, remplacés en bloc au chargement d'une carte ou au lancement, jamais modifiés en cours de jeu
+    this.rules = defaultRules();
 
     this.map = null;
     this.ownerGrid = null;
@@ -37,12 +40,14 @@ export class GameState {
     this.paused = false;
     this.speed = 1;
     this.elapsedSeconds = 0;
-    // Saison courante (calculée par game/seasons.js), phase d'ouverture tirée au hasard et parts climatiques de la carte
+    // Saison courante (calculée par game/seasons.js), phase d'ouverture, dernière saison annoncée et parts climatiques de la carte
     this.season = null;
     this.seasonStartPhase = null;
+    this.seasonAnnounced = -1;
     this.seasonShares = null;
     this.attackRatio = 0.25;
     this.matchOutcome = null;
+    this.endReason = null;
     this.outcomeDismissed = false;
     this.eliminatedByPlayer = 0;
 
@@ -56,6 +61,9 @@ export class GameState {
     this._tickAccum = 0;
     this._simTick = 0;
     this._nextWaveId = 1;
+    // Fronts en cours par paire d'entités (game/front-sectors.js) : identité stable des secteurs d'un tick à l'autre
+    this.frontTracks = new Map();
+    this._nextFrontId = 1;
     this._enclaveVisit = null;
     this._enclaveStamp = 1;
     this._enclaveQueue = new Int32Array(MAX_INLAND_ENCLAVE + 8);
@@ -184,6 +192,7 @@ export class GameState {
     this.eliminatedByPlayer = 0;
     this._nextWaveId = 1;
     this._simTick = 0;
+    this.frontTracks.clear();
     this.ships = [];
     this._nextShipId = 1;
     this.diplomacy = createDiplomacyState();
@@ -214,6 +223,7 @@ export class GameState {
       this.clashGrid.fill(0);
     }
     this._playBuffersDirty = true;
+    this.frontTracks.clear();
     this.ships = [];
     this.diplomacy = createDiplomacyState();
     this.record = createMatchRecord();

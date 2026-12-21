@@ -186,10 +186,16 @@ export function buildMatchReport(state) {
   const now = state.elapsedSeconds;
   const totalLand = Math.max(1, state.map ? state.map.totalPassableLand : 1);
   const player = state.player;
+  const leader = state.getEntity(state.leaderId);
 
   return {
     outcome: state.matchOutcome,
+    endReason: state.endReason,
+    playerAlive: Boolean(player && player.alive),
+    leaderName: leader ? leader.name : '',
+    leaderPct: leader ? (leader.tileCount / totalLand) * 100 : 0,
     seed: state.map ? state.map.seed : '',
+    settings: { archetype: state.map ? state.map.archetype : '', sizeKey: state.sizeKey, difficulty: state.difficulty, rules: state.rules },
     elapsed: now,
     totalLand,
     territoryPct: player && player.alive ? (player.tileCount / totalLand) * 100 : 0,

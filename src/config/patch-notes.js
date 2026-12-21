@@ -5,42 +5,40 @@
  */
 
 export const PATCH_NOTES = Object.freeze({
-  previous: '0.1.25',
+  previous: '0.10.11',
   sections: Object.freeze([
+    {
+      title: 'Paramètres de partie',
+      items: [
+        'Nouvelle fenêtre Paramètres : factions, IA, diplomatie, monde, mer, départ et fin de partie.',
+        'Nations et tribus au choix, saison de départ, durée de l\'année et rigueur du climat.',
+        'Victoire de 50 à 90 % des terres, limite de temps, capitale au hasard.',
+        'Réglages mémorisés et rappelés dans le bilan de fin.',
+      ],
+    },
     {
       title: 'Monde',
       items: [
-        'Relief né de la tectonique des plaques : cordillères, rifts, arcs volcaniques et vieux massifs.',
-        'Érosion et fleuves : vallées, gorges, fleuves jusqu\'à 3 tuiles de large, deltas, lacs, fjords et rias.',
-        'Fonds marins réalistes : plateau continental, talus, plaines abyssales, fosses et dorsales.',
-        'Climat et biomes : steppe, taïga, toundra, désert, jungle, marais et glacier.',
+        'Cartes agrandies et nouvelle taille Immense.',
+        'Part des terres, climat et fertilité des sols réglables.',
+        'Banquise : l\'hiver, détroits, fjords et baies des mers froides gèlent et se traversent à pied.',
+        'Année allongée à 25 minutes, neige qui gagne les terres tuile par tuile.',
       ],
     },
     {
-      title: 'Gameplay',
+      title: 'Gameplay et IA',
       items: [
-        'Fertilité : les terres proches de l\'eau douce nourrissent jusqu\'à 70 % de troupes en plus.',
-        'Saisons : l\'hiver et la mousson ralentissent les vagues et usent les colonnes.',
-        'Usure par biome pour les contingents et les escortes d\'émissaires.',
-        'Périls de la mer : vitesse selon les fonds, tempêtes et naufrages au large.',
-        'Lacs et fleuves navigables pour débarquer sur l\'autre rive.',
-      ],
-    },
-    {
-      title: 'Diplomatie et IA',
-      items: [
-        'Trêves négociées par émissaire, selon le bilan de la guerre.',
-        'Émissaires escortés qui reviennent au pays et se rappellent d\'un clic.',
-        'L\'IA lit le terrain : secteur praticable, contournement des barrières, terres riches, bévues rares.',
+        'Fronts plus stables : ils ne se scindent et ne fusionnent plus sans cesse.',
+        'Une autre faction peut gagner la partie en atteignant le seuil de victoire.',
+        'Trêves plus rares : chaque nation a sa fierté.',
+        'Plus de 750 noms de nations et de tribus.',
       ],
     },
     {
       title: 'Interface',
       items: [
-        'Vues Paysage, Politique et Géographie (V), six lectures de la Géographie (Maj+V).',
-        'Inspecteur enrichi : effets chiffrés de la tuile, climat et saison en cours.',
-        'Génération plus rapide, climat calculé en parallèle.',
-        'Notes de version au clic sur le numéro de version.',
+        'Étiquettes de front plus fluides, toujours ramenées dans le champ visible.',
+        'Jouer pendant une génération attend la bonne carte.',
       ],
     },
   ]),

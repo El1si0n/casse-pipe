@@ -31,7 +31,8 @@
     <link rel="stylesheet" href="styles/hud-dock.css" />
     <link rel="stylesheet" href="styles/match-log.css" />
     <link rel="stylesheet" href="styles/outcome.css" />
-    <link rel="stylesheet" href="styles/stats-window.css" />
+    <link rel="stylesheet" href="styles/window.css" />
+    <link rel="stylesheet" href="styles/match-settings.css" />
     <link rel="stylesheet" href="styles/stats-chart.css" />
     <link rel="stylesheet" href="styles/stats-summary.css" />
   </head>
@@ -43,7 +44,7 @@
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
         <div class="title-version-wrap">
-          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.11</button>
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.30</button>
         </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
@@ -107,10 +108,66 @@
               <span class="cycle-k">IA</span>
               <span id="diff-value" class="cycle-v">Équilibrée</span>
             </button>
+            <button id="btn-match-settings" type="button" class="atlas-cycle-btn atlas-settings-btn" title="Paramètres de partie" aria-label="Paramètres de partie" aria-controls="settings-window" aria-expanded="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20" />
+                <circle cx="15" cy="7" r="2.5" />
+                <circle cx="9" cy="17" r="2.5" />
+              </svg>
+              <span id="match-settings-badge" class="settings-badge tabular is-hidden"></span>
+            </button>
           </div>
         </div>
       </div>
     </div>
+
+    <!-- Fenêtre flottante des paramètres de partie (rubriques et réglages construits par src/ui/match-settings.js) -->
+    <section id="settings-window" class="win settings-window glass-surface is-hidden" role="dialog" aria-labelledby="settings-title">
+      <header id="settings-head" class="win-head">
+        <span class="win-title-wrap">
+          <svg class="win-grip" width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
+            <circle cx="2.5" cy="2.5" r="1.2" /><circle cx="7.5" cy="2.5" r="1.2" />
+            <circle cx="2.5" cy="7" r="1.2" /><circle cx="7.5" cy="7" r="1.2" />
+            <circle cx="2.5" cy="11.5" r="1.2" /><circle cx="7.5" cy="11.5" r="1.2" />
+          </svg>
+          <span id="settings-title" class="win-title">Paramètres</span>
+        </span>
+        <div id="settings-tabs" class="win-tabs" role="tablist" aria-label="Rubriques des paramètres">
+        </div>
+        <div class="win-head-actions">
+          <button id="btn-settings-reset" type="button" class="win-action" title="Réinitialiser" aria-label="Réinitialiser les paramètres">
+            <svg width="12" height="12" viewBox="2 1 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 11a8 8 0 1 1 2.3 5.7" />
+              <polyline points="4 4 4 11 11 11" />
+            </svg>
+            <span class="settings-reset-label">Réinitialiser</span>
+          </button>
+          <button id="btn-settings-max" type="button" class="win-icon-btn" title="Agrandir" aria-label="Agrandir ou réduire la fenêtre" aria-pressed="false">
+            <svg class="win-icon-restore" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 14 10 14 10 20" />
+              <polyline points="20 10 14 10 14 4" />
+              <line x1="14" y1="10" x2="20.5" y2="3.5" />
+              <line x1="3.5" y1="20.5" x2="10" y2="14" />
+            </svg>
+            <svg class="win-icon-expand" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="14 4 20 4 20 10" />
+              <polyline points="10 20 4 20 4 14" />
+              <line x1="20" y1="4" x2="13.5" y2="10.5" />
+              <line x1="4" y1="20" x2="10.5" y2="13.5" />
+            </svg>
+          </button>
+          <button id="btn-settings-close" type="button" class="win-icon-btn" title="Fermer (Échap)" aria-label="Fermer les paramètres">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="18" y1="6" x2="6" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="settings-body" class="win-body"></div>
+      <span id="settings-resize" class="win-resize" aria-hidden="true"></span>
+    </section>
 
     <!-- HUD FLOTTANT EN PARTIE -->
     <div id="game-hud" class="game-hud is-hidden">
@@ -391,43 +448,43 @@
       </div>
 
       <!-- Fenêtre flottante des statistiques (déplaçable par l'en-tête, redimensionnable par le coin) -->
-      <section id="stats-window" class="stats-window glass-surface is-hidden" role="dialog" aria-labelledby="stats-title">
-        <header id="stats-head" class="stats-head">
-          <span class="stats-title-wrap">
-            <svg class="stats-grip" width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
+      <section id="stats-window" class="win glass-surface is-hidden" role="dialog" aria-labelledby="stats-title">
+        <header id="stats-head" class="win-head">
+          <span class="win-title-wrap">
+            <svg class="win-grip" width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
               <circle cx="2.5" cy="2.5" r="1.2" /><circle cx="7.5" cy="2.5" r="1.2" />
               <circle cx="2.5" cy="7" r="1.2" /><circle cx="7.5" cy="7" r="1.2" />
               <circle cx="2.5" cy="11.5" r="1.2" /><circle cx="7.5" cy="11.5" r="1.2" />
             </svg>
-            <span id="stats-title" class="stats-title">Statistiques</span>
+            <span id="stats-title" class="win-title">Statistiques</span>
           </span>
-          <div class="stats-tabs" role="tablist" aria-label="Vue des statistiques">
-            <button type="button" class="stats-tab is-active" role="tab" aria-selected="true" data-pane="chart">Évolution</button>
-            <button type="button" class="stats-tab" role="tab" aria-selected="false" data-pane="summary">Bilan</button>
+          <div class="win-tabs" role="tablist" aria-label="Vue des statistiques">
+            <button type="button" class="win-tab is-active" role="tab" aria-selected="true" data-pane="chart">Évolution</button>
+            <button type="button" class="win-tab" role="tab" aria-selected="false" data-pane="summary">Bilan</button>
           </div>
-          <div class="stats-head-actions">
-            <button id="btn-stats-refresh" type="button" class="stats-refresh" title="Données figées à l'ouverture">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <div class="win-head-actions">
+            <button id="btn-stats-refresh" type="button" class="win-action" title="Données figées à l'ouverture">
+              <svg width="12" height="12" viewBox="2 1 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M20 11a8 8 0 1 0-2.3 5.7" />
                 <polyline points="20 4 20 11 13 11" />
               </svg>
               <span id="stats-refresh-time" class="tabular">00:00</span>
             </button>
-            <button id="btn-stats-max" type="button" class="stats-icon-btn" title="Agrandir" aria-label="Agrandir ou réduire la fenêtre" aria-pressed="false">
-              <svg class="stats-icon-restore" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="btn-stats-max" type="button" class="win-icon-btn" title="Agrandir" aria-label="Agrandir ou réduire la fenêtre" aria-pressed="false">
+              <svg class="win-icon-restore" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="4 14 10 14 10 20" />
                 <polyline points="20 10 14 10 14 4" />
                 <line x1="14" y1="10" x2="20.5" y2="3.5" />
                 <line x1="3.5" y1="20.5" x2="10" y2="14" />
               </svg>
-              <svg class="stats-icon-expand" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="win-icon-expand" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="14 4 20 4 20 10" />
                 <polyline points="10 20 4 20 4 14" />
                 <line x1="20" y1="4" x2="13.5" y2="10.5" />
                 <line x1="4" y1="20" x2="10.5" y2="13.5" />
               </svg>
             </button>
-            <button id="btn-stats-close" type="button" class="stats-icon-btn" title="Fermer (Échap)" aria-label="Fermer les statistiques">
+            <button id="btn-stats-close" type="button" class="win-icon-btn" title="Fermer (Échap)" aria-label="Fermer les statistiques">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="6" y1="6" x2="18" y2="18" />
                 <line x1="18" y1="6" x2="6" y2="18" />
@@ -436,12 +493,12 @@
           </div>
         </header>
 
-        <div class="stats-body">
-          <div class="stats-pane" data-pane="chart" role="tabpanel">
+        <div class="win-body">
+          <div class="win-pane" data-pane="chart" role="tabpanel">
             <div class="stats-toolbar">
-              <div class="stats-seg" role="tablist" aria-label="Série affichée">
-                <button type="button" class="stats-seg-btn is-active" role="tab" aria-selected="true" data-series="tiles">Territoire</button>
-                <button type="button" class="stats-seg-btn" role="tab" aria-selected="false" data-series="troops">Troupes</button>
+              <div class="win-seg" role="tablist" aria-label="Série affichée">
+                <button type="button" class="win-seg-btn is-active" role="tab" aria-selected="true" data-series="tiles">Territoire</button>
+                <button type="button" class="win-seg-btn" role="tab" aria-selected="false" data-series="troops">Troupes</button>
               </div>
               <div id="stats-event-filters" class="stats-event-filters" aria-label="Événements affichés"></div>
             </div>
@@ -453,11 +510,11 @@
               <div id="stats-series" class="stats-series" aria-label="Courbes, cliquer pour afficher ou masquer"></div>
             </div>
           </div>
-          <div class="stats-pane is-hidden" data-pane="summary" role="tabpanel">
+          <div class="win-pane is-hidden" data-pane="summary" role="tabpanel">
             <div id="stats-summary" class="stats-summary"></div>
           </div>
         </div>
-        <span id="stats-resize" class="stats-resize" aria-hidden="true"></span>
+        <span id="stats-resize" class="win-resize" aria-hidden="true"></span>
       </section>
     </div>
 

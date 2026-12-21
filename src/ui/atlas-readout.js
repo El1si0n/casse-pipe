@@ -35,9 +35,10 @@ function bump(x, center, half) {
   return t * t >= 1 ? 0 : (1 - t * t) * (1 - t * t);
 }
 
+// Mer, banquise comprise : le climat et les fonds restent ceux de la mer gelée
 function isOpenSea(map, idx) {
   const t = map.terrain[idx];
-  return t === TERRAIN.DEEP_OCEAN || t === TERRAIN.SHALLOW_WATER;
+  return t === TERRAIN.DEEP_OCEAN || t === TERRAIN.SHALLOW_WATER || t === TERRAIN.SEA_ICE;
 }
 
 function isInlandWater(map, idx) {
@@ -153,6 +154,7 @@ function seasonEffect(map, idx, season) {
 
 function describeBiome({ map, idx, meta, season }) {
   const t = map.temperature ? map.temperature[idx] : 0.5;
+  if (map.terrain[idx] === TERRAIN.SEA_ICE) return [seaWord(t), 'Mer gelée'];
   if (isOpenSea(map, idx)) return seaWord(t);
   if (isInlandWater(map, idx)) return 'Eau douce';
   const m = map.moisture ? map.moisture[idx] : 0.5;

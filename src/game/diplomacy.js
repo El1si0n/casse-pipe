@@ -5,9 +5,8 @@
  */
 
 import {
-  ALLIANCE_DURATION, BETRAYAL_TRUCE,
-  HEGEMON_LAND_SHARE, MAX_ALLIES, PROPOSAL_COOLDOWN, PROPOSAL_LIFETIME,
-  REL_ALLIANCE_SIGNED, REL_BETRAY_GLOBAL, REL_BETRAY_VICTIM, REL_REFUSE_PENALTY, TRAITOR_DURATION,
+  BETRAYAL_TRUCE, BETRAYAL_WEIGHT, HEGEMON_LAND_SHARE, PROPOSAL_COOLDOWN, PROPOSAL_LIFETIME,
+  REL_ALLIANCE_SIGNED, REL_BETRAY_GLOBAL, REL_BETRAY_VICTIM, REL_REFUSE_PENALTY,
 } from '../config/diplomacy.js';
 import {
   adjustRelation, areAllied, dirKey, getAllyCount, getRelation,
@@ -62,11 +61,18 @@ export function cancelResidualHostilities(state, entA, entB, toast = null) {
   }
 }
 
+function alliesLimitText(max) {
+  return `Limite de ${max} alliance${max > 1 ? 's' : ''} atteinte`;
+}
+
 export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = false) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
   if (!isDiplomaticNation(proposer) || !isDiplomaticNation(target) || proposer.id === target.id) {
     return { accept: false, chance: 0, score: -999, label: 'Indisponible', reason: 'Cible invalide' };
+  }
+  if (!state.rules.alliances) {
+    return { accept: false, chance: 0, score: -999, label: 'Interdit', reason: 'Alliances interdites dans cette partie' };
   }
   if (countAliveNations(state) <= 2) {
     return { accept: false, chance: 0, score: -999, label: 'Duel final', reason: 'Impossible en duel final' };
@@ -79,8 +85,9 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
   if (!isRenewal && truce && truce.reason !== 'negotiated') {
     return { accept: false, chance: 0, score: -999, label: 'Trêve', reason: 'Trêve en cours' };
   }
-  if (!isRenewal && (getAllyCount(dip, proposer.id) >= MAX_ALLIES || getAllyCount(dip, target.id) >= MAX_ALLIES)) {
-    return { accept: false, chance: 0, score: -999, label: `Max ${MAX_ALLIES}`, reason: `Limite de ${MAX_ALLIES} alliances atteinte` };
+  const { alliesMax } = state.rules;
+  if (!isRenewal && (getAllyCount(dip, proposer.id) >= alliesMax || getAllyCount(dip, target.id) >= alliesMax)) {
+    return { accept: false, chance: 0, score: -999, label: `Max ${alliesMax}`, reason: alliesLimitText(alliesMax) };
   }
   if (isActivelyAtWar(proposer, target)) {
     return { accept: false, chance: 0, score: -100, label: 'En guerre', reason: 'Impossible pendant une guerre active' };
@@ -136,7 +143,9 @@ export function signAlliance(state, entA, entB, toast, isRenewal = false) {
   const key = pairKey(entA.id, entB.id);
   const a = Math.min(entA.id, entB.id);
   const b = Math.max(entA.id, entB.id);
-  dip.alliances.set(key, { a, b, expiresAt: now + ALLIANCE_DURATION, renewOffered: false });
+  const { allianceSeconds } = state.rules;
+  const expiresAt = allianceSeconds === 'endless' ? Infinity : now + allianceSeconds;
+  dip.alliances.set(key, { a, b, expiresAt, renewOffered: false });
   dip.truces.delete(key);
   dip.offers = dip.offers.filter((o) => pairKey(o.fromId, o.toId) !== key);
   if (entA.isPlayer || entB.isPlayer) {
@@ -198,20 +207,21 @@ export function betrayAlliance(state, betrayer, victim, toast) {
     until: now + BETRAYAL_TRUCE,
     reason: 'betrayal',
   });
-  dip.traitorUntil.set(betrayer.id, now + TRAITOR_DURATION);
-  adjustRelation(dip, betrayer.id, victim.id, REL_BETRAY_VICTIM);
+  const weight = BETRAYAL_WEIGHT[state.rules.betrayal];
+  dip.traitorUntil.set(betrayer.id, now + weight.traitor);
+  adjustRelation(dip, betrayer.id, victim.id, REL_BETRAY_VICTIM * weight.grudge);
   recordBetrayal(state, betrayer, victim);
 
   for (let i = 0; i < state.entities.length; i++) {
     const other = state.entities[i];
     if (!isDiplomaticNation(other) || other.id === betrayer.id || other.id === victim.id) continue;
-    adjustRelation(dip, betrayer.id, other.id, REL_BETRAY_GLOBAL);
+    adjustRelation(dip, betrayer.id, other.id, REL_BETRAY_GLOBAL * weight.grudge);
   }
   cancelResidualHostilities(state, betrayer, victim, toast);
   state.territoryDirty = true;
 
   if (victim.isPlayer) {
-    recordPlayerBetrayalMark(dip, betrayer.id, now, 'betrayal', TRAITOR_DURATION);
+    recordPlayerBetrayalMark(dip, betrayer.id, now, 'betrayal', weight.traitor);
   }
 
   if (toast) {
@@ -271,9 +281,10 @@ export function respondToDiplomacyOffer(state, offerId, accepted, toast) {
     return true;
   }
 
+  const { alliesMax } = state.rules;
   const isRenewal = offer.kind === 'renewal' && areAllied(dip, fromEnt.id, player.id);
-  if (!isRenewal && (getAllyCount(dip, player.id) >= MAX_ALLIES || getAllyCount(dip, fromEnt.id) >= MAX_ALLIES)) {
-    if (toast) toast(`Limite de ${MAX_ALLIES} alliances atteinte`, { tone: 'warning', feedback: true });
+  if (!isRenewal && (getAllyCount(dip, player.id) >= alliesMax || getAllyCount(dip, fromEnt.id) >= alliesMax)) {
+    if (toast) toast(alliesLimitText(alliesMax), { tone: 'warning', feedback: true });
     return false;
   }
   if (!isRenewal && isTraitor(dip, player.id, state.elapsedSeconds)) {

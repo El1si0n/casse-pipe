@@ -1,18 +1,20 @@
 /**
  * Rôle : Mer selon ses fonds : zone de navigation, vitesse, aggravation saisonnière, tirage des tempêtes et naufrages, risque estimé d'une route.
  * Exports : seaZoneAt, seaSpeedAt, seaHazardMult, rollSeaPeril, stormLossShare, estimateRouteRisk.
- * Dépendances : src/config/ocean.js, src/core/noise.js.
+ * Dépendances : src/config/ocean.js, src/config/terrain.js, src/core/noise.js.
  */
 
 import {
-  OPEN_SEA_DEPTH, SEA_FEATURE, SEA_HAZARD, SEA_STORM_LOSS, SEA_ZONES, SHELF_BREAK_DEPTH, TRENCH_DEPTH,
+  OPEN_SEA_DEPTH, SEA_FEATURE, SEA_HAZARD, SEA_PERIL_MULT, SEA_STORM_LOSS, SEA_ZONES, SHELF_BREAK_DEPTH,
+  TRENCH_DEPTH,
 } from '../config/ocean.js';
+import { TERRAIN } from '../config/terrain.js';
 import { smoothstep } from '../core/noise.js';
 
-// Zone de navigation d'une case ; null hors de la mer (terre, lac, fleuve : eaux calmes)
+// Zone de navigation d'une case ; null hors de la mer libre (terre, banquise, lac, fleuve : eaux calmes)
 export function seaZoneAt(map, idx) {
   const depth = map.seaDepth ? map.seaDepth[idx] : 0;
-  if (!depth) return null;
+  if (!depth || map.terrain[idx] === TERRAIN.SEA_ICE) return null;
   if (depth > TRENCH_DEPTH || map.seaFeature[idx] === SEA_FEATURE.TRENCH) return SEA_ZONES.trench;
   if (depth > OPEN_SEA_DEPTH) return SEA_ZONES.open;
   if (depth > SHELF_BREAK_DEPTH) return SEA_ZONES.slope;
@@ -31,15 +33,16 @@ export function seaSpeedAt(map, x, y) {
   return zone ? zone.speed : 1;
 }
 
-// Coups de vent d'hiver sur les mers froides, cyclones de la saison des pluies sur les mers chaudes
+// Risque réglé pour la partie, puis coups de vent d'hiver sur les mers froides, cyclones de la saison des pluies sur les mers chaudes
 export function seaHazardMult(state, idx) {
   const season = state.season;
   const temps = state.map.temperature;
-  if (!season || !temps) return 1;
+  const base = SEA_PERIL_MULT[state.rules.seaPerils];
+  if (base === 0 || !season || !temps) return base;
   const t = temps[idx];
   const cold = smoothstep(SEA_HAZARD.coldSeaBelow, SEA_HAZARD.coldSeaBelow - 0.15, t);
   const warm = smoothstep(SEA_HAZARD.warmSeaAbove, SEA_HAZARD.warmSeaAbove + 0.12, t);
-  return 1 + SEA_HAZARD.winterColdGain * season.winter * cold + SEA_HAZARD.monsoonWarmGain * season.monsoon * warm;
+  return base * (1 + SEA_HAZARD.winterColdGain * season.winter * cold + SEA_HAZARD.monsoonWarmGain * season.monsoon * warm);
 }
 
 /**
@@ -52,6 +55,7 @@ export function rollSeaPeril(state, x, y, distance) {
   const zone = seaZoneAt(state.map, idx);
   if (!zone || (zone.storm === 0 && zone.wreck === 0)) return null;
   const mult = seaHazardMult(state, idx) * distance;
+  if (mult === 0) return null;
   const pWreck = zone.wreck * mult;
   const pStorm = zone.storm * mult;
   const r = state.rng();

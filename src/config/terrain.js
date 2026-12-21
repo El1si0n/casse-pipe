@@ -24,6 +24,8 @@ export const TERRAIN = {
   TAIGA: 15,
   TUNDRA: 16,
   GLACIER: 17,
+  // Mer gelée : posée et retirée en cours de partie (game/sea-ice.js), jamais par la génération
+  SEA_ICE: 18,
 };
 
 // moveCost : coût et lenteur des vagues d'assaut ; defense : résistance du défenseur ; capWeight : poids dans le plafond d'effectifs.
@@ -145,6 +147,13 @@ export const TERRAIN_META = {
     desc: 'Déf ×1.3 · Cap ×0.2 · Très lent · Usure forte',
     landscape: [198, 216, 232], political: [146, 166, 188], climate: [236, 242, 250], swatch: '#b4cce2',
     inLegend: true, legendOrder: 15,
+  },
+  [TERRAIN.SEA_ICE]: {
+    id: TERRAIN.SEA_ICE, name: 'Banquise', passable: true,
+    moveCost: 1.1, defense: 0.7, capWeight: 0.05, routeCost: 2.4, march: 0.75, attrition: 0.006,
+    desc: 'Mer gelée en hiver · Déf ×0.7 · Bloque les navires · Usure',
+    landscape: [112, 140, 162], political: [84, 104, 120], climate: [112, 140, 162], swatch: '#708ca2',
+    inLegend: true, legendOrder: 15.5,
   },
   [TERRAIN.PEAK]: {
     id: TERRAIN.PEAK, name: 'Sommet alpin', passable: false,

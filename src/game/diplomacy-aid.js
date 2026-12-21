@@ -202,7 +202,8 @@ export function updateContingents(state, stepDt, toast = null) {
       c.replanTimer = 1.6;
       const nextDest = c.returning ? findHomeTile(state, dest, c.x, c.y) : findContingentDestination(state, dest, c.x, c.y);
       const moved = Math.hypot(nextDest.x - c.targetX, nextDest.y - c.targetY);
-      if (moved > 14 || pathAheadThreatened(state, c, sender, receiver)) {
+      if (moved > 14 || c.iceReplan || pathAheadThreatened(state, c, sender, receiver)) {
+        c.iceReplan = false;
         c.targetX = nextDest.x; c.targetY = nextDest.y;
         c.path = findContingentPath(state, sender, receiver, c.x, c.y, c.targetX, c.targetY);
         c.segIdx = 0;

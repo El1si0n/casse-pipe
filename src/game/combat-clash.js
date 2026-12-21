@@ -1,11 +1,12 @@
 /**
  * Rôle : Décroissance thermique, consolidation sectorielle, chaleur jaune→rouge et chocs frontaux.
  * Exports : decayFrontHeat, resolveFrontlineClashes, computeCombatHeatLevel, packCombatHeat.
- * Dépendances : src/config/terrain.js, src/game/frontiers.js.
+ * Dépendances : src/config/terrain.js, front-sectors.js, frontiers.js.
  */
 
 import { getTerrainMeta } from '../config/terrain.js';
-import { assignWaveToSector, buildSharedFrontier, getCanonicalSectors } from './frontiers.js';
+import { assignWaveToSector, pruneFrontTracks, trackFrontSectors } from './front-sectors.js';
+import { feedWaveFrontier } from './frontiers.js';
 
 const LOG_DENSITY_MAX = Math.log10(1 + 650 / 28);
 const LOG_SCALE_MAX = Math.log10(1 + 20000 / 500);
@@ -61,9 +62,7 @@ function getCachedSectors(state, cache, a, b) {
   const key = `${lowId}:${highId}`;
   let entry = cache.get(key);
   if (!entry) {
-    const lowEnt = lowId === a.id ? a : b;
-    const highEnt = lowId === a.id ? b : a;
-    entry = { sectors: getCanonicalSectors(state, lowEnt, highEnt).sectors, lowId };
+    entry = { sectors: trackFrontSectors(state, a, b), lowId };
     cache.set(key, entry);
   }
   return { sectors: entry.sectors, aIsSideA: a.id === entry.lowId };
@@ -114,17 +113,14 @@ function consolidateCombatWaves(state, sectorCache) {
       const existing = byTargetSector.get(key);
       if (existing) {
         existing.remainingTroops += wave.remainingTroops;
-        const refreshed = buildSharedFrontier(state, ent, defender.id, sectors[sIdx].x, sectors[sIdx].y);
-        if (refreshed.count > 0) {
-          existing.heap = refreshed.heap;
-          existing.queued = refreshed.queued;
-          existing.frontWidth = refreshed.count;
-          existing.frontX = refreshed.midX;
-          existing.frontY = refreshed.midY;
-        }
+        existing.frontWidth = Math.max(existing.frontWidth, wave.frontWidth);
+        // Le front garde le numéro de sa plus ancienne offensive : un appui long en cours sur sa pastille reste valable
+        existing.id = Math.min(existing.id, wave.id);
         ent.waves.splice(w, 1);
       } else {
         wave._sectorIdx = sIdx;
+        wave.sectorId = sectors[sIdx].id;
+        feedWaveFrontier(state, wave, ent.id, aIsSideA ? sectors[sIdx].enemyPoints : sectors[sIdx].points);
         byTargetSector.set(key, wave);
       }
     }
@@ -179,6 +175,7 @@ export function resolveFrontlineClashes(state) {
   let heatChanged = false;
   const sectorCache = new Map();
   consolidateCombatWaves(state, sectorCache);
+  pruneFrontTracks(state);
 
   for (let i = 0; i < state.entities.length; i++) {
     const a = state.entities[i];

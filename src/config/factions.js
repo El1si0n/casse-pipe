@@ -1,7 +1,7 @@
 /**
- * Rôle : Palettes cartographiques, noms des nations/tribus et profils de difficulté IA.
- * Exports : BOT_GROWTH_MULT, DIFFICULTY_PRESETS, DIFF_LABELS, PLAYER_PALETTE, PLAYER_COLOR_PRESETS, getPlayerPalette, NATION_PALETTES, BOT_PALETTES, NATION_NAMES, BOT_NAMES, computeFactionCounts, brightenRGB.
- * Dépendances : aucune.
+ * Rôle : Palettes cartographiques, effectifs des nations/tribus et profils de difficulté IA.
+ * Exports : TRIBE_VIGOR, TRIBE_RAID_GRACE, START_SPACING, AI_AGGRESSION, AI_TEMPER_SHARE, AI_LEVEL_MIX, DIFFICULTY_PRESETS, DIFF_LABELS, PLAYER_PALETTE, PLAYER_COLOR_PRESETS, getPlayerPalette, NATION_PALETTES, EXTRA_NATION_PALETTES, BOT_PALETTES, computeFactionCounts, brightenRGB.
+ * Dépendances : aucune (les noms sont dans faction-names.js).
  */
 
 export const DIFF_LABELS = {
@@ -10,7 +10,42 @@ export const DIFF_LABELS = {
   hard: 'Impitoyable',
 };
 
-export const BOT_GROWTH_MULT = 0.85;
+// Paramètre de partie « Vigueur des tribus » : croissance, expansion (part de leur taille maximale), rapport de force
+// exigé pour un raid (0 : aucun raid), raids sur les nations et le joueur, solidité en défense
+export const TRIBE_VIGOR = {
+  passive: { growth: 0.7, expansion: 0, raidRatio: 0, raidsNations: false, grit: 0.88 },
+  normal: { growth: 0.85, expansion: 1, raidRatio: 1.45, raidsNations: false, grit: 0.88 },
+  fierce: { growth: 1.05, expansion: 1.6, raidRatio: 1.2, raidsNations: true, grit: 1 },
+};
+// Répit laissé aux nations avant les premiers raids des tribus féroces (secondes de jeu)
+export const TRIBE_RAID_GRACE = 60;
+
+// Paramètre « Espacement des départs » : écart entre nations (× l'écart habituel). Serré : groupes de voisines sur une
+// même terre, entre near et far fois cet écart. Large : chaque nation s'installe au plus loin des précédentes, rough et
+// islet réduisant l'attrait des sites rudes et des terres de moins de isletTiles cases. dist sert à la capitale au hasard
+export const START_SPACING = {
+  tight: { dist: 1, group: { size: 3, near: 0.38, far: 0.72 } },
+  normal: { dist: 1 },
+  wide: { dist: 1.3, farthest: { rough: 0.85, islet: 0.6, isletTiles: 900 } },
+};
+
+// Paramètre « Agressivité » : décalage du rapport de force exigé pour attaquer une nation (threshold) et des réserves
+// gardées avant une offensive (reserve, part du plafond), poids de l'impatience d'une nation bloquée (restless),
+// préférence pour une nation plutôt qu'une tribu (rivalry), offensives menées de front (fronts).
+// L'habileté de l'IA (estimation, terrain, rythme) n'en dépend pas
+export const AI_AGGRESSION = {
+  low: { threshold: 0.6, reserve: 0.12, restless: 0.4, rivalry: 0, fronts: 1 },
+  level: { threshold: 0, reserve: 0, restless: 1, rivalry: 0, fronts: 1 },
+  high: { threshold: -0.4, reserve: -0.08, restless: 1.4, rivalry: 3, fronts: 2 },
+};
+// Paramètre « Tempérament dominant » : part des nations qui le reçoivent d'office, les autres tirent au sort comme d'habitude
+export const AI_TEMPER_SHARE = 0.7;
+// Paramètre « Niveaux mélangés » : chances de chaque niveau par nation, autour du niveau choisi au menu
+export const AI_LEVEL_MIX = {
+  calm: { calm: 0.5, normal: 0.35, hard: 0.15 },
+  normal: { calm: 0.25, normal: 0.5, hard: 0.25 },
+  hard: { calm: 0.15, normal: 0.35, hard: 0.5 },
+};
 
 export const DIFFICULTY_PRESETS = {
   calm: {
@@ -95,6 +130,39 @@ export const NATION_PALETTES = [
   { fill: [92, 184, 178], border: [154, 218, 214], hex: '#5cb8b2' },
   { fill: [198, 158, 118], border: [228, 198, 168], hex: '#c69e76' },
   { fill: [162, 155, 254], border: [206, 202, 255], hex: '#a29bfe' },
+  { fill: [188, 72, 72], border: [218, 154, 154], hex: '#bc4848' },
+  { fill: [44, 146, 88], border: [139, 195, 163], hex: '#2c9258' },
+  { fill: [74, 112, 200], border: [155, 176, 225], hex: '#4a70c8' },
+  { fill: [146, 82, 186], border: [195, 160, 217], hex: '#9252ba' },
+  { fill: [172, 134, 42], border: [209, 188, 138], hex: '#ac862a' },
+  { fill: [186, 84, 138], border: [217, 161, 191], hex: '#ba548a' },
+  { fill: [30, 134, 150], border: [131, 188, 197], hex: '#1e8696' },
+  { fill: [126, 146, 54], border: [184, 195, 144], hex: '#7e9236' },
+  { fill: [255, 206, 178], border: [255, 228, 213], hex: '#ffceb2' },
+];
+
+// Teintes d'appoint, tirées seulement quand la partie compte plus de nations que de couleurs principales
+export const EXTRA_NATION_PALETTES = [
+  { fill: [122, 80, 49], border: [183, 160, 144], hex: '#7a5031' },
+  { fill: [240, 168, 192], border: [247, 208, 221], hex: '#f0a8c0' },
+  { fill: [234, 240, 168], border: [244, 247, 208], hex: '#eaf0a8' },
+  { fill: [240, 96, 240], border: [247, 169, 247], hex: '#f060f0' },
+  { fill: [228, 240, 96], border: [240, 247, 169], hex: '#e4f060' },
+  { fill: [122, 49, 61], border: [183, 144, 150], hex: '#7a313d' },
+  { fill: [132, 186, 240], border: [189, 218, 247], hex: '#84baf0' },
+  { fill: [156, 240, 96], border: [202, 247, 169], hex: '#9cf060' },
+  { fill: [96, 240, 168], border: [169, 247, 208], hex: '#60f0a8' },
+  { fill: [179, 129, 184], border: [214, 187, 217], hex: '#b381b8' },
+  { fill: [122, 118, 67], border: [183, 181, 153], hex: '#7a7643' },
+  { fill: [67, 122, 95], border: [153, 183, 169], hex: '#437a5f' },
+  { fill: [161, 184, 129], border: [204, 217, 187], hex: '#a1b881' },
+  { fill: [122, 49, 116], border: [183, 144, 180], hex: '#7a3174' },
+  { fill: [61, 61, 153], border: [150, 150, 200], hex: '#3d3d99' },
+  { fill: [168, 240, 240], border: [208, 247, 247], hex: '#a8f0f0' },
+  { fill: [174, 240, 168], border: [211, 247, 208], hex: '#aef0a8' },
+  { fill: [184, 101, 115], border: [217, 172, 179], hex: '#b86573' },
+  { fill: [122, 86, 89], border: [183, 164, 165], hex: '#7a5659' },
+  { fill: [86, 86, 214], border: [164, 164, 233], hex: '#5656d6' },
 ];
 
 export const BOT_PALETTES = [
@@ -104,125 +172,17 @@ export const BOT_PALETTES = [
   { fill: [144, 138, 150], border: [184, 178, 190], hex: '#908a96' },
 ];
 
-export const NATION_NAMES = [
-  'Valbrune',
-  'Osterland',
-  'Castelmar',
-  'Sérignac',
-  'Nordholm',
-  'Brévonne',
-  'Marcheval',
-  'Solvénie',
-  'Rive-Haute',
-  'Belvaux',
-  'Grimstad',
-  'Fontclair',
-  'Korsholm',
-  'Véranne',
-  'Rochetour',
-  'Sablefort',
-  'Lindenberg',
-  'Montalban',
-  'Hainaut',
-  'Dornbach',
-  'Alverne',
-  'Calvadosse',
-  'Cote-Neuve',
-  'Vaux-le-Lac',
-];
-
-export const BOT_NAMES = [
-  'Pont-Vieux',
-  'Clairval',
-  'Port-Gris',
-  'Bois-Noir',
-  'Rochefort',
-  'Val-Sec',
-  'Combe-Haute',
-  'Rive-Douce',
-  'Cap-Rouge',
-  'Pierrefonds',
-  'Bourg-Bas',
-  'Chêne-Vert',
-  'Col-du-Vent',
-  'Gué-d’Or',
-  'Val-Froid',
-  'Tour-Neuve',
-  'Lac-Clair',
-  'Brume-Val',
-  'Fort-Loup',
-  'Vieux-Port',
-  'Roc-Noir',
-  'Falaise',
-  'Pré-Vert',
-  'Moulins',
-  'Sable-Fin',
-  'Haute-Combe',
-  'Étang-Bleu',
-  'Basse-Terre',
-  'Crête-Nord',
-  'Saint-Aubin',
-  'Plaine-Vive',
-  'Croix-Sud',
-  'Pas-du-Roi',
-  'Grange-Neuve',
-  'Saut-du-Loup',
-  'Mont-Gris',
-  'Val-d’Orne',
-  'Bourg-Clair',
-  'Haut-Brin',
-  'Combe-Noire',
-  'Sable-Blanc',
-  'Cap-Nord',
-  'Rive-Sud',
-  'Pont-Neuf',
-  'Bois-Clair',
-  'Crête-Blanche',
-  'Mont-Vieux',
-  'Port-Froid',
-  'Val-Vert',
-  'Château-Bas',
-  'Roc-Fendu',
-  'Tour-Grise',
-  'Plaine-Haute',
-  'Gué-Froid',
-  'Font-Vive',
-  'Pré-Noir',
-  'Anse-Bleue',
-  'Col-Haut',
-  'Pierre-Longue',
-  'Bourg-du-Lac',
-  'Saint-Clair',
-  'Rive-Brune',
-  'Haute-Tour',
-  'Val-Clair',
-  'Cap-Blanc',
-  'Bois-Froid',
-  'Val-Noir',
-  'Pont-Haut',
-  'Port-Clair',
-  'Mont-Clair',
-  'Roche-Vive',
-  'Croix-Haute',
-  'Anse-Noire',
-  'Pré-Clair',
-  'Sable-Gris',
-  'Tour-Blanche',
-  'Rive-Claire',
-  'Bourg-Haut',
-  'Crête-Sud',
-  'Château-Vert',
-];
-
-export function computeFactionCounts(mapSizeKey) {
+// Effectifs de la partie : ceux de la taille de carte, sauf nombre choisi dans les paramètres
+export function computeFactionCounts(mapSizeKey, rules = null) {
   const baseBySize = {
-    compact: { nations: 9, bots: 36 },
-    standard: { nations: 13, bots: 54 },
-    large: { nations: 18, bots: 76 },
+    compact: { nations: 13, bots: 54 },
+    standard: { nations: 18, bots: 76 },
+    large: { nations: 24, bots: 106 },
+    huge: { nations: 30, bots: 136 },
   };
   const base = baseBySize[mapSizeKey] || baseBySize.standard;
-  const nations = Math.max(4, Math.min(NATION_NAMES.length, base.nations));
-  return { nations, bots: base.bots };
+  const pick = (chosen, auto) => (typeof chosen === 'number' ? chosen : auto);
+  return { nations: pick(rules && rules.nations, base.nations), bots: pick(rules && rules.tribes, base.bots) };
 }
 
 export function brightenRGB(rgb, amount = 40) {

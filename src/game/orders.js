@@ -1,7 +1,7 @@
 /**
  * Rôle : Lancement et annulation des ordres d'expansion pacifique et d'offensives terrestres.
  * Exports : cancelEntityWave, cancelPlayerWave, launchEntityAttack, launchPlayerExpansion.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, frontiers.js, match-report.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, front-sectors.js, frontiers.js, match-report.js, sea-ice.js.
  */
 
 import { MIN_ATTACK_TROOPS } from '../config/constants.js';
@@ -9,8 +9,10 @@ import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity, findEmissary } from '../state/diplomacy-store.js';
 import { recordIncomingAttack } from '../state/entity-store.js';
 import { onHostileAction } from './diplomacy-events.js';
-import { assignWaveToSector, buildSharedFrontier } from './frontiers.js';
+import { assignWaveToSector } from './front-sectors.js';
+import { buildSharedFrontier } from './frontiers.js';
 import { recordPlayerOffensive } from './match-report.js';
+import { wantsIceCrossing } from './sea-ice.js';
 
 export function cancelEntityWave(state, ent, waveIndex) {
   if (!ent || !ent.alive || waveIndex < 0 || waveIndex >= ent.waves.length) return false;
@@ -51,7 +53,8 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     return { ok: false, reason: 'Pas assez de troupes pour lancer une offensive', blockedBy: 'troops' };
   }
 
-  const frontier = buildSharedFrontier(state, attacker, targetOwnerId, focusX, focusY, onlyComp);
+  const overIce = targetOwnerId === 0 && wantsIceCrossing(state, attacker, focusX, focusY);
+  const frontier = buildSharedFrontier(state, attacker, targetOwnerId, focusX, focusY, onlyComp, overIce);
   if (frontier.count === 0) {
     if (targetOwnerId === 0) {
       return {
@@ -95,6 +98,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     existing.remainingTroops += budget;
     existing.focusX = focusX;
     existing.focusY = focusY;
+    existing.overIce = overIce;
     existing.heap = frontier.heap;
     existing.queued = frontier.queued;
     existing.frontWidth = frontier.count;
@@ -112,6 +116,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     id: state._nextWaveId++,
     targetOwnerId,
     onlyComp: targetOwnerId === 0 ? onlyComp : 0,
+    overIce,
     focusX,
     focusY,
     remainingTroops: budget,

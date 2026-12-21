@@ -1,11 +1,12 @@
 /**
  * Rôle : Avancée tactique des vagues actives (terrain, densité locale, multi-fronts, chaleur combat).
  * Exports : advanceAllWaves.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js.
+ * Dépendances : constants.js, factions.js, terrain.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js.
  */
 
 import { DX4, DY4, MAX_ENCIRCLED_POCKET } from '../config/constants.js';
-import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
+import { TRIBE_VIGOR } from '../config/factions.js';
+import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, recordIncomingAttack } from '../state/entity-store.js';
 import { computeCombatHeatLevel, packCombatHeat } from './combat-clash.js';
@@ -57,7 +58,8 @@ export function advanceAllWaves(state, toast) {
           targetId,
           wave.frontX,
           wave.frontY,
-          wave.onlyComp || 0
+          wave.onlyComp || 0,
+          wave.overIce
         );
         if (refreshed.count === 0) {
           attacker.troops = Math.min(attacker.maxTroops, attacker.troops + wave.remainingTroops);
@@ -120,6 +122,8 @@ export function advanceAllWaves(state, toast) {
       while (tilesAllowance > 0 && wave.heap.length > 0 && wave.remainingTroops >= 0.8) {
         const node = wave.heap.pop();
         const idx = node.idx;
+        // queued ne marque que les cases en file : une case reprise par l'ennemi pourra y revenir
+        wave.queued[idx] = 0;
         if (owner[idx] !== targetId) {
           if (++skippedInvalid > 200) break;
           continue;
@@ -144,7 +148,7 @@ export function advanceAllWaves(state, toast) {
           tileCost = 1.05 * moveCost;
         } else {
           const terrainDef = meta.defense;
-          const botGrit = defender.type === 'bot' ? 0.88 : 1.0;
+          const botGrit = defender.type === 'bot' ? TRIBE_VIGOR[state.rules.tribeVigor].grit : 1.0;
           const densityFactor = Math.min(3.8, Math.sqrt(defender.troops / Math.max(60, defender.tileCount))) * botGrit;
           const reserveRatio = defender.maxTroops > 0 ? Math.min(1, defender.troops / defender.maxTroops) : 0;
           const garrisonFactor = 0.35 + 0.85 * reserveRatio;
@@ -203,6 +207,7 @@ export function advanceAllWaves(state, toast) {
           if (owner[nIdx] !== targetId || wave.queued[nIdx]) continue;
           const nTid = terrain[nIdx];
           if (!isPassableTerrain(nTid)) continue;
+          if (targetId === 0 && nTid === TERRAIN.SEA_ICE && !wave.overIce) continue;
 
           wave.queued[nIdx] = 1;
           wave.heap.push({
@@ -239,7 +244,8 @@ export function advanceAllWaves(state, toast) {
           targetId,
           wave.frontX,
           wave.frontY,
-          wave.onlyComp || 0
+          wave.onlyComp || 0,
+          wave.overIce
         );
         if (refreshed.count === 0) {
           attacker.troops = Math.min(attacker.maxTroops, attacker.troops + wave.remainingTroops);

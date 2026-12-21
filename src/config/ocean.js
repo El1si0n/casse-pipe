@@ -1,6 +1,6 @@
 /**
  * Rôle : Constantes des fonds marins (profil de profondeur, plateau, reliefs sous-marins) et de la navigation (zones, vitesse, tempêtes, naufrages).
- * Exports : SHELF_BREAK_DEPTH, ABYSS_DEPTH, TRENCH_DEPTH, OPEN_SEA_DEPTH, BATHY, SEA_FEATURE, SEA_FEATURE_NAMES, SEA_ZONES, SEA_HAZARD, SEA_STORM_LOSS.
+ * Exports : SHELF_BREAK_DEPTH, ABYSS_DEPTH, TRENCH_DEPTH, OPEN_SEA_DEPTH, BATHY, SEA_FEATURE, SEA_FEATURE_NAMES, SEA_ZONES, SEA_HAZARD, SEA_PERIL_MULT, SEA_STORM_LOSS.
  * Dépendances : aucune. Exception de taille : table de données de configuration.
  */
 
@@ -68,6 +68,9 @@ export const SEA_HAZARD = {
   coldSeaBelow: 0.38,
   warmSeaAbove: 0.68,
 };
+
+// Paramètre de partie « Tempêtes et naufrages » : multiplicateur des risques de toutes les zones
+export const SEA_PERIL_MULT = { none: 0, rare: 0.5, normal: 1, frequent: 2 };
 
 // Part des troupes emportée par une tempête (tirée entre ces bornes)
 export const SEA_STORM_LOSS = [0.1, 0.3];

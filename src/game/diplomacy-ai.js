@@ -1,15 +1,15 @@
 /**
  * Rôle : Décisions diplomatiques de l'IA (dissuasion alliée, défense mutuelle, renforts, alliances et trêves par émissaire, trahisons).
  * Exports : computeAlliedDeterrence, getDiplomacyThresholdShift, tryAIAllyDefense, tryAITruceRequest, runAIDiplomacy.
- * Dépendances : config/constants.js, config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, orders.js, ships.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, orders.js, ships.js.
  */
 
-import { MAX_SHIPS_PER_ENTITY } from '../config/constants.js';
 import {
   AI_OFFER_COOLDOWN,
-  MAX_ALLIES,
+  BETRAYAL_WEIGHT,
   TRUCE_AI_MIN_WISH,
   TRUCE_COOLDOWN,
+  TRUCE_TEMPERS,
 } from '../config/diplomacy.js';
 import {
   areAllied,
@@ -32,7 +32,7 @@ import {
 import { sendEmissary } from './emissaries.js';
 import { evaluateTruceAcceptance, isTruceContext } from './truces.js';
 import { launchEntityAttack } from './orders.js';
-import { countActiveShips, launchNavalInvasion } from './ships.js';
+import { canLaunchShip, launchNavalInvasion } from './ships.js';
 
 export function computeAlliedDeterrence(state, attacker, target, scanNeighbors) {
   const dip = state.diplomacy;
@@ -106,7 +106,7 @@ export function tryAIAllyDefense(state, nation, scan, toast) {
       }
     } else if (
       strengthRatio >= 0.9 &&
-      countActiveShips(state, nation.id) < MAX_SHIPS_PER_ENTITY &&
+      canLaunchShip(state, nation.id) &&
       state.elapsedSeconds >= 45
     ) {
       const dist = Math.hypot(agg.labelX - nation.labelX, agg.labelY - nation.labelY);
@@ -195,12 +195,14 @@ function tryAIReinforceAlly(state, nation, toast = null) {
 
 /**
  * Demande de trêve IA : une nation qui recule, s'épuise ou se bat sur plusieurs fronts envoie un émissaire
- * à l'ennemi avec qui la paix lui serait la plus utile. Son envie se lit comme sa propre réponse à une demande adverse.
+ * à l'ennemi avec qui la paix lui serait la plus utile. Son envie se lit comme sa propre réponse à une demande adverse,
+ * et sa fierté espace ses démarches.
  */
 export function tryAITruceRequest(state, nation) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
-  if (now < 30 || state.rng() > 0.2) return false;
+  const temper = TRUCE_TEMPERS[nation.truceTemper];
+  if (now < 30 || state.rng() > 0.2 * (temper ? temper.askMult : 1)) return false;
 
   let best = null;
   let bestWish = TRUCE_AI_MIN_WISH;
@@ -209,7 +211,7 @@ export function tryAITruceRequest(state, nation) {
     if (enemy === nation || !isTruceContext(state, nation, enemy)) continue;
     if (hasPendingEmissary(dip, nation.id, enemy.id, 'truce')) continue;
     if ((dip.truceCooldowns.get(dirKey(nation.id, enemy.id)) || 0) > now) continue;
-    const wish = evaluateTruceAcceptance(state, enemy, nation).chance;
+    const wish = evaluateTruceAcceptance(state, enemy, nation).wish;
     if (wish <= bestWish) continue;
     // Inutile d'envoyer un émissaire à une IA qui refusera presque sûrement ; le joueur, lui, est toujours sollicité
     if (!enemy.isPlayer && evaluateTruceAcceptance(state, nation, enemy).chance < 0.2) continue;
@@ -226,14 +228,14 @@ export function runAIDiplomacy(state, nation, scan, toast) {
   const now = state.elapsedSeconds;
   if (now < 30) return;
   // Une trêve reste possible en duel final, contrairement aux alliances
-  if (tryAITruceRequest(state, nation) || countAliveNations(state) <= 2) return;
+  if (tryAITruceRequest(state, nation) || !state.rules.alliances || countAliveNations(state) <= 2) return;
   const dip = state.diplomacy;
 
   if (tryAIReinforceAlly(state, nation, toast)) return;
 
   // 1. Trahison opportuniste rare (si encerclé par des alliés, très agité ou largement dominant)
   const myAllies = getAllyIds(dip, nation.id);
-  if (myAllies.length > 0 && !isTraitor(dip, nation.id, now) && state.rng() < 0.08) {
+  if (myAllies.length > 0 && !isTraitor(dip, nation.id, now) && state.rng() < BETRAYAL_WEIGHT[state.rules.betrayal].aiChance) {
     let hasNonAllyNationNeighbor = false;
     for (const [nid, info] of scan.neighbors.entries()) {
       if (info.count < 4) continue;
@@ -257,7 +259,7 @@ export function runAIDiplomacy(state, nation, scan, toast) {
   }
 
   // 2. Propositions d'alliance (IA -> Joueur et IA <-> IA)
-  if (getAllyCount(dip, nation.id) >= MAX_ALLIES || isTraitor(dip, nation.id, now)) return;
+  if (getAllyCount(dip, nation.id) >= state.rules.alliesMax || isTraitor(dip, nation.id, now)) return;
   if (state.rng() > 0.24) return;
 
   let bestCandidate = null;
@@ -267,7 +269,7 @@ export function runAIDiplomacy(state, nation, scan, toast) {
     if (!isDiplomaticNation(other) || other.id === nation.id) continue;
     if (areAllied(dip, nation.id, other.id) || isActivelyAtWar(nation, other)) continue;
     if (hasPendingEmissary(dip, nation.id, other.id, 'alliance')) continue;
-    if (getAllyCount(dip, other.id) >= MAX_ALLIES || isTraitor(dip, other.id, now)) continue;
+    if (getAllyCount(dip, other.id) >= state.rules.alliesMax || isTraitor(dip, other.id, now)) continue;
     if ((dip.cooldowns.get(dirKey(nation.id, other.id)) || 0) > now) continue;
 
     const dist = Math.hypot(other.labelX - nation.labelX, other.labelY - nation.labelY);

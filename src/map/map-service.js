@@ -1,10 +1,11 @@
 /**
  * Rôle : Pont client vers le Web Worker de génération (annulation des jobs obsolètes, calque Politique reçu après la carte) avec repli synchrone.
  * Exports : MapService.
- * Dépendances : src/config/map-presets.js, src/map/generator.js.
+ * Dépendances : src/config/map-presets.js, src/state/match-rules.js (réglages du monde), src/map/generator.js.
  */
 
 import { MAP_PRESETS } from '../config/map-presets.js';
+import { pickMapRules } from '../state/match-rules.js';
 import { generateMap } from './generator.js';
 
 export class MapService {
@@ -50,6 +51,7 @@ export class MapService {
       height: preset.height,
       seed: config.seed,
       archetype: config.archetype,
+      ...pickMapRules(config.rules),
     };
 
     if (syncImmediate || !this.worker) {

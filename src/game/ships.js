@@ -1,10 +1,11 @@
 /**
  * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime (aller et retour, vitesse selon les fonds, tempêtes et naufrages).
- * Exports : computeShipSpeed, countActiveShips, hasActiveShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
- * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js.
+ * Exports : computeShipSpeed, countActiveShips, canLaunchShip, hasActiveShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
+ * Dépendances : constants.js, seasons.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js.
  */
 
-import { MAX_SHIPS_PER_ENTITY, MIN_NAVAL_TROOPS, SHIP_SPEED } from '../config/constants.js';
+import { MIN_NAVAL_TROOPS, SHIP_SPEED } from '../config/constants.js';
+import { SEA_ICE } from '../config/seasons.js';
 import { isPassableTerrain } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
@@ -23,6 +24,11 @@ export function countActiveShips(state, entityId) {
     if (state.ships[i].ownerId === entityId) count++;
   }
   return count;
+}
+
+// Débarquements permis par les paramètres de partie et navire encore disponible
+export function canLaunchShip(state, entityId) {
+  return state.rules.landings && countActiveShips(state, entityId) < state.rules.shipsMax;
 }
 
 export function hasActiveShip(state, entityId) {
@@ -89,9 +95,9 @@ export function inspectNavalTarget(state, rawX, rawY) {
     }
   }
 
-  const activeCount = countActiveShips(state, state.player.id);
-  if (activeCount >= MAX_SHIPS_PER_ENTITY) {
-    return { ok: false, shortReason: `Max ${MAX_SHIPS_PER_ENTITY}`, targetX: tx, targetY: ty };
+  if (!state.rules.landings) return { ok: false, shortReason: 'Interdit', targetOwnerId, targetX: tx, targetY: ty };
+  if (!canLaunchShip(state, state.player.id)) {
+    return { ok: false, shortReason: `Max ${state.rules.shipsMax}`, targetX: tx, targetY: ty };
   }
 
   const budget = Math.floor(state.player.troops * state.attackRatio);
@@ -131,9 +137,10 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
     if (!dipCheck.ok) return { ok: false, reason: dipCheck.reason };
   }
 
-  const activeCount = countActiveShips(state, attacker.id);
-  if (activeCount >= MAX_SHIPS_PER_ENTITY) {
-    return { ok: false, reason: attacker.isPlayer ? `Maximum ${MAX_SHIPS_PER_ENTITY} navires simultanés en mer` : null };
+  if (!canLaunchShip(state, attacker.id)) {
+    const { landings, shipsMax } = state.rules;
+    const reason = landings ? `Maximum ${shipsMax} navire${shipsMax > 1 ? 's' : ''} en mer` : 'Débarquements interdits dans cette partie';
+    return { ok: false, reason: attacker.isPlayer ? reason : null };
   }
 
   const budget = Math.floor(attacker.troops * ratio);
@@ -249,6 +256,11 @@ export function updateShips(state, stepDt, toast) {
     const ownerEnt = state.getEntity(ship.ownerId);
     if (!ownerEnt || !ownerEnt.alive) {
       state.ships.splice(i, 1);
+      continue;
+    }
+
+    if (ship.icebound) {
+      ship.troops -= ship.troops * SEA_ICE.trappedAttrition * stepDt;
       continue;
     }
 

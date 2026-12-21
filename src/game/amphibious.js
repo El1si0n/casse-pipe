@@ -1,20 +1,21 @@
 /**
  * Rôle : Résolution des débarquements amphibies (pertes à l'accostage, tête de pont réduite, 1.35× sur côte ennemie, percée intérieure).
  * Exports : landShip.
- * Dépendances : constants.js, terrain.js, min-heap.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, enclaves.js, frontiers.js, match-report.js, seasons.js.
+ * Dépendances : constants.js, terrain.js, min-heap.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, enclaves.js, front-sectors.js, frontiers.js, match-report.js, seasons.js.
  */
 
 import {
   BEACHHEAD_MAX_ENEMY, BEACHHEAD_MAX_FREE, DX4, DY4, LANDING_LOSS_ENEMY, LANDING_LOSS_FREE,
 } from '../config/constants.js';
-import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
+import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { MinHeap } from '../core/min-heap.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, recordIncomingAttack } from '../state/entity-store.js';
 import { computeCombatHeatLevel, packCombatHeat } from './combat-clash.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { captureAdjacentEnclaves, handleElimination } from './enclaves.js';
-import { assignWaveToSector, buildSharedFrontier, getCanonicalSectors, scoreFrontierTile } from './frontiers.js';
+import { assignWaveToSector, getCanonicalSectors } from './front-sectors.js';
+import { buildSharedFrontier, scoreFrontierTile } from './frontiers.js';
 import { recordLanding } from './match-report.js';
 import { seasonalMoveMult } from './seasons.js';
 
@@ -39,6 +40,9 @@ export function landShip(state, ship, attacker, toast) {
     onHostileAction(state, attacker, defender, 'declare', toast);
   }
   const maxBeachhead = curOwnerId === 0 ? BEACHHEAD_MAX_FREE : BEACHHEAD_MAX_ENEMY;
+  // Débarquement au bord de la banquise : les troupes gagnent la terre par la glace
+  const overIce = terrain[landIdx] === TERRAIN.SEA_ICE;
+  const offLimits = (tid) => !isPassableTerrain(tid) || (curOwnerId === 0 && tid === TERRAIN.SEA_ICE && !overIce);
   const visited = new Set([landIdx]);
   const bfsQueue = [landIdx];
   const claimedTiles = [];
@@ -50,7 +54,7 @@ export function landShip(state, ship, attacker, toast) {
     const idx = bfsQueue[head++];
     if (owner[idx] !== curOwnerId) continue;
     const tid = terrain[idx];
-    if (!isPassableTerrain(tid)) continue;
+    if (offLimits(tid)) continue;
 
     const x = idx % width;
     const y = (idx / width) | 0;
@@ -104,7 +108,7 @@ export function landShip(state, ship, attacker, toast) {
       const ny = y + DY4[d];
       if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
       const nIdx = ny * width + nx;
-      if (visited.has(nIdx) || owner[nIdx] !== curOwnerId || !isPassableTerrain(terrain[nIdx])) continue;
+      if (visited.has(nIdx) || owner[nIdx] !== curOwnerId || offLimits(terrain[nIdx])) continue;
       visited.add(nIdx);
       bfsQueue.push(nIdx);
     }
@@ -143,7 +147,7 @@ export function landShip(state, ship, attacker, toast) {
         if (queued[nIdx] || owner[nIdx] !== curOwnerId) continue;
         if (curOwnerId === 0 && landComp > 0 && landComponent && landComponent[nIdx] !== landComp) continue;
         const nTid = terrain[nIdx];
-        if (!isPassableTerrain(nTid)) continue;
+        if (offLimits(nTid)) continue;
 
         queued[nIdx] = 1;
         frontCount++;
@@ -185,6 +189,7 @@ export function landShip(state, ship, attacker, toast) {
         id: state._nextWaveId++,
         targetOwnerId: curOwnerId,
         onlyComp: curOwnerId === 0 ? landComp : 0,
+        overIce: curOwnerId === 0 && overIce,
         focusX: ship.landX,
         focusY: ship.landY,
         remainingTroops: remaining,

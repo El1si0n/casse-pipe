@@ -45,6 +45,11 @@ export class NavalNavigator {
     this._heap = new TypedMinHeap(cSize);
   }
 
+  /** Met à jour la grille après un gel ou un dégel limité à un rectangle de tuiles. */
+  refreshArea(minX, minY, maxX, maxY) {
+    this.grid.refreshArea(minX, minY, maxX, maxY);
+  }
+
   getOceanComponentAt(seaX, seaY) {
     return this.grid.getOceanComponentAt(seaX, seaY);
   }

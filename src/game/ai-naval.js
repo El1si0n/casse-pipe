@@ -1,14 +1,13 @@
 /**
  * Rôle : Sélection autonome de cibles maritimes IA (colonisation d'îles, assauts amphibies, contournement des chaînes par la mer), prudente face aux périls de la route.
  * Exports : tryAINavalExpansion.
- * Dépendances : constants.js, factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, ships.js.
+ * Dépendances : factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, ships.js.
  */
 
-import { MAX_SHIPS_PER_ENTITY } from '../config/constants.js';
-import { DIFFICULTY_PRESETS } from '../config/factions.js';
-import { isPassableTerrain } from '../config/terrain.js';
+import { AI_AGGRESSION } from '../config/factions.js';
+import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
-import { getTileCapWeight } from '../state/entity-store.js';
+import { getAIProfile, getTileCapWeight } from '../state/entity-store.js';
 import {
   computeRearThreatPenalty,
   ensureNationArchetype,
@@ -16,7 +15,7 @@ import {
   pickHumanRatio,
 } from './ai-profiles.js';
 import { computeAlliedDeterrence } from './diplomacy-ai.js';
-import { countActiveShips, launchNavalInvasion } from './ships.js';
+import { canLaunchShip, countActiveShips, launchNavalInvasion } from './ships.js';
 
 export function tryAINavalExpansion(
   state,
@@ -28,18 +27,20 @@ export function tryAINavalExpansion(
 ) {
   if (!state.naval || !nation || !nation.alive) return false;
 
+  if (!canLaunchShip(state, nation.id)) return false;
   const activeShips = countActiveShips(state, nation.id);
-  if (activeShips >= MAX_SHIPS_PER_ENTITY) return false;
+  // Avec une flotte permise plus grande, chaque navire déjà en mer pèse moins : l'IA peut l'employer en entier
+  const fleetLoad = activeShips * Math.min(1, 3 / state.rules.shipsMax);
 
   const capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
-  if (activeShips > 0 && (capRatio < 0.45 + activeShips * 0.12 || nation.troops < 700 + activeShips * 450)) {
+  if (activeShips > 0 && (capRatio < 0.45 + fleetLoad * 0.12 || nation.troops < 700 + fleetLoad * 450)) {
     return false;
   }
 
   const oceanComps = state.naval.getEntityOceanComponents(nation, state.ownerGrid);
   if (oceanComps.size === 0) return false;
 
-  const profile = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+  const profile = getAIProfile(state, nation);
   const arch = ensureNationArchetype(state, nation, profile);
   const navalSkill = profile.navalSkill || 0.7;
 
@@ -53,7 +54,7 @@ export function tryAINavalExpansion(
     const tx = 8 + Math.floor(state.rng() * (width - 16));
     const ty = 8 + Math.floor(state.rng() * (height - 16));
     const idx = ty * width + tx;
-    if (owner[idx] !== 0 || !isPassableTerrain(terrain[idx])) continue;
+    if (owner[idx] !== 0 || !isPassableTerrain(terrain[idx]) || terrain[idx] === TERRAIN.SEA_ICE) continue;
     const comp = landComponent ? landComponent[idx] : 0;
     if (comp === 0 || nation.compCounts.has(comp)) continue;
 
@@ -103,7 +104,7 @@ export function tryAINavalExpansion(
       const troopRatio = nation.troops / Math.max(200, perceivedTroops + deter);
       const rearCaution =
         target.type === 'bot' ? 0 : computeRearThreatPenalty(state, nation, target.id, scanNeighbors);
-      const baseNationMin = (isStagnant ? 1.25 : 1.58) + rearCaution * 0.65;
+      const baseNationMin = (isStagnant ? 1.25 : 1.58) + rearCaution * 0.65 + AI_AGGRESSION[state.rules.aggression].threshold;
       const minRatio =
         target.type === 'bot' ? 1.24 : Math.max(1.12, baseNationMin - (navalSkill - 0.5) * 0.24);
       if (troopRatio < minRatio) continue;

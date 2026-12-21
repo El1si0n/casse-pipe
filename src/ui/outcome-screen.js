@@ -27,6 +27,13 @@ function snapshotReport(r) {
   };
 }
 
+// Cause de la fin quand elle ne va pas de soi : temps écoulé ou seuil atteint par une rivale
+function describeCause(report, isWin) {
+  if (report.endReason === 'rival') return `${report.leaderName} contrôle ${Math.floor(report.leaderPct)}% des terres · `;
+  if (report.endReason !== 'time') return '';
+  return isWin ? 'Temps écoulé · ' : `Temps écoulé, ${report.leaderName} en tête · `;
+}
+
 export function createOutcomeScreen({ dom, engine, matchLog, showToast, onNewGame, onReplaySeed, onHome, onShown }) {
   const chart = createOutcomeChart({
     host: dom.statsChartHost,
@@ -47,7 +54,7 @@ export function createOutcomeScreen({ dom, engine, matchLog, showToast, onNewGam
       watch(false);
     },
   });
-  const panePill = attachSlidingPill(dom.statsTabs[0].parentElement, { itemSelector: '.stats-tab', pillClass: 'stats-pill' });
+  const panePill = attachSlidingPill(dom.statsTabs[0].parentElement, { itemSelector: '.win-tab', pillClass: 'win-pill' });
   let currentSeed = '';
   let snapshotAt = 0;
   let watchTimer = 0;
@@ -65,7 +72,6 @@ export function createOutcomeScreen({ dom, engine, matchLog, showToast, onNewGam
   // Le bouton s'éclaire dès que la partie a avancé depuis la photo affichée
   function syncRefresh() {
     const stale = engine.state === 'PLAYING' && engine.elapsedSeconds - snapshotAt >= 2;
-    dom.btnStatsRefresh.classList.toggle('is-stale', stale);
     dom.btnStatsRefresh.disabled = !stale;
     dom.btnStatsRefresh.title = 'Actualiser';
   }
@@ -90,10 +96,10 @@ export function createOutcomeScreen({ dom, engine, matchLog, showToast, onNewGam
     const report = loadReport(false);
     const isWin = outcome === 'victory';
     dom.outcomeTitle.textContent = isWin ? 'Victoire' : 'Défaite';
-    dom.btnOutcomeContinue.textContent = isWin ? 'Continuer' : 'Observer';
+    dom.btnOutcomeContinue.textContent = report.playerAlive ? 'Continuer' : 'Observer';
 
     const elim = report.nationsEliminated.length + report.tribesAnnexed;
-    dom.outcomeSummary.textContent = `${formatClock(report.elapsed)} · ${report.territoryPct.toFixed(1)}% du territoire · ${plural(elim, 'annexion', 'annexions')}`;
+    dom.outcomeSummary.textContent = `${describeCause(report, isWin)}${formatClock(report.elapsed)} · ${report.territoryPct.toFixed(1)}% du territoire · ${plural(elim, 'annexion', 'annexions')}`;
     currentSeed = report.seed;
     dom.outcomeSeedValue.textContent = currentSeed;
 

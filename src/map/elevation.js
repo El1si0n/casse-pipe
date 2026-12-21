@@ -34,11 +34,18 @@ function computeSeaPivot(baseLandArr, targetLandRatio) {
   return 107;
 }
 
+// Part des cases que les lobes continentaux font émerger, avant toute montée des eaux
+function measureLandShare(baseLandArr) {
+  let land = 0;
+  for (let i = 0; i < baseLandArr.length; i++) if (baseLandArr[i] > 0) land++;
+  return land / baseLandArr.length;
+}
+
 // Plaques tectoniques : retouche du champ terrestre (arcs d'îles, rifts, fosses) et champs de relief demi-résolution
-function buildTectonicFields({ width, height, aspect, archetype, seedNum, baseLandArr, halfFields, noises }) {
+function buildTectonicFields({ width, height, aspect, archetype, seedNum, baseLandArr, halfFields, noises, landRatio }) {
   const hw = (width >> 1) + 2;
   const hh = (height >> 1) + 2;
-  const pivot0 = computeSeaPivot(baseLandArr, getTargetLandRatio(archetype)) / 255;
+  const pivot0 = computeSeaPivot(baseLandArr, landRatio) / 255;
   const landHalf = new Uint8Array(hw * hh);
   for (let hy = 0; hy < hh; hy++) {
     const y = Math.min(height - 1, hy * 2);
@@ -131,6 +138,7 @@ export function synthesizeElevationAndCoasts({
   aspect,
   archetype,
   seedNum,
+  emerged = 1,
   primitives,
   halfFields,
   noises,
@@ -157,12 +165,13 @@ export function synthesizeElevationAndCoasts({
     noises,
   });
   const arcLen = mountainArcs.length;
+  const landRatio = emerged < 1 ? measureLandShare(baseLandArr) * emerged : getTargetLandRatio(archetype);
   const tectonics = buildTectonicFields({
-    width, height, aspect, archetype, seedNum, baseLandArr, halfFields, noises,
+    width, height, aspect, archetype, seedNum, baseLandArr, halfFields, noises, landRatio,
   });
   const oldBeltWeight = (PLATE_PROFILES[archetype] || PLATE_PROFILES.continents).oldBelt;
 
-  const pivot = computeSeaPivot(baseLandArr, getTargetLandRatio(archetype));
+  const pivot = computeSeaPivot(baseLandArr, landRatio);
   const seaShift = SEA_LEVEL - pivot / 255;
 
   const invAboveRange = 1 / (1 - SEA_LEVEL);

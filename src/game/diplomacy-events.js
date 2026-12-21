@@ -8,7 +8,6 @@ import {
   ALLIANCE_EXPIRE_TRUCE,
   ALLIANCE_RENEW_WINDOW,
   HEGEMON_LAND_SHARE,
-  MAX_ALLIES,
   REL_ATTACK_ALLY_CAPTURE,
   REL_ATTACK_ALLY_DECLARE,
   REL_ATTACK_CAPTURE,
@@ -110,8 +109,8 @@ export function inspectDiplomacyTarget(state, targetId) {
     if (playerTraitorRem > 0) proposeMeta = `Traître ${Math.ceil(playerTraitorRem)}s`;
     else if (truceRemaining > 0 && truce.reason !== 'negotiated') proposeMeta = `Trêve ${Math.ceil(truceRemaining)}s`;
     else if (cooldownRemaining > 0) proposeMeta = `Attente ${Math.ceil(cooldownRemaining)}s`;
-    else if (getAllyCount(dip, player.id) >= MAX_ALLIES) proposeMeta = `Max ${MAX_ALLIES}`;
-    else if (allyIds.length >= MAX_ALLIES) proposeMeta = 'Complet';
+    else if (getAllyCount(dip, player.id) >= state.rules.alliesMax) proposeMeta = `Max ${state.rules.alliesMax}`;
+    else if (allyIds.length >= state.rules.alliesMax) proposeMeta = 'Complet';
     else if (countAliveNations(state) <= 2) proposeMeta = 'Duel final';
     else if (isActivelyAtWar(player, target)) proposeMeta = 'En guerre';
     else if (hasPendingEmissary(dip, player.id, target.id)) proposeMeta = 'Émissaire en route';
@@ -131,6 +130,7 @@ export function inspectDiplomacyTarget(state, targetId) {
 
   return {
     eligible: true,
+    alliancesAllowed: state.rules.alliances,
     targetId: target.id,
     targetName: target.name,
     relation: Math.round(rel),
@@ -241,6 +241,7 @@ export function updateDiplomacy(state, _stepDt, toast) {
     if (calls.size === 0) dip.defenseCalls.delete(allyId);
   }
 
+  const finalDuel = countAliveNations(state) <= 2;
   for (const [key, alliance] of Array.from(dip.alliances.entries())) {
     const entA = state.getEntity(alliance.a);
     const entB = state.getEntity(alliance.b);
@@ -248,6 +249,9 @@ export function updateDiplomacy(state, _stepDt, toast) {
       dip.alliances.delete(key);
       continue;
     }
+
+    // Une alliance illimitée ne survit pas au duel final : elle s'éteint comme les autres, sans renouvellement
+    if (finalDuel && alliance.expiresAt === Infinity) alliance.expiresAt = now + ALLIANCE_RENEW_WINDOW;
 
     if (now >= alliance.expiresAt) {
       dip.alliances.delete(key);

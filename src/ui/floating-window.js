@@ -12,7 +12,7 @@ const MORPH_MS = 420;
 const MORPH_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn, closeBtn, onClose = null }) {
+export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn, closeBtn, onClose = null, size = { w: 860, h: 560 } }) {
   let rect = null;
   let maximized = false;
   let morph = null;
@@ -41,8 +41,8 @@ export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn
   function defaultRect() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const w = Math.min(860, vw - 72);
-    const h = Math.min(560, vh - 140);
+    const w = Math.min(size.w, vw - 72);
+    const h = Math.min(size.h, vh - 140);
     return { x: Math.round((vw - w) / 2), y: Math.round((vh - h) / 2), w, h };
   }
 

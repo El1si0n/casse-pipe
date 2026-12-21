@@ -1,10 +1,11 @@
 /**
  * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu et du son.
  * Exports : createAppStore, saveMenuSettings, loadAudioSettings, saveAudioSettings.
- * Dépendances : src/config/constants.js (listes de valeurs admises), localStorage.
+ * Dépendances : src/config/constants.js (listes de valeurs admises), match-rules.js, localStorage.
  */
 
 import { ARCHETYPE_ORDER, DIFF_ORDER, SIZE_ORDER } from '../config/constants.js';
+import { normalizeRules } from './match-rules.js';
 
 const SETTINGS_KEY = 'casse-pipe:settings';
 const LEGACY_COLOR_KEY = 'casse-pipe:playerColor';
@@ -34,6 +35,7 @@ function loadMenuSettings() {
     size: pick(saved.size, SIZE_ORDER, 'standard'),
     difficulty: pick(saved.difficulty, DIFF_ORDER, 'normal'),
     playerColor: typeof saved.playerColor === 'string' ? saved.playerColor : readStorage(LEGACY_COLOR_KEY) || 'blue',
+    rules: normalizeRules(saved.rules),
   };
 }
 
@@ -47,6 +49,7 @@ export function saveMenuSettings(config) {
         size: config.size,
         difficulty: config.difficulty,
         playerColor: config.playerColor,
+        rules: config.rules,
       })
     );
   } catch {}

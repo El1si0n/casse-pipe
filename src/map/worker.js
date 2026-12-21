@@ -41,8 +41,18 @@ function startClimate(jobId, job) {
   });
 }
 
+// Rend la main une fois : les demandes arrivées pendant un calcul sont lues avant d'en lancer un autre
+function yieldToMessages() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Carte complète, ou null si une demande plus récente l'a rendue inutile entre deux étapes. */
 async function buildMap(jobId, params, isPolitical) {
+  await yieldToMessages();
+  if (jobId !== latestJobId) return null;
   const land = generateLandStage(params);
+  await yieldToMessages();
+  if (jobId !== latestJobId) return null;
   const job = climateJob(land);
   const climatePromise = startClimate(jobId, job);
   const sea = computeSeaStage(land);
@@ -54,6 +64,7 @@ async function buildMap(jobId, params, isPolitical) {
       climate = null;
     }
   }
+  if (jobId !== latestJobId) return null;
   if (!climate) climate = runClimateJob(job);
   return finishMap(land, sea, climate, { bakePolitical: isPolitical });
 }
@@ -75,8 +86,8 @@ self.onmessage = async (event) => {
   const { jobId, params, isPolitical } = event.data;
   latestJobId = jobId;
   const mapData = await buildMap(jobId, params, isPolitical);
-  // Une demande plus récente est arrivée pendant le calcul du climat : cette carte ne sera jamais affichée
-  if (jobId !== latestJobId) return;
+  // Une demande plus récente est arrivée pendant le calcul : cette carte ne sera jamais affichée
+  if (!mapData || jobId !== latestJobId) return;
 
   const activeBitmap = await attachActiveBitmap(mapData, isPolitical);
   // Copie légère des entrées du fond Politique : les tampons d'origine partent sans recopie vers le thread principal

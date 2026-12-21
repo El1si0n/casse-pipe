@@ -213,12 +213,15 @@ function buildPangeaPrimitives(aspect, rng, pushLobe, pushMountainArc, pushTrenc
   pushMountainArc(m3x1, m3y1, m3x2, m3y2, 0.032, 0.34 + rng() * 0.08);
 }
 
-export function buildTectonicPrimitives(archetype, aspect, rng) {
+// spread : élargissement des lobes continentaux (paramètre « Part des terres »), sans effet sur les tirages rng()
+export function buildTectonicPrimitives(archetype, aspect, rng, spread = 1) {
   const lobes = [];
   const bays = [];
   const mountainArcs = [];
 
-  const pushLobe = (x, y, rx, ry, angle, strength) => {
+  const pushLobe = (x, y, baseRx, baseRy, angle, strength) => {
+    const rx = baseRx * spread;
+    const ry = baseRy * spread;
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
     const rBound = Math.max(rx, ry) * 1.18;

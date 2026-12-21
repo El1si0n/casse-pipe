@@ -1,10 +1,11 @@
 /**
  * Rôle : Climat : température (latitude, altitude, courants) et humidité (3 cellules de circulation, ombre pluviométrique, côtes, eau douce).
  * Exports : buildLatitudeBand, latitudeOf, prevailingWind, coastalCurrentAt, computeClimate.
- * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/noise.js. N'appelle jamais rng() : les graines existantes gardent leur relief.
+ * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Climat), src/config/terrain.js, src/core/noise.js. N'appelle jamais rng() : les graines existantes gardent leur relief.
  */
 
 import { DX4, DY4, SEA_LEVEL } from '../config/constants.js';
+import { CLIMATE_SHIFTS } from '../config/map-presets.js';
 import { TERRAIN } from '../config/terrain.js';
 import { clamp01, fbm } from '../core/noise.js';
 
@@ -187,6 +188,7 @@ export function computeClimate({
   height,
   aspect,
   archetype,
+  climate,
   seedNum,
   elevation,
   riverMask,
@@ -200,6 +202,7 @@ export function computeClimate({
   const { west, east } = seaSideDistances(width, height, elevation);
   const currentGain = CURRENT_GAIN[archetype] ?? 1;
   const skew = MARITIME_SKEW[archetype] ?? 1;
+  const { scale, offset, dryness } = CLIMATE_SHIFTS[climate] || CLIMATE_SHIFTS.natural;
 
   // Courants : façade ouest froide aux tropiques (Atacama, Namib), douce aux latitudes moyennes (Europe) ;
   // façade est chaude et humide aux tropiques (Floride, Chine du Sud)
@@ -219,7 +222,7 @@ export function computeClimate({
       const alt = Math.max(0, elevation[idx] - SEA_LEVEL) * invAbove;
       const current = westCoast(idx) * (bump(lat, 0.55, 0.14) * 0.06 - bump(lat, 0.27, 0.14) * 0.05);
       latitude[idx] = lat;
-      temperature[idx] = 1 - Math.pow(lat, 1.35) - alt * 0.75 + current;
+      temperature[idx] = (1 - Math.pow(lat, 1.35) - alt * 0.75 + current) * scale + offset;
     }
   }
 
@@ -258,7 +261,8 @@ export function computeClimate({
   const waterNear = new Uint8Array(size);
   for (let i = 0; i < size; i++) {
     if (!isLand(i)) continue;
-    moisture[i] = 1 - Math.pow(1 - rank[Math.min(1023, (raw[i] * 1023) | 0)], skew);
+    const m = 1 - Math.pow(1 - rank[Math.min(1023, (raw[i] * 1023) | 0)], skew);
+    moisture[i] = dryness === 1 ? m : Math.pow(m, dryness);
     waterNear[i] = Math.min(seaDist[i], freshDist[i]);
   }
 

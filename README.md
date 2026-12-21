@@ -14,7 +14,7 @@ Placez votre capitale, gérez votre croissance, exploitez le relief, lancez des 
 
 ## Fonctionnalités
 
-- **4 archétypes** (Continents, Archipel, Pangée, Fjords), **3 tailles**, graine partageable : même graine, même carte.
+- **4 archétypes** (Continents, Archipel, Pangée, Fjords), **4 tailles**, graine partageable : même graine et mêmes réglages du monde, même carte.
 - **Départ équitable** : 135 tuiles et 1 000 troupes pour tous, sans bonus caché pour l'IA.
 - **Tectonique des plaques** : chaînes de collision et hauts plateaux, cordillères sur les côtes que leur continent fait avancer, rifts, arcs d'îles volcaniques et vieux massifs érodés, avec une majorité de basses terres comme sur Terre.
 - **Érosion et fleuves** : les cours d'eau creusent vallées et gorges ; les grands fleuves s'élargissent jusqu'à 3 tuiles vers l'aval (lignes de défense) et finissent en deltas marécageux sur les côtes basses.
@@ -44,23 +44,58 @@ Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat`).
 
 | Sujet | Valeur |
 | :--- | :--- |
-| Victoire | 90 % des terres ou dernière faction |
+| Victoire | 90 % des terres ou dernière faction (seuil réglable) ; une autre faction qui atteint le seuil la première l'emporte |
 | Vitesse | 0.5×, 1×, 2× et pause |
 | Plafond d'effectifs | 2 000 + 9 par tuile pondérée par le terrain |
 | Zone de croissance optimale | 40 % à 50 % du plafond |
 | Offensive | 10 % à 90 % des troupes, minimum 25 |
-| Navires | 60 troupes minimum, 3 simultanés par faction |
-| Alliances | 2 maximum, 150 s, renouvelables dans les 30 dernières secondes |
-| Trahison | marque de Traître pendant 60 s |
-| Trêve | demandée par émissaire en guerre ou dans les 30 s après les combats, 45 s ; on ne redemande la paix au même ennemi qu'après 90 s (depuis l'envoi ou le refus), même délai pour le joueur et les IA |
+| Navires | 60 troupes minimum, 3 simultanés par faction (réglable) |
+| Alliances | 2 maximum, 150 s (réglables), renouvelables dans les 30 dernières secondes |
+| Trahison | marque de Traître pendant 60 s (réglable) |
+| Trêve | demandée par émissaire en guerre ou dans les 30 s après les combats, 45 s ; on ne redemande la paix au même ennemi qu'après 90 s (depuis l'envoi ou le refus), même délai pour le joueur et les IA ; chaque nation IA est fière (45 %), mesurée (40 %) ou conciliante (15 %) : une fière demande et accepte beaucoup moins souvent la paix |
+
+### Paramètres de partie
+
+Le bouton à curseurs, à droite du dock de l'écran titre, ouvre la fenêtre des paramètres de partie. Les choix sont mémorisés et conservés par « Nouvelle carte » et « Rejouer la graine ». Les valeurs en gras donnent la partie classique.
+
+| Réglage | Valeurs |
+| :--- | :--- |
+| Nations | **auto** (selon la taille de carte), ou 0 à 40 |
+| Tribus | **auto**, ou 0 à 150 (toujours au moins un adversaire) |
+| Espacement des départs | serré (nations groupées par trois sur une même terre), **normal**, large (chaque nation au plus loin des autres) |
+| Agressivité de l'IA | faible, **selon le niveau**, forte : rapport de force exigé pour attaquer une nation (+0.6 ou −0.4), réserves gardées et impatience ; une IA forte préfère les nations aux tribus et mène deux offensives de front, sans changer l'habileté |
+| Tempérament dominant | **varié**, prudent, impulsif, expansionniste : donné d'office à 70 % des nations, les autres tirent au sort |
+| Niveaux mélangés | **non**, oui : chaque nation tire son niveau, celui du menu une fois sur deux ; il reste caché |
+| Capitale | **choisie**, au hasard (la partie démarre aussitôt) |
+| Troupes de départ (joueur et nations) | 500, **1 000**, 1 500, 2 000 |
+| Vigueur des tribus | passives (croissance ×0.7, sans expansion ni raid), **normales** (×0.85), féroces (×1.05, plus étendues, raids aussi sur les nations après 1 min) |
+| Part des terres | océanique (environ 40 % de terres en moins, côtes basses noyées), **normale**, continentale (environ un tiers de terres en plus) |
+| Climat | glaciaire, froid, **naturel**, chaud, aride : change les biomes, les neiges et la banquise, jamais le relief ni les côtes |
+| Fertilité des sols | pauvre (×0.4), **normale**, riche (×1.7), toujours plafonnée à +70 % de capacité |
+| Saison de départ | **au hasard**, printemps, été, automne, hiver |
+| Durée de l'année | 10, 15, **25**, 40 min, ou figée au cœur de la saison |
+| Rigueur | aucune, douce (×0.5), **normale**, extrême (×1.5) : neige, banquise, mousson, saison sèche et tempêtes |
+| Banquise | non, **oui** |
+| Débarquements | non, **oui** ; les contingents et émissaires passent toujours par la mer |
+| Navires par faction | 1, **3**, 5, 8 en mer au même moment |
+| Tempêtes et naufrages | aucun, rares (×0.5), **normaux**, fréquents (×2) |
+| Alliances | non, **oui** |
+| Alliés maximum | 1, **2**, 3, 4 |
+| Durée d'une alliance | 90, **150**, 300 s, ou illimitée (jusqu'au duel final) |
+| Poids d'une trahison | léger (30 s, rancune ×0.5), **normal** (60 s), lourd (120 s, ×1.5) |
+| Trêves négociées | non, **oui** |
+| Croissance des troupes | 0.75×, **1×**, 1.5×, 2×, pour toutes les factions |
+| Victoire | 50, 60, 75, **90 %** des terres, ou dernière faction en vie |
+| Limite de temps | **aucune**, 5, 15, 30, 45 min de jeu : la plus grande faction l'emporte |
 
 ### Cartes
 
 | Taille | Dimensions | Nations | Tribus |
 | :--- | :---: | :---: | :---: |
-| Compacte | 660 × 424 | 9 | 36 |
-| Standard | 850 × 544 | 13 | 54 |
-| Vaste | 1100 × 704 | 18 | 76 |
+| Compacte | 850 × 544 | 13 | 54 |
+| Standard | 1100 × 704 | 18 | 76 |
+| Vaste | 1400 × 896 | 24 | 106 |
+| Immense | 1700 × 1088 | 30 | 136 |
 
 ### Terrains
 
@@ -80,6 +115,7 @@ Le coût de progression ralentit les vagues d'assaut et consomme leurs troupes. 
 | Marais | ×1.4 | ×0.65 | ×2.4 | ×0.46 | ×2.2 | 1,2 % |
 | Rivière | ×1.8 | ×1.1 | ×2.6 | ×0.52 | ×1.6 | 0 |
 | Glacier | ×1.3 | ×0.2 | ×3.4 | ×0.4 | ×4.0 | 3 % |
+| Banquise (hiver) | ×0.7 | ×0.05 | ×1.1 | ×0.75 | ×2.4 | 0,6 % |
 | Montagne | ×3.0 | ×0.55 | ×4.0 | ×0.38 | ×2.6 | 0 |
 | Sommet alpin, lac, fleuve | infranchissable | 0 | bloqué | | | |
 
@@ -108,7 +144,7 @@ Une tempête emporte 10 à 30 % des troupes d'un navire ou d'un contingent ; un 
 
 ### Saisons
 
-Une année dure 15 minutes, soit 3 min 45 s par saison. La saison d'ouverture est tirée au hasard à chaque partie (même en rejouant une graine) et annoncée au journal. Les effets montent et retombent progressivement autour du cœur de chaque saison, et dépendent du climat de chaque tuile :
+Sauf réglage contraire dans les paramètres de partie, une année dure 25 minutes, soit 6 min 15 s par saison, et la saison d'ouverture est tirée au hasard à chaque partie (même en rejouant une graine). Elle est annoncée au journal. Les effets montent et retombent progressivement autour du cœur de chaque saison, et dépendent du climat de chaque tuile :
 
 | Saison | Terres touchées | Coût de progression des vagues | Marche des colonnes | Usure /s |
 | --- | --- | --- | --- | --- |
@@ -116,7 +152,16 @@ Une année dure 15 minutes, soit 3 min 45 s par saison. La saison d'ouverture es
 | Hiver (saison sèche) | chaudes et arides | | | jusqu'à +1 % |
 | Été (mousson) | chaudes et humides (jungle, marais tropicaux) | jusqu'à ×1.5 | jusqu'à -25 % | |
 
-La neige recouvre peu à peu les terres froides en hiver et les tropiques s'assombrissent sous la mousson. Le journal annonce chaque changement de saison, et l'IA évite de s'étendre dans la neige ou la boue.
+La neige gagne tuile par tuile les terres froides en hiver et les tropiques s'assombrissent sous la mousson. Le journal annonce chaque changement de saison, et l'IA évite de s'étendre dans la neige ou la boue.
+
+### Banquise
+
+L'hiver, quelques zones abritées des mers froides gèlent peu à peu : détroits, fjords et baies d'abord, là où la glace ouvre un passage à pied ou ferme un port. Chacune prend à son propre moment, des eaux les plus froides aux plus douces, et la glace ne couvre jamais plus de 5,5 % de la mer. Les Fjords en comptent plusieurs, la Pangée quelques-unes au bord des terres polaires, les Continents une ou deux au plus ; les Archipels tropicaux ne gèlent jamais. Le grand large, les lacs et les fleuves restent libres.
+
+- **À pied sur la glace** : la banquise se traverse et s'occupe comme une terre, mais elle ne nourrit presque personne. Une expansion ne s'y aventure que si l'on vise la glace ou une terre située de l'autre côté. La glace déserte ne compte pas dans les parts de terres.
+- **Navires** : un bateau pris par le gel reste immobile et perd 0,15 % de ses hommes par seconde jusqu'au dégel. Ceux dont la route se ferme contournent la glace, ou rentrent au port le plus proche.
+- **Débâcle** : au dégel, les tuiles de glace occupées sont perdues. Une vague ou un contingent surpris sur la glace qui cède perd 35 % de ses troupes ; le reste du contingent poursuit en mer.
+- **IA** : ses nations traversent un bras de mer gelé quand elles n'ont plus de terre libre et qu'elles en voient une sur l'autre rive.
 
 ### Difficulté de l'IA
 

@@ -5,8 +5,8 @@
  */
 
 import { DX4, DY4 } from '../config/constants.js';
-import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
-import { scoreExpansionTile } from './ai-terrain.js';
+import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { findLandAcrossIce, scoreExpansionTile } from './ai-terrain.js';
 import { cancelEntityWave } from './orders.js';
 
 export function updateNationRestlessness(ent, dt) {
@@ -31,6 +31,9 @@ export function scanBorders(state, ent) {
   // Meilleure terre libre en bordure (échantillon déterministe d'une tuile sur cinq) : cap de l'expansion
   let expansionFocus = null;
   let expansionScore = -Infinity;
+  // Banquise : ni terre à prendre ni frontière, sauf si une terre libre se devine sur l'autre rive
+  let iceCrossing = null;
+  let iceBorder = 0;
 
   const minY = Math.max(0, ent.minY);
   const maxY = Math.min(height - 1, ent.maxY);
@@ -55,7 +58,13 @@ export function scanBorders(state, ent) {
         if (!isPassableTerrain(tid)) continue;
 
         const meta = getTerrainMeta(tid);
-        if (nOwner === 0) {
+        if (nOwner === 0 && tid === TERRAIN.SEA_ICE) {
+          iceBorder++;
+          if (ent.type === 'nation' && nIdx % 5 === 0) {
+            const land = findLandAcrossIce(state, nx, ny, DX4[d], DY4[d]);
+            if (land && (!iceCrossing || land.dist < iceCrossing.dist)) iceCrossing = land;
+          }
+        } else if (nOwner === 0) {
           unclaimedCount++;
           if (nIdx % 5 === 0) {
             const s = scoreExpansionTile(state, nx, ny, DX4[d], DY4[d]);
@@ -81,6 +90,7 @@ export function scanBorders(state, ent) {
     }
   }
 
+  if (unclaimedCount === 0 && iceCrossing) return { unclaimedCount: iceBorder, neighbors, expansionFocus: iceCrossing };
   return { unclaimedCount, neighbors, expansionFocus };
 }
 

@@ -22,6 +22,7 @@ import { createHoldToConfirm } from './ui/hold-to-confirm.js';
 import { createHudController } from './ui/hud.js';
 import { bindInputs, updateKeyboardPan } from './ui/input.js';
 import { createMatchLog } from './ui/match-log.js';
+import { createMatchStart } from './ui/match-start.js';
 import { createOutcomeScreen } from './ui/outcome-screen.js';
 import { createPopoversController } from './ui/popovers.js';
 import { initTitleScreen } from './ui/title-screen.js';
@@ -33,6 +34,7 @@ const renderer = new MapRenderer();
 const camera = new Camera();
 const engine = new GameEngine();
 const mapService = new MapService();
+const matchStart = createMatchStart({ app, engine, renderer, camera });
 const matchLog = createMatchLog(dom.matchLog);
 const linker = createEntityLinker({ app, camera, engine });
 const dispatches = createDispatchStack(dom.dispatchStack, linker);
@@ -62,15 +64,21 @@ function resizeCanvas() {
 
 let hud;
 let titleScreen;
+// Génération en cours : son état d'arrivée reste modifiable tant que la carte n'est pas affichée
+let pendingBuild = null;
 
 function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = false) {
   const isPolitical = engine.viewMode === 'political';
   const wasMenu = Boolean(engine.map) && engine.state === 'MENU';
+  const build = { nextState };
+  pendingBuild = build;
   renderer.beginMapLoading(app.config.size);
   mapService.requestMap(
     app.config,
     (mapData) => renderer.whenFogCovers(() => {
-      engine.loadMap(mapData, nextState, app.config.size, app.config.difficulty, app.config.playerColor);
+      if (pendingBuild === build) pendingBuild = null;
+      engine.rules = app.config.rules;
+      engine.loadMap(mapData, build.nextState, app.config.size, app.config.difficulty, app.config.playerColor);
       camera.setMapBounds(mapData);
       renderer.setMap(mapData, baseLayerKey(engine.viewMode, engine.climateLens));
       const stayedInMenu = wasMenu && engine.state === 'MENU';
@@ -87,9 +95,7 @@ function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = fal
 
       if (fitCamera) {
         if (engine.state === 'SPAWN') {
-          camera.fitMap(mapData.width, mapData.height, app.viewport.width, app.viewport.height, true, true, 1.45, false);
-          camera.fitMap(mapData.width, mapData.height, app.viewport.width, app.viewport.height, false, false, 1.25);
-          renderer.triggerSpawnReveal(engine);
+          matchStart.openSpawn({ freshMap: true });
         } else {
           camera.fitMap(
             mapData.width,
@@ -109,6 +115,13 @@ function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = fal
     syncImmediate,
     isPolitical
   );
+}
+
+// « Jouer » pendant une génération : la partie s'ouvrira sur la carte attendue, pas sur l'ancienne
+function playPendingMap() {
+  if (!pendingBuild) return false;
+  pendingBuild.nextState = 'SPAWN';
+  return true;
 }
 
 function startNewSpawnMap() {
@@ -209,9 +222,9 @@ titleScreen = initTitleScreen({
   dom,
   app,
   engine,
-  renderer,
-  camera,
+  matchStart,
   requestMapBuild,
+  playPendingMap,
   syncUIState: hud.syncUIState,
   updateHudMetrics: hud.updateHudMetrics,
 });
@@ -222,6 +235,7 @@ bindInputs({
   engine,
   renderer,
   camera,
+  matchStart,
   hud,
   popovers,
   contextMenu,

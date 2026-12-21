@@ -1,17 +1,22 @@
 /**
  * Rôle : Gestion élémentaire des entités (création, reset, possession de tuiles, stats, alertes).
- * Exports : createEntityRecord, resetEntityState, wipeEntityTiles, getTileCapWeight, assignTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
+ * Exports : getAIProfile, createEntityRecord, resetEntityState, wipeEntityTiles, getTileCapWeight, assignTile, releaseTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
  * Dépendances : src/config/factions.js, src/config/terrain.js, match-record.js.
  */
 
-import { BOT_GROWTH_MULT, brightenRGB, DIFFICULTY_PRESETS } from '../config/factions.js';
-import { FERTILITY_CAP_BONUS, getTerrainMeta } from '../config/terrain.js';
+import { brightenRGB, DIFFICULTY_PRESETS, TRIBE_VIGOR } from '../config/factions.js';
+import { FERTILITY_CAP_BONUS, getTerrainMeta, TERRAIN } from '../config/terrain.js';
 import { noteTileTransfer } from './match-record.js';
 
-export function createEntityRecord(state, { id, name, type, isPlayer = false, palette }) {
+/** Profil de difficulté d'une faction : son niveau propre (niveaux mélangés), sinon celui de la partie. */
+export function getAIProfile(state, ent) {
+  return DIFFICULTY_PRESETS[(ent && ent.aiLevel) || state.difficulty] || DIFFICULTY_PRESETS.normal;
+}
+
+export function createEntityRecord(state, { id, name, type, isPlayer = false, palette, aiLevel = null }) {
   const w = state.map.width;
   const h = state.map.height;
-  const profile = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+  const profile = getAIProfile(state, { aiLevel });
   const [openMin, openMax] = profile.openingDelay || [1.2, 2.6];
   const ent = {
     id,
@@ -50,7 +55,9 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     announcedAttacks: new Map(),
     botMaxTiles: 760 + Math.floor(state.rng() * 680),
     personality: 0.78 + state.rng() * 0.44,
+    aiLevel,
     archetype: null,
+    truceTemper: null,
     restlessness: 0,
   };
   state.entities.push(ent);
@@ -102,6 +109,36 @@ export function getTileCapWeight(map, idx) {
   return base * (1 + FERTILITY_CAP_BONUS * fert);
 }
 
+// Retire une tuile des comptes de son propriétaire
+function detachTile(prevOwner, x, y, capW, compId) {
+  prevOwner.tileCount = Math.max(0, prevOwner.tileCount - 1);
+  prevOwner.weightedTiles = Math.max(0, prevOwner.weightedTiles - capW);
+  prevOwner.sumX -= x;
+  prevOwner.sumY -= y;
+  prevOwner.labelDirty = true;
+  if (compId > 0) {
+    const prevC = prevOwner.compCounts.get(compId) || 0;
+    if (prevC <= 1) prevOwner.compCounts.delete(compId);
+    else prevOwner.compCounts.set(compId, prevC - 1);
+  }
+  if (prevOwner.tileCount > 0) {
+    prevOwner.centerX = prevOwner.sumX / prevOwner.tileCount;
+    prevOwner.centerY = prevOwner.sumY / prevOwner.tileCount;
+  }
+}
+
+// Rend une tuile à la nature (dégel de la banquise) : à appeler tant que son terrain est encore celui de la possession
+export function releaseTile(state, idx, x, y) {
+  const prevOwner = state.entityById.get(state.ownerGrid[idx]);
+  if (!prevOwner) return;
+  const compId = state.map.landComponent ? state.map.landComponent[idx] : 0;
+  detachTile(prevOwner, x, y, getTileCapWeight(state.map, idx) || 1.0, compId);
+  state.ownerGrid[idx] = 0;
+  state.frontHeat[idx] = 0;
+  state.clashGrid[idx] = 0;
+  state.markDirtyTile(x, y);
+}
+
 export function assignTile(state, idx, x, y, newOwner) {
   const prevId = state.ownerGrid[idx];
   if (prevId === newOwner.id) return;
@@ -112,22 +149,10 @@ export function assignTile(state, idx, x, y, newOwner) {
 
   if (prevId !== 0) {
     const prevOwner = state.entityById.get(prevId);
-    if (prevOwner) {
-      prevOwner.tileCount = Math.max(0, prevOwner.tileCount - 1);
-      prevOwner.weightedTiles = Math.max(0, prevOwner.weightedTiles - capW);
-      prevOwner.sumX -= x;
-      prevOwner.sumY -= y;
-      prevOwner.labelDirty = true;
-      if (compId > 0) {
-        const prevC = prevOwner.compCounts.get(compId) || 0;
-        if (prevC <= 1) prevOwner.compCounts.delete(compId);
-        else prevOwner.compCounts.set(compId, prevC - 1);
-      }
-      if (prevOwner.tileCount > 0) {
-        prevOwner.centerX = prevOwner.sumX / prevOwner.tileCount;
-        prevOwner.centerY = prevOwner.sumY / prevOwner.tileCount;
-      }
-    }
+    if (prevOwner) detachTile(prevOwner, x, y, capW, compId);
+  } else if (state.map.terrain[idx] === TERRAIN.SEA_ICE) {
+    // Seule la banquise occupée compte dans les parts de terres : la glace déserte ne dilue pas les conquêtes
+    state.map.totalPassableLand++;
   }
 
   state.ownerGrid[idx] = newOwner.id;
@@ -172,8 +197,8 @@ export function recomputeEntityStats(state, ent) {
   const lowBoost = ratio < 0.22 ? 0.3 * (1 - ratio / 0.22) + 0.08 : 0;
   ent.growthEfficiency = Math.min(1, bell + lowBoost);
 
-  // Symétrie stricte : joueur et toutes les nations IA partagent exactement 1.0x
-  const mult = isBot ? BOT_GROWTH_MULT : 1.0;
+  // Symétrie stricte : joueur et toutes les nations IA partagent exactement le même multiplicateur
+  const mult = (isBot ? TRIBE_VIGOR[state.rules.tribeVigor].growth : 1.0) * state.rules.growth;
 
   let effectiveFronts = 0;
   for (let i = 0; i < ent.waves.length; i++) {
@@ -209,7 +234,7 @@ export function recordIncomingAttack(state, defender, attacker, fx, fy) {
   if (defender.type === 'bot') {
     reactDelayTicks = 24 + Math.floor(state.rng() * 30);
   } else {
-    const profile = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+    const profile = getAIProfile(state, defender);
     const distracted = defender.waves.some(
       (w) => w.targetOwnerId !== 0 && w.targetOwnerId !== attacker.id
     );

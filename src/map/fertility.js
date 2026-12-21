@@ -1,10 +1,11 @@
 /**
  * Rôle : Fertilité des sols par tuile (0 à 255) : plaines alluviales et deltas le long de l'eau douce, terres arrosées par la pluie.
  * Exports : computeFertility.
- * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/noise.js.
+ * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Fertilité des sols), src/config/terrain.js, src/core/noise.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
+import { SOIL_YIELDS } from '../config/map-presets.js';
 import { TERRAIN } from '../config/terrain.js';
 import { smoothstep } from '../core/noise.js';
 
@@ -33,7 +34,8 @@ function isFreshWater(tid) {
   return tid === TERRAIN.RIVER || tid === TERRAIN.LAKE || tid === TERRAIN.FLEUVE;
 }
 
-export function computeFertility({ width, height, terrain, temperature, moisture, queue }) {
+export function computeFertility({ width, height, terrain, temperature, moisture, soil, queue }) {
+  const soilYield = SOIL_YIELDS[soil] ?? 1;
   const size = width * height;
   const dist = new Uint8Array(size).fill(255);
   let head = 0;
@@ -72,7 +74,7 @@ export function computeFertility({ width, height, terrain, temperature, moisture
     const flood = d === 255 ? 0 : Math.pow(1 - d / (FLOOD_REACH + 1), 1.3) * SOIL[tid];
     const m = moisture[i];
     const rain = RAINFED[tid] * smoothstep(0.32, 0.55, m) * (1 - smoothstep(0.78, 0.95, m));
-    const f = Math.max(flood, rain) * growing;
+    const f = Math.max(flood, rain) * growing * soilYield;
     fertility[i] = Math.min(255, Math.round(f * 255));
   }
   return fertility;

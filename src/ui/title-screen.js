@@ -1,7 +1,7 @@
 /**
- * Rôle : Contrôleurs de l'écran titre (version et notes de version, géographie, taille, difficulté IA, couleur joueur, graine et bouton Jouer).
+ * Rôle : Contrôleurs de l'écran titre (version et notes de version, géographie, taille, difficulté IA, couleur joueur, graine, paramètres de partie et bouton Jouer).
  * Exports : initTitleScreen.
- * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/ui/sliding-pill.js, src/ui/patch-notes.js.
+ * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/state/match-rules.js, src/ui/sliding-pill.js, src/ui/patch-notes.js, src/ui/match-settings.js.
  */
 
 import { DIFF_ORDER, GAME_VERSION, SIZE_ORDER } from '../config/constants.js';
@@ -16,15 +16,17 @@ import { MAP_PRESETS } from '../config/map-presets.js';
 import { attachSlidingPill } from './sliding-pill.js';
 import { randomSeedString } from '../core/noise.js';
 import { saveMenuSettings } from '../state/app-store.js';
+import { shapesSameMap } from '../state/match-rules.js';
+import { initMatchSettings } from './match-settings.js';
 import { initPatchNotes } from './patch-notes.js';
 
 export function initTitleScreen({
   dom,
   app,
   engine,
-  renderer,
-  camera,
+  matchStart,
   requestMapBuild,
+  playPendingMap,
   syncUIState,
   updateHudMetrics,
 }) {
@@ -38,7 +40,7 @@ export function initTitleScreen({
   }
 
   function updateDifficultyHint() {
-    const counts = computeFactionCounts(app.config.size, app.config.difficulty);
+    const counts = computeFactionCounts(app.config.size, app.config.rules);
     const preset = MAP_PRESETS[app.config.size] || MAP_PRESETS.standard;
     const diff = DIFFICULTY_PRESETS[app.config.difficulty] || DIFFICULTY_PRESETS.normal;
     dom.sizeValueEl.textContent = preset.label;
@@ -138,6 +140,15 @@ export function initTitleScreen({
   syncSeedInputWidth();
   updateDifficultyHint();
   populatePlayerColorPicker();
+  const matchSettings = initMatchSettings({
+    dom,
+    app,
+    onChange: (previous) => {
+      saveMenuSettings(app.config);
+      updateDifficultyHint();
+      if (!shapesSameMap(previous, app.config.rules)) requestMapBuild('MENU', true);
+    },
+  });
 
   dom.atlasTabGroups.forEach((group) => {
     group.querySelectorAll('.atlas-tab').forEach((b) => {
@@ -162,6 +173,7 @@ export function initTitleScreen({
     app.config.size = SIZE_ORDER[(idx + 1) % SIZE_ORDER.length];
     saveMenuSettings(app.config);
     updateDifficultyHint();
+    matchSettings.sync();
     requestMapBuild('MENU', true);
   });
 
@@ -208,14 +220,18 @@ export function initTitleScreen({
   });
 
   dom.btnPlay.addEventListener('click', () => {
+    if (playPendingMap()) {
+      matchSettings.close();
+      return;
+    }
     if (!engine.map) return;
+    matchSettings.close();
     engine.sizeKey = app.config.size;
+    engine.rules = app.config.rules;
     engine.setDifficulty(app.config.difficulty);
     engine.setPlayerColor(app.config.playerColor);
     engine.setState('SPAWN');
-    renderer.updateTerritoryOverlay(engine);
-    renderer.triggerSpawnReveal(engine);
-    camera.fitMap(engine.map.width, engine.map.height, app.viewport.width, app.viewport.height, false, false, 1.45);
+    matchStart.openSpawn();
     syncUIState();
     updateHudMetrics();
   });

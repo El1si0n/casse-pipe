@@ -27,6 +27,8 @@ export class NavalGrid {
     this.anchorX = new Uint16Array(cSize);
     this.anchorY = new Uint16Array(cSize);
     this.oceanComp = new Uint16Array(cSize);
+    this.links = new Uint8Array(cSize);
+    this._queue = new Int32Array(cSize);
 
     this._landVisit = new Uint32Array(this.width * this.height);
     this._landStamp = 1;
@@ -35,13 +37,31 @@ export class NavalGrid {
   }
 
   _buildCoarseGrid() {
-    const { width, height, terrain, coastDist } = this.map;
-    const { cw, ch, nav, coastPenalty, seaCost, anchorX, anchorY, oceanComp } = this;
+    this._measureCells(0, 0, this.cw - 1, this.ch - 1);
+    this._linkCells(0, 0, this.cw - 1, this.ch - 1);
+    this._floodBasins();
+  }
 
-    for (let cy = 0; cy < ch; cy++) {
+  /** Recalcule la grille dans un rectangle de tuiles seulement (gel ou dégel d'une zone), puis les bassins. */
+  refreshArea(minX, minY, maxX, maxY) {
+    const cx0 = Math.max(0, Math.floor(minX / CELL_STEP));
+    const cy0 = Math.max(0, Math.floor(minY / CELL_STEP));
+    const cx1 = Math.min(this.cw - 1, Math.floor(maxX / CELL_STEP));
+    const cy1 = Math.min(this.ch - 1, Math.floor(maxY / CELL_STEP));
+    this._measureCells(cx0, cy0, cx1, cy1);
+    this._linkCells(Math.max(0, cx0 - 1), Math.max(0, cy0 - 1), Math.min(this.cw - 1, cx1 + 1), Math.min(this.ch - 1, cy1 + 1));
+    this._floodBasins();
+  }
+
+  // Navigabilité, ancrage et coût de chaque cellule d'un rectangle de cellules (bornes incluses)
+  _measureCells(cx0, cy0, cx1, cy1) {
+    const { width, height, terrain, coastDist } = this.map;
+    const { cw, nav, coastPenalty, seaCost, anchorX, anchorY } = this;
+
+    for (let cy = cy0; cy <= cy1; cy++) {
       const y0 = cy * CELL_STEP;
       const y1 = Math.min(height, y0 + CELL_STEP);
-      for (let cx = 0; cx < cw; cx++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
         const x0 = cx * CELL_STEP;
         const x1 = Math.min(width, x0 + CELL_STEP);
 
@@ -76,11 +96,41 @@ export class NavalGrid {
           anchorY[cIdx] = by;
           coastPenalty[cIdx] = bestCd <= 1 ? 0.55 : bestCd === 2 ? 0.2 : 0;
           seaCost[cIdx] = slowSum / oceanPixels;
+        } else {
+          nav[cIdx] = 0;
+          anchorX[cIdx] = 0;
+          anchorY[cIdx] = 0;
+          coastPenalty[cIdx] = 0;
+          seaCost[cIdx] = 1;
         }
       }
     }
+  }
 
-    const queue = new Int32Array(cw * ch);
+  // Passages ouverts en ligne droite vers les quatre cellules voisines (un bit par direction)
+  _linkCells(cx0, cy0, cx1, cy1) {
+    const { cw, ch, nav, anchorX, anchorY, links } = this;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const cur = cy * cw + cx;
+        let bits = 0;
+        for (let d = 0; nav[cur] && d < 4; d++) {
+          const nx = cx + DX4[d];
+          const ny = cy + DY4[d];
+          if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
+          const nIdx = ny * cw + nx;
+          if (nav[nIdx] && this.lineIsOcean(anchorX[cur], anchorY[cur], anchorX[nIdx], anchorY[nIdx])) bits |= 1 << d;
+        }
+        links[cur] = bits;
+      }
+    }
+  }
+
+  // Bassins navigables : cellules reliées de proche en proche
+  _floodBasins() {
+    const { cw, ch, nav, oceanComp, links } = this;
+    const queue = this._queue;
+    oceanComp.fill(0);
     let compId = 0;
 
     for (let i = 0; i < cw * ch; i++) {
@@ -93,19 +143,11 @@ export class NavalGrid {
 
       while (head < tail) {
         const cur = queue[head++];
-        const cx = cur % cw;
-        const cy = (cur / cw) | 0;
-        const ax = anchorX[cur];
-        const ay = anchorY[cur];
-
-        for (let d = 0; d < 4; d++) {
-          const nx = cx + DX4[d];
-          const ny = cy + DY4[d];
-          if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
-          const nIdx = ny * cw + nx;
-          if (!nav[nIdx] || oceanComp[nIdx] !== 0) continue;
-          if (!this.lineIsOcean(ax, ay, anchorX[nIdx], anchorY[nIdx])) continue;
-
+        const bits = links[cur];
+        for (let d = 0; bits !== 0 && d < 4; d++) {
+          if ((bits & (1 << d)) === 0) continue;
+          const nIdx = cur + DY4[d] * cw + DX4[d];
+          if (oceanComp[nIdx] !== 0) continue;
           oceanComp[nIdx] = compId;
           queue[tail++] = nIdx;
         }

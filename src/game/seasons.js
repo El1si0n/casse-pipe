@@ -1,12 +1,12 @@
 /**
  * Rôle : Cycle des saisons : intensité de l'hiver, des pluies tropicales et de la saison sèche, effets par tuile et annonces au journal.
- * Exports : pickOpeningSeasonPhase, computeSeasonState, updateSeason, seasonalMoveMult, seasonalMarchMult, seasonalAttrition, tileSeasonExposure.
+ * Exports : openSeason, computeSeasonState, updateSeason, seasonalMoveMult, seasonalMarchMult, seasonalAttrition, tileSeasonExposure.
  * Dépendances : src/config/seasons.js, src/config/terrain.js, src/core/noise.js.
  */
 
 import {
   DRY_SEASON_ATTRITION, MONSOON_MARCH_PENALTY, MONSOON_MOVE_PENALTY, SEASON_LENGTH, SEASON_PEAK_HALF_WIDTH,
-  SEASON_START_PHASE, SEASONS,
+  SEASON_SEVERITY, SEASON_START_PHASE, SEASONS,
   WINTER_ATTRITION, WINTER_MARCH_PENALTY, WINTER_MOVE_PENALTY,
 } from '../config/seasons.js';
 import { TERRAIN } from '../config/terrain.js';
@@ -22,25 +22,38 @@ function seasonalPeak(phase, center) {
   return 0.5 + 0.5 * Math.cos((Math.PI * d) / SEASON_PEAK_HALF_WIDTH);
 }
 
-// Point de l'année où s'ouvre la partie : saison tirée au hasard, hors du PRNG de la carte
+// Point de l'année où s'ouvre la partie : saison choisie, ou tirée au hasard hors du PRNG de la carte
 // (Math.random) pour ne décaler ni la génération ni la simulation d'une graine
-export function pickOpeningSeasonPhase() {
-  const index = Math.floor(Math.random() * SEASONS.length);
-  return (index / SEASONS.length + SEASON_START_PHASE) % 1;
+function pickOpeningPhase(rules) {
+  const chosen = SEASONS.findIndex((s) => s.key === rules.startSeason);
+  const index = chosen >= 0 ? chosen : Math.floor(Math.random() * SEASONS.length);
+  // Année figée : la partie reste au cœur de sa saison
+  const offset = rules.yearMinutes === 'frozen' ? 0.5 / SEASONS.length : SEASON_START_PHASE;
+  return (index / SEASONS.length + offset) % 1;
+}
+
+/** Fixe la saison d'ouverture dès le placement de la capitale ; son annonce attend le début de la partie. */
+export function openSeason(state) {
+  state.seasonStartPhase = pickOpeningPhase(state.rules);
+  state.season = computeSeasonState(0, state.seasonStartPhase, state.rules);
+  state.seasonAnnounced = -1;
 }
 
 // État pur de la saison à un instant donné de la partie, depuis la phase d'ouverture
-export function computeSeasonState(elapsedSeconds, startPhase = SEASON_START_PHASE) {
-  const yearPhase = (startPhase + elapsedSeconds / (SEASON_LENGTH * SEASONS.length)) % 1;
+export function computeSeasonState(elapsedSeconds, startPhase = SEASON_START_PHASE, rules = null) {
+  const minutes = rules ? rules.yearMinutes : (SEASON_LENGTH * SEASONS.length) / 60;
+  const elapsedYears = minutes === 'frozen' ? 0 : elapsedSeconds / (minutes * 60);
+  const force = rules ? SEASON_SEVERITY[rules.severity] : 1;
+  const yearPhase = (startPhase + elapsedYears) % 1;
   const index = Math.min(SEASONS.length - 1, Math.floor(yearPhase * SEASONS.length));
-  const winter = seasonalPeak(yearPhase, 0.875);
+  const winter = seasonalPeak(yearPhase, 0.875) * force;
   return {
     index,
     name: SEASONS[index].name,
     key: SEASONS[index].key,
     progress: yearPhase * SEASONS.length - index,
     winter,
-    monsoon: seasonalPeak(yearPhase, 0.375),
+    monsoon: seasonalPeak(yearPhase, 0.375) * force,
     // La saison sèche des tropiques coïncide avec l'hiver des latitudes moyennes
     drought: winter,
   };
@@ -124,10 +137,11 @@ function measureClimateShares(map) {
   return { cold: cold / n, wet: wet / n, arid: arid / n };
 }
 
-function seasonMessage(key, shares) {
-  const cold = shares.cold > 0.08;
-  const wet = shares.wet > 0.08;
-  const arid = shares.arid > 0.05;
+// harsh = false (rigueur nulle) : la saison change de nom sans aucun effet à annoncer
+function seasonMessage(key, shares, harsh) {
+  const cold = harsh && shares.cold > 0.08;
+  const wet = harsh && shares.wet > 0.08;
+  const arid = harsh && shares.arid > 0.05;
   if (key === 'winter') {
     if (cold) return "L'hiver s'installe : offensives ralenties et troupes usées dans les terres froides";
     if (arid) return 'La saison sèche commence : les colonnes souffrent dans les terres arides';
@@ -143,11 +157,11 @@ function seasonMessage(key, shares) {
 
 // Avance la saison de la partie et annonce au journal la saison d'ouverture puis chaque changement (sans dépêche)
 export function updateSeason(state, toast) {
-  if (state.seasonStartPhase === null) state.seasonStartPhase = pickOpeningSeasonPhase();
-  const next = computeSeasonState(state.elapsedSeconds, state.seasonStartPhase);
-  const prev = state.season;
+  if (state.seasonStartPhase === null) openSeason(state);
+  const next = computeSeasonState(state.elapsedSeconds, state.seasonStartPhase, state.rules);
   state.season = next;
-  if (state.state !== 'PLAYING' || (prev && prev.index === next.index)) return;
+  if (state.state !== 'PLAYING' || state.seasonAnnounced === next.index) return;
+  state.seasonAnnounced = next.index;
   if (!state.seasonShares) state.seasonShares = measureClimateShares(state.map);
-  toast(seasonMessage(next.key, state.seasonShares), { logOnly: true, scope: 'world' });
+  toast(seasonMessage(next.key, state.seasonShares, state.rules.severity !== 'none'), { logOnly: true, scope: 'world' });
 }

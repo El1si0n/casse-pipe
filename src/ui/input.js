@@ -1,7 +1,7 @@
 /**
  * Rôle : Gestion des entrées souris (dont suivi menu et appui long sur pastille de front), molette, menu contextuel, redimensionnement et clavier (dont Maj+V).
  * Exports : bindInputs, updateKeyboardPan.
- * Dépendances : src/config/constants.js (écouteurs DOM).
+ * Dépendances : src/config/constants.js (écouteurs DOM), match-start.js (reçu en paramètre).
  */
 
 import { FRONT_STOP_HOLD_MS, SPEED_STEPS } from '../config/constants.js';
@@ -17,7 +17,7 @@ function wheelDeltaPixels(e) {
   return e.deltaY;
 }
 
-export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, contextMenu, resizeCanvas, newMapKey, onToggleMute }) {
+export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud, popovers, contextMenu, resizeCanvas, newMapKey, onToggleMute }) {
   const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   function resetMenuLook() {
@@ -145,13 +145,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
     const world = camera.screenToWorld(e.clientX, e.clientY, app.viewport.width, app.viewport.height);
     if (engine.state === 'SPAWN') {
       if (engine.spawnAt(world.x, world.y)) {
-        renderer.updateTerritoryOverlay(engine);
-        camera.flyTo(
-          engine.player.labelX,
-          engine.player.labelY,
-          Math.max(camera.zoom * 1.24, 3.0),
-          0.95
-        );
+        matchStart.flyToCapital();
         hud.syncUIState();
         hud.updateHudMetrics();
       }

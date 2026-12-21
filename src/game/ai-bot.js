@@ -1,9 +1,10 @@
 /**
- * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion vers les bonnes terres, escarmouches).
+ * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion vers les bonnes terres, raids selon leur vigueur).
  * Exports : thinkBot.
- * Dépendances : ai-borders.js, ai-profiles.js, ai-terrain.js, orders.js.
+ * Dépendances : src/config/factions.js, ai-borders.js, ai-profiles.js, ai-terrain.js, orders.js.
  */
 
+import { TRIBE_RAID_GRACE, TRIBE_VIGOR } from '../config/factions.js';
 import {
   abortDistractingOffensives,
   collectActiveThreats,
@@ -15,6 +16,7 @@ import { isTerrainMisread, terrainJudgment, terrainShield } from './ai-terrain.j
 import { launchEntityAttack } from './orders.js';
 
 export function thinkBot(state, bot) {
+  const vigor = TRIBE_VIGOR[state.rules.tribeVigor];
   const judgment = terrainJudgment(null);
   let capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
 
@@ -58,21 +60,22 @@ export function thinkBot(state, bot) {
   if (bot.waves.length >= 1 || capRatio < 0.28 || bot.troops < 95) return;
 
   const scan = scanBorders(state, bot);
-  if (scan.unclaimedCount > 0 && bot.tileCount < bot.botMaxTiles) {
+  if (scan.unclaimedCount > 0 && bot.tileCount < bot.botMaxTiles * vigor.expansion) {
     const ratio = snapAttackRatio(capRatio > 0.56 ? 0.3 : 0.25, 0.15, 0.35);
     const focus = isTerrainMisread(state, judgment) ? null : scan.expansionFocus;
     launchEntityAttack(state, bot, 0, focus ? focus.x : -1, focus ? focus.y : -1, ratio);
     return;
   }
 
-  if (capRatio >= 0.62 && bot.troops >= 900) {
+  if (vigor.raidRatio > 0 && capRatio >= 0.62 && bot.troops >= 900) {
+    const raidsNations = vigor.raidsNations && state.elapsedSeconds >= TRIBE_RAID_GRACE;
     let bestBotId = 0;
     let bestBotInfo = null;
-    let bestRatio = 1.45;
+    let bestRatio = vigor.raidRatio;
     for (const [neighborId, info] of scan.neighbors.entries()) {
       if (info.count < 4) continue;
       const target = state.getEntity(neighborId);
-      if (!target || !target.alive || target.type !== 'bot') continue;
+      if (!target || !target.alive || (target.type !== 'bot' && !raidsNations)) continue;
       const tr = bot.troops / Math.max(180, target.troops);
       if (tr > bestRatio) {
         bestRatio = tr;

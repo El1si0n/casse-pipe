@@ -134,7 +134,8 @@ export function createHudController({
         const parts = ['Bateau'];
         if (isFriendly) {
           parts.push(formatTroops(hoveredShip.troops));
-          if (hoveredShip.returning) parts.push('retour au port');
+          if (hoveredShip.icebound) parts.push('pris dans les glaces');
+          else if (hoveredShip.returning) parts.push('retour au port');
           else if (targetEnt) parts.push(`vers ${targetEnt.name}`);
         }
         dom.inspectorSwatch.style.background = hoveredShip.palette.hex;
@@ -198,7 +199,7 @@ export function createHudController({
         } else {
           const dip = engine.inspectDiplomacyTarget(ownerEnt.id);
           if (dip.eligible) {
-            if (dip.allied) parts.push(`Allié ${formatClock(dip.allianceRemaining)}`);
+            if (dip.allied) parts.push(Number.isFinite(dip.allianceRemaining) ? `Allié ${formatClock(dip.allianceRemaining)}` : 'Allié');
             else if (dip.truceRemaining > 0) parts.push(`Trêve ${Math.ceil(dip.truceRemaining)}s`);
             else parts.push(dip.attitudeLabel);
             if (dip.betrayalMarkKind === 'betrayal') parts.push('Vous a trahi');
@@ -249,11 +250,13 @@ export function createHudController({
     if (engine.state !== 'PLAYING' || !engine.player) return;
 
     const p = engine.player;
-    dom.timerReadout.textContent = formatClock(engine.elapsedSeconds);
+    const limit = engine.rules.timeLimit;
+    const clock = formatClock(engine.elapsedSeconds);
+    dom.timerReadout.textContent = limit === 'none' ? clock : `${clock} / ${formatClock(limit * 60)}`;
     const season = engine.season || computeSeasonState(0);
     if (dom.seasonReadout.textContent !== season.name) {
       dom.seasonReadout.textContent = season.name;
-      dom.seasonReadout.title = SEASON_HINTS[season.key];
+      dom.seasonReadout.title = engine.rules.severity === 'none' ? 'Saison en cours' : SEASON_HINTS[season.key];
     }
     dom.seasonReadout.style.setProperty('--season-progress', season.progress.toFixed(3));
     dom.dockTroops.textContent = formatTroops(p.troops);

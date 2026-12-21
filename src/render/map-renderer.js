@@ -313,7 +313,7 @@ export class MapRenderer {
           if (contextMarker) {
             renderContextReticle(ctx, viewWidth, viewHeight, camera, contextMarker);
           }
-          this.frontPosCache = renderFrontlineReadouts(
+          renderFrontlineReadouts(
             ctx,
             viewWidth,
             viewHeight,

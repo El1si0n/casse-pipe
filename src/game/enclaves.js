@@ -1,11 +1,11 @@
 /**
- * Rôle : Absorption d'enclaves intérieures, annexion par encerclement, éliminations et fin de partie.
+ * Rôle : Absorption d'enclaves intérieures, annexion par encerclement, éliminations et fin de partie (part des terres, dernière faction, limite de temps).
  * Exports : handleElimination, captureAdjacentEnclaves, tryAnnexEncircledPocket, checkMatchOutcome.
  * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, match-report.js.
  */
 
-import { DX4, DY4, MAX_INLAND_ENCLAVE, VICTORY_LAND_RATIO } from '../config/constants.js';
-import { isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
+import { DX4, DY4, MAX_INLAND_ENCLAVE } from '../config/constants.js';
+import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity, clearEntityDiplomacy } from '../state/diplomacy-store.js';
 import { assignTile } from '../state/entity-store.js';
 import { recordElimination } from './match-report.js';
@@ -82,6 +82,7 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
     const sOwner = owner[sIdx];
     if (sOwner === attacker.id || !isPassableTerrain(terrain[sIdx])) continue;
     if (sOwner !== 0 && !attackable(sOwner)) continue;
+    if (terrain[sIdx] === TERRAIN.SEA_ICE) continue;
     if (visit[sIdx] > baseStamp) continue;
 
     state._enclaveStamp++;
@@ -104,8 +105,8 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
         const nIdx = ny * width + nx;
         const nTid = terrain[nIdx];
-        // Les têtes de pont côtières ouvertes sur l'océan ne sont jamais supprimées
-        if (isNavigableOcean(nTid)) {
+        // Les têtes de pont côtières ouvertes sur l'océan, même gelé, ne sont jamais supprimées
+        if (isNavigableOcean(nTid) || nTid === TERRAIN.SEA_ICE) {
           escaped = true;
           break;
         }
@@ -175,6 +176,7 @@ export function tryAnnexEncircledPocket(state, defender, attacker, toast) {
         const nIdx = ny * width + nx;
         const nOwner = owner[nIdx];
         if (nOwner === defender.id || !isPassableTerrain(terrain[nIdx])) continue;
+        if (nOwner === 0 && terrain[nIdx] === TERRAIN.SEA_ICE) continue;
         if (nOwner !== attacker.id) return false;
       }
     }
@@ -189,21 +191,35 @@ export function tryAnnexEncircledPocket(state, defender, attacker, toast) {
   return true;
 }
 
-export function checkMatchOutcome(state, onOutcome) {
+// reason : 'time' (temps écoulé), 'rival' (seuil atteint par une autre faction) ou null
+function endMatch(state, outcome, onOutcome, reason = null) {
+  state.matchOutcome = outcome;
+  state.endReason = reason;
+  if (onOutcome) onOutcome(outcome);
+}
+
+// Part des terres et dernière faction ne changent qu'avec les tuiles (tilesChanged) ; le chrono se lit à chaque tick
+export function checkMatchOutcome(state, tilesChanged, onOutcome) {
   if (state.matchOutcome !== null || state.outcomeDismissed) return;
+  const { victoryShare, timeLimit } = state.rules;
+  const timeUp = timeLimit !== 'none' && state.elapsedSeconds >= timeLimit * 60;
+  if (!tilesChanged && !timeUp) return;
 
   if (!state.player.alive) {
-    state.matchOutcome = 'defeat';
-    if (onOutcome) onOutcome('defeat');
+    endMatch(state, 'defeat', onOutcome);
     return;
   }
 
-  const landPct =
-    state.map.totalPassableLand > 0 ? state.player.tileCount / state.map.totalPassableLand : 0;
+  const land = state.map.totalPassableLand;
+  const holdsShare = (ent) => victoryShare !== 'last' && land > 0 && ent.tileCount / land >= victoryShare;
+  const leader = state.getEntity(state.leaderId);
   const aliveOthers = state.entities.filter((e) => e.alive && !e.isPlayer).length;
 
-  if (landPct >= VICTORY_LAND_RATIO || aliveOthers === 0) {
-    state.matchOutcome = 'victory';
-    if (onOutcome) onOutcome('victory');
+  if (holdsShare(state.player) || aliveOthers === 0) {
+    endMatch(state, 'victory', onOutcome);
+  } else if (leader && holdsShare(leader)) {
+    endMatch(state, 'defeat', onOutcome, 'rival');
+  } else if (timeUp) {
+    endMatch(state, state.leaderId === state.player.id ? 'victory' : 'defeat', onOutcome, 'time');
   }
 }

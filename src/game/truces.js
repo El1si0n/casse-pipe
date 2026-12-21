@@ -5,7 +5,7 @@
  */
 
 import {
-  REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_DURATION, TRUCE_LEDGER_HALFLIFE, TRUCE_WAR_MEMORY,
+  REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_DURATION, TRUCE_LEDGER_HALFLIFE, TRUCE_TEMPERS, TRUCE_WAR_MEMORY,
 } from '../config/diplomacy.js';
 import {
   adjustRelation, areAllied, dirKey, findEmissary, getRelation, getTruce, getWarLedger,
@@ -56,7 +56,7 @@ export function decayWarLedgers(state) {
 
 // Une trêve se négocie pendant une guerre ouverte ou dans les 30 s qui suivent les derniers combats.
 export function isTruceContext(state, a, b) {
-  if (!isDiplomaticNation(a) || !isDiplomaticNation(b) || a.id === b.id) return false;
+  if (!state.rules.truces || !isDiplomaticNation(a) || !isDiplomaticNation(b) || a.id === b.id) return false;
   const dip = state.diplomacy;
   if (areAllied(dip, a.id, b.id) || getTruce(dip, a.id, b.id, state.elapsedSeconds)) return false;
   if (isActivelyAtWar(a, b)) return true;
@@ -74,16 +74,17 @@ function chanceLabel(chance) {
 
 /**
  * Ce que la cible pense d'une trêve demandée par proposer : qui gagne la guerre, épuisement, autres fronts,
- * lassitude, confiance et tempérament. Retourne { chance, score, label, reason }.
+ * lassitude, confiance, tempérament et fierté. Retourne { chance, wish, score, label, reason } :
+ * wish est son envie de paix, chance sa probabilité d'accepter une fois la demande reçue.
  */
 export function evaluateTruceAcceptance(state, proposer, target, badFaith = false) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
   if (!isTruceContext(state, proposer, target)) {
-    return { chance: 0, score: -999, label: 'Paix', reason: `Aucune guerre en cours avec ${target ? target.name : 'cette nation'}` };
+    return { chance: 0, wish: 0, score: -999, label: 'Paix', reason: `Aucune guerre en cours avec ${target ? target.name : 'cette nation'}` };
   }
   if (badFaith) {
-    return { chance: 0, score: -999, label: 'Refus', reason: `${target.name} refuse la trêve : vous attaquez pendant les pourparlers` };
+    return { chance: 0, wish: 0, score: -999, label: 'Refus', reason: `${target.name} refuse la trêve : vous attaquez pendant les pourparlers` };
   }
 
   const factors = [];
@@ -128,6 +129,10 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
   if (target.archetype && AI_ARCHETYPES[target.archetype]) temper += AI_ARCHETYPES[target.archetype].diplomacyBias * 0.8;
   add(temper, `${target.name} veut en découdre`);
 
+  // Fierté : une nation fière ne traite qu'aux abois, et encore rarement
+  const pride = TRUCE_TEMPERS[target.truceTemper];
+  if (pride) add(-pride.resolve, target.truceTemper === 'proud' ? `${target.name} refuse de plier, par fierté` : null);
+
   let score = -4;
   let worst = null;
   for (let i = 0; i < factors.length; i++) {
@@ -135,9 +140,10 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
     score += f.value;
     if (f.reason && f.value < 0 && (!worst || f.value < worst.value)) worst = f;
   }
-  const chance = Math.max(0, Math.min(1, (score + 10) / 30));
+  const wish = Math.max(0, Math.min(1, (score + 10) / 30));
+  const chance = pride ? wish * pride.acceptMult : wish;
   const reason = worst ? `Trêve refusée : ${worst.reason}` : `${target.name} a décliné la trêve`;
-  return { chance, score, label: chanceLabel(chance), reason };
+  return { chance, wish, score, label: chanceLabel(chance), reason };
 }
 
 // État du bouton « Demander une trêve » pour le joueur face à target.

@@ -1,17 +1,32 @@
 /**
  * Rôle : Synthèse des résumés tactiques nets (différence de troupes par secteur) impliquant le joueur.
  * Exports : getPlayerFronts.
- * Dépendances : src/game/frontiers.js.
+ * Dépendances : src/game/front-sectors.js.
  */
 
-import { assignWaveToSector, getCanonicalSectors } from './frontiers.js';
+import { assignWaveToSector, getCanonicalSectors, getTrackedSectors } from './front-sectors.js';
 
 const MIN_FRONT_TROOPS = 1.5;
+
+// Les secteurs du dernier tick servent tels quels (étiquettes et combats parlent du même front),
+// sauf si un ordre vient d'ouvrir une offensive que la simulation n'a pas encore rattachée.
+function resolveSectors(state, player, enemy, playerWaves, enemyWaves) {
+  const tracked = getTrackedSectors(state, player, enemy);
+  if (tracked) {
+    const sectorOf = (w) => tracked.sectors.findIndex((s) => s.id === w.sectorId);
+    if (playerWaves.every((w) => sectorOf(w) >= 0) && enemyWaves.every((w) => sectorOf(w) >= 0)) {
+      return { sectors: tracked.sectors, sectorOf };
+    }
+  }
+  const { sectors, aIsSideA } = getCanonicalSectors(state, player, enemy);
+  const sectorOf = (w, isPlayer) =>
+    assignWaveToSector(w, sectors, isPlayer ? aIsSideA : !aIsSideA, state.map.width);
+  return { sectors, sectorOf };
+}
 
 export function getPlayerFronts(state) {
   if (!state.player || !state.player.alive || !state.map) return [];
   const player = state.player;
-  const mapWidth = state.map.width;
   const results = [];
   const combatByEnemy = new Map();
   let waveSig = player.waves.length * 131 + Math.round(player.troops);
@@ -61,30 +76,29 @@ export function getPlayerFronts(state) {
   }
 
   for (const { enemy, playerWaves, enemyWaves } of combatByEnemy.values()) {
-    const { sectors, aIsSideA } = getCanonicalSectors(state, player, enemy);
+    const { sectors, sectorOf } = resolveSectors(state, player, enemy, playerWaves, enemyWaves);
     if (sectors.length === 0) continue;
 
     const buckets = [];
     for (let s = 0; s < sectors.length; s++) {
-      buckets.push({ playerWave: 0, enemyWave: 0, playerWaveId: null, playerWaveIds: [], inClash: false });
+      buckets.push({ playerWave: 0, enemyWave: 0, playerWaveId: null, playerWaveIds: [], firstWaveId: 0 });
     }
 
     for (let i = 0; i < playerWaves.length; i++) {
       const pw = playerWaves[i];
-      const sIdx = assignWaveToSector(pw, sectors, aIsSideA, mapWidth);
+      const sIdx = sectorOf(pw, true);
       if (sIdx < 0) continue;
       buckets[sIdx].playerWave += pw.remainingTroops;
       if (buckets[sIdx].playerWaveId === null) buckets[sIdx].playerWaveId = pw.id;
       buckets[sIdx].playerWaveIds.push(pw.id);
-      if (pw.inClash) buckets[sIdx].inClash = true;
     }
 
     for (let i = 0; i < enemyWaves.length; i++) {
       const ew = enemyWaves[i];
-      const sIdx = assignWaveToSector(ew, sectors, !aIsSideA, mapWidth);
+      const sIdx = sectorOf(ew, false);
       if (sIdx < 0) continue;
       buckets[sIdx].enemyWave += ew.remainingTroops;
-      if (ew.inClash) buckets[sIdx].inClash = true;
+      if (!buckets[sIdx].firstWaveId) buckets[sIdx].firstWaveId = ew.id;
     }
 
     for (let s = 0; s < sectors.length; s++) {
@@ -102,7 +116,7 @@ export function getPlayerFronts(state) {
 
       results.push({
         type: 'combat',
-        key: `${enemy.id}:${s}`,
+        key: sectors[s].id ? `${enemy.id}:${sectors[s].id}` : `${enemy.id}:v${b.playerWaveId || b.firstWaveId}`,
         enemyId: enemy.id,
         enemyName: enemy.name,
         enemyColor: enemy.palette.hex,
@@ -116,6 +130,7 @@ export function getPlayerFronts(state) {
         status,
         anchorX: sectors[s].x + 0.5,
         anchorY: sectors[s].y + 0.5,
+        points: sectors[s].points,
       });
     }
   }

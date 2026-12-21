@@ -1,7 +1,7 @@
 /**
  * Rôle : Onglet Évolution des statistiques (barre d'outils, filtres d'événements, graphique SVG, frise d'événements, courbes activables, infobulle).
  * Portée : .stats-toolbar, .stats-chip*, .stats-ev*, .stats-lane-*, .stats-chart*, .stats-series*, .stats-tooltip, .stats-tip-*, éléments SVG .stats-*.
- * Dépendances : styles/tokens.css, styles/stats-window.css (pistes d'onglets .stats-seg).
+ * Dépendances : styles/tokens.css, styles/window.css (pistes d'onglets .win-seg).
  */
 
 .stats-toolbar {

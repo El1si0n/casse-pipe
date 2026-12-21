@@ -1,11 +1,11 @@
 /**
  * Rôle : Devenir d'un navire à l'arrivée (cible revérifiée, renfort de tête de pont, accostage voisin) et retours visibles au port le plus proche.
- * Exports : resolveShipArrival, startShipReturn, completeShipReturn, toggleShipCourse.
+ * Exports : rerouteShip, findNearbyCoast, resolveShipArrival, startShipReturn, completeShipReturn, toggleShipCourse.
  * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, frontiers.js, amphibious.js, diplomacy.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
-import { isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
+import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { landShip } from './amphibious.js';
@@ -29,7 +29,7 @@ function shipOceanComp(state, ship) {
 }
 
 // Remplace la route du navire par une route partant de sa position exacte (pas de saut visuel).
-function rerouteShip(state, ship, seaX, seaY) {
+export function rerouteShip(state, ship, seaX, seaY) {
   const path = state.naval.findSeaPath(Math.floor(ship.x), Math.floor(ship.y), seaX, seaY);
   if (!path || path.length < 1) return false;
   path[0] = { x: ship.x, y: ship.y };
@@ -42,7 +42,7 @@ function rerouteShip(state, ship, seaX, seaY) {
 }
 
 // Case côtière la plus proche appartenant à ownerId, bordant le bassin du navire.
-function findNearbyCoast(state, ownerId, cx, cy, comp) {
+export function findNearbyCoast(state, ownerId, cx, cy, comp) {
   const { width, height, terrain } = state.map;
   const owner = state.ownerGrid;
   for (let r = 0; r <= RELAND_RADIUS; r++) {
@@ -92,13 +92,14 @@ function reinforceFromBeachhead(state, ship, attacker, toast) {
       logPlayer(ship, toast, `Renforts débarqués sur la tête de pont · ${formatTroops(ship.troops)}`);
       return;
     }
-    const { landComponent, width } = state.map;
+    const { landComponent, terrain, width } = state.map;
+    const overIce = targetId === 0 && terrain[ship.landY * width + ship.landX] === TERRAIN.SEA_ICE;
     const onlyComp = targetId === 0 && landComponent ? landComponent[ship.landY * width + ship.landX] : 0;
-    const frontier = buildSharedFrontier(state, attacker, targetId, ship.landX, ship.landY, onlyComp);
+    const frontier = buildSharedFrontier(state, attacker, targetId, ship.landX, ship.landY, onlyComp, overIce);
     const near = frontier.count > 0 && Math.hypot(frontier.midX - ship.landX, frontier.midY - ship.landY) < 30;
     if (near) {
       attacker.waves.push({
-        id: state._nextWaveId++, targetOwnerId: targetId, onlyComp,
+        id: state._nextWaveId++, targetOwnerId: targetId, onlyComp, overIce,
         focusX: ship.landX, focusY: ship.landY, remainingTroops: ship.troops,
         heap: frontier.heap, queued: frontier.queued, frontWidth: frontier.count,
         frontX: frontier.midX, frontY: frontier.midY,
@@ -209,11 +210,13 @@ export function completeShipReturn(state, ship, owner, toast) {
 
 /**
  * Clic du joueur sur son navire : demi-tour, ou reprise de la route d'origine si le demi-tour venait
- * d'un clic précédent (rattrapage d'un clic malencontreux). Retourne 'return', 'resume' ou null (retour imposé).
+ * d'un clic précédent (rattrapage d'un clic malencontreux).
+ * Retourne 'return', 'resume', 'icebound' (pris dans les glaces) ou null (retour imposé).
  */
 export function toggleShipCourse(state, ship, toast) {
   const owner = state.getEntity(ship.ownerId);
   if (!owner || !owner.alive) return null;
+  if (ship.icebound) return 'icebound';
 
   if (ship.returning) {
     const m = ship.mission;

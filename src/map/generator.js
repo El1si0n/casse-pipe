@@ -4,7 +4,7 @@
  * Dépendances : src/config/map-presets.js, src/core/noise.js, tectonics, elevation, erosion, hydrology, bathymetry, climate, classify, fertility, base-layers.
  */
 
-import { MAP_PRESETS } from '../config/map-presets.js';
+import { LAND_SHARES, MAP_PRESETS } from '../config/map-presets.js';
 import { TERRAIN } from '../config/terrain.js';
 import { createNoise2D, createRng, hashSeed } from '../core/noise.js';
 import { bakeLandscapePixels, bakePoliticalPixels } from './base-layers.js';
@@ -39,6 +39,9 @@ export function generateLandStage({
   height = 360,
   seed = 'NORD-2026',
   archetype = 'continents',
+  landShare = 'normal',
+  climate = 'natural',
+  soil = 'normal',
 } = {}) {
   const seedNum = hashSeed(seed);
   const rng = createRng(seedNum);
@@ -55,7 +58,8 @@ export function generateLandStage({
   };
 
   const aspect = width / height;
-  const primitives = buildTectonicPrimitives(archetype, aspect, rng);
+  const { spread, emerged } = LAND_SHARES[landShare] || LAND_SHARES.normal;
+  const primitives = buildTectonicPrimitives(archetype, aspect, rng, spread);
   const halfFields = buildHalfResFields(width, height, aspect, noises);
   const { elevation, moisture: noiseMoisture, detail, coastDist, bfsQ, plateField, seafloor } =
     synthesizeElevationAndCoasts({
@@ -64,6 +68,7 @@ export function generateLandStage({
       aspect,
       archetype,
       seedNum,
+      emerged,
       primitives,
       halfFields,
       noises,
@@ -87,7 +92,7 @@ export function generateLandStage({
   });
 
   return {
-    width, height, seed, archetype, seedNum, aspect, noises, halfFields,
+    width, height, seed, archetype, climate, soil, seedNum, aspect, noises, halfFields,
     elevation, noiseMoisture, detail, coastDist, bfsQ, plateField, seafloor,
     riverMask, lakeMask, fleuveMask, deltaMask, riverCount,
   };
@@ -112,8 +117,8 @@ export function computeSeaStage(land) {
 
 /** Entrées du climat, uniquement des valeurs et tableaux typés : transmissibles telles quelles à un autre Worker. */
 export function climateJob(land) {
-  const { width, height, aspect, archetype, seedNum, elevation, riverMask, lakeMask, noiseMoisture } = land;
-  return { width, height, aspect, archetype, seedNum, elevation, riverMask, lakeMask, baseMoisture: noiseMoisture };
+  const { width, height, aspect, archetype, climate, seedNum, elevation, riverMask, lakeMask, noiseMoisture } = land;
+  return { width, height, aspect, archetype, climate, seedNum, elevation, riverMask, lakeMask, baseMoisture: noiseMoisture };
 }
 
 /** Climat (température, humidité, eau proche) : indépendant des fonds marins, calculable en parallèle. */
@@ -127,7 +132,7 @@ export function runClimateJob(job) {
 
 /** Biomes, fertilité, emprise des terres et calques de fond, une fois fonds marins et climat connus. */
 export function finishMap(land, sea, climate, { bakePolitical = true } = {}) {
-  const { width, height, seed, archetype, seedNum, elevation, detail, coastDist, bfsQ, plateField } = land;
+  const { width, height, seed, archetype, soil, seedNum, elevation, detail, coastDist, bfsQ, plateField } = land;
   const { riverMask, lakeMask, fleuveMask, deltaMask, riverCount } = land;
   const { seaDepth, seaFeature } = sea;
   const { temperature, moisture, waterNear } = climate;
@@ -150,7 +155,7 @@ export function finishMap(land, sea, climate, { bakePolitical = true } = {}) {
   });
 
   // Limons des crues et terres bien arrosées : poids des tuiles dans le plafond de troupes
-  const fertility = computeFertility({ width, height, terrain, temperature, moisture, queue: bfsQ });
+  const fertility = computeFertility({ width, height, terrain, temperature, moisture, soil, queue: bfsQ });
 
   let minX = width;
   let maxX = 0;

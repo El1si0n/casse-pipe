@@ -1,15 +1,19 @@
 /**
  * Rôle : Constantes et paramètres d’équilibrage du système d’alliances, trêves, relations, dilemmes et trahisons.
- * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, TRAITOR_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*, EMISSARY_*, TRUCE_*.
+ * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*, EMISSARY_*, TRUCE_*.
  * Dépendances : aucune.
  */
 
-export const ALLIANCE_DURATION = 150; // 2 min 30 en vitesse 1x
 export const ALLIANCE_RENEW_WINDOW = 30;
 export const ALLIANCE_EXPIRE_TRUCE = 10;
 export const BETRAYAL_TRUCE = 15;
-export const TRAITOR_DURATION = 60;
-export const MAX_ALLIES = 2;
+// Paramètre de partie « Poids d'une trahison » : durée de la marque de traître (s), multiplicateur de la rancune
+// des nations et probabilité qu'une IA en position de trahir passe à l'acte à chaque réflexion
+export const BETRAYAL_WEIGHT = {
+  light: { traitor: 30, grudge: 0.5, aiChance: 0.12 },
+  normal: { traitor: 60, grudge: 1, aiChance: 0.08 },
+  heavy: { traitor: 120, grudge: 1.5, aiChance: 0.05 },
+};
 
 export const CONFLICT_MARK_DURATION = 30;
 export const DILEMMA_MIN_DELAY = 4;
@@ -66,6 +70,13 @@ export const TRUCE_DURATION = 45;
 // Délai avant de redemander une trêve au même ennemi, identique pour le joueur et les IA (relancé à l'envoi et au refus)
 export const TRUCE_COOLDOWN = 90;
 export const TRUCE_AI_MIN_WISH = 0.7; // envie minimale de paix avant qu'une IA envoie un émissaire de trêve
+// Fierté d'une nation IA, tirée en début de partie : part des nations (weight), malus à son envie de paix (resolve),
+// fréquence de ses demandes (askMult) et chances d'accepter une demande reçue (acceptMult)
+export const TRUCE_TEMPERS = {
+  proud: { weight: 0.45, resolve: 42, askMult: 0.06, acceptMult: 0.25 },
+  measured: { weight: 0.4, resolve: 20, askMult: 0.2, acceptMult: 0.7 },
+  conciliatory: { weight: 0.15, resolve: 0, askMult: 1, acceptMult: 1 },
+};
 export const TRUCE_WAR_MEMORY = 30; // combats récents : la paix reste négociable 30 s après la dernière prise
 export const TRUCE_LEDGER_HALFLIFE = 25; // demi-vie du bilan de guerre (tuiles prises de part et d'autre)
 export const TRUCE_FRONT_RISK = 0.03; // risque d'interception par tuile dans la zone de combat chaude

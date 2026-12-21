@@ -34,7 +34,8 @@ export function createContextMenuController({
     }
 
     const dip = engine.inspectDiplomacyTarget(dipTargetId);
-    if (!dip.eligible) {
+    // Alliances interdites : le menu ne garde que la trêve, en temps de guerre
+    if (!dip.eligible || (!dip.alliancesAllowed && !dip.truceContext)) {
       hideDiplomacyButtons();
       return;
     }

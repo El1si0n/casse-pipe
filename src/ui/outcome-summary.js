@@ -1,10 +1,13 @@
 /**
- * Rôle : Onglet Bilan des statistiques (bandeau de chiffres clés, balance des tuiles, colonnes Conquête, Mer et Diplomatie).
+ * Rôle : Onglet Bilan des statistiques (chiffres clés, balance des tuiles, colonnes Conquête, Mer et Diplomatie, rappel des paramètres de partie).
  * Exports : renderOutcomeSummary.
- * Dépendances : src/core/format.js.
+ * Dépendances : src/config/factions.js, src/config/map-presets.js, src/core/format.js, src/state/match-rules.js.
  */
 
+import { DIFF_LABELS } from '../config/factions.js';
+import { ARCHETYPE_LABELS, MAP_PRESETS } from '../config/map-presets.js';
 import { formatClock, formatTroops } from '../core/format.js';
+import { listActiveCustomRules } from '../state/match-rules.js';
 
 const NEUTRAL_DOT = '#63636a';
 
@@ -144,7 +147,23 @@ function buildGroups(r) {
   return groups;
 }
 
+// Carte, taille, niveau d'IA, puis les seuls paramètres qui s'écartent de la partie classique
+function buildSettings({ archetype, sizeKey, difficulty, rules }) {
+  const block = group('Paramètres de partie', []);
+  const list = node('div', 'sum-settings');
+  const preset = MAP_PRESETS[sizeKey] || MAP_PRESETS.standard;
+  const entries = [
+    { label: 'Géographie', value: ARCHETYPE_LABELS[archetype] || ARCHETYPE_LABELS.continents },
+    { label: 'Taille', value: preset.label },
+    { label: 'IA', value: DIFF_LABELS[difficulty] || DIFF_LABELS.normal },
+    ...listActiveCustomRules(rules),
+  ];
+  for (const { label, value } of entries) list.appendChild(row(label, value));
+  block.appendChild(list);
+  return block;
+}
+
 export function renderOutcomeSummary(container, report) {
   container.innerHTML = '';
-  container.append(buildKpis(report), buildGroups(report));
+  container.append(buildKpis(report), buildGroups(report), buildSettings(report.settings));
 }

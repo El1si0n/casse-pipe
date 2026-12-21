@@ -1,5 +1,5 @@
 /**
- * Rôle : Rendu des pastilles tactiques par front (lissage, anti-chevauchement, fond léger, remplissage d'appui long) et zones cliquables.
+ * Rôle : Rendu des pastilles tactiques par front (suivi par identité, fondu, anti-chevauchement, remplissage d'appui long) et zones cliquables.
  * Exports : renderFrontlineReadouts.
  * Dépendances : src/core/format.js, src/config/constants.js.
  */
@@ -10,49 +10,86 @@ import { formatTroops } from '../core/format.js';
 const FONT_NUM = '600 11.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif';
 const PILL_H = 18;
 
-function resolveSmoothedPositions(fronts, prevCache) {
-  const pool = [];
-  if (prevCache && prevCache.size > 0) {
-    for (const entry of prevCache.values()) {
-      pool.push({ ...entry, used: false });
+// Distance (tuiles) en deçà de laquelle une étiquette orpheline reprend un front voisin du même ennemi
+const MATCH_DIST_SQ = 40 * 40;
+const FADE_MS = 220;
+// Marge (px) gardée avec les bords quand l'étiquette suit la partie visible d'un front
+const EDGE_MARGIN = 28;
+// Un front équilibré ne reprend une couleur qu'une fois l'écart franchement creusé
+const BALANCE_EXIT = 0.07;
+const COLORS = { ahead: '#4ade80', behind: '#ff6961', even: '#f5f5f7' };
+
+// Case où accrocher l'étiquette : le milieu du front, ou sa case visible la plus proche s'il est hors champ
+function visibleAnchor(f, halfW, halfH, camera) {
+  const isIn = (x, y) => Math.abs(x - camera.x) <= halfW && Math.abs(y - camera.y) <= halfH;
+  let best = null;
+  if (!isIn(f.anchorX, f.anchorY)) {
+    let bestD2 = Infinity;
+    for (let i = 0; i < f.points.length; i++) {
+      const p = f.points[i];
+      if (!isIn(p.x + 0.5, p.y + 0.5)) continue;
+      const d2 = (p.x + 0.5 - f.anchorX) ** 2 + (p.y + 0.5 - f.anchorY) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; best = p; }
     }
   }
+  return best ? { x: best.x + 0.5, y: best.y + 0.5 } : { x: f.anchorX, y: f.anchorY };
+}
 
-  const nextCache = new Map();
-  const positions = [];
-  const maxMatchDistSq = 40 * 40;
+// Rend à chaque front son étiquette de l'image précédente : par identité, sinon la plus proche du même ennemi
+function claimEntries(fronts, cache) {
+  const keys = new Set(fronts.map((f) => f.key));
+  for (let i = 0; i < fronts.length; i++) {
+    const f = fronts[i];
+    if (cache.has(f.key)) continue;
+    let bestKey = null;
+    let bestD2 = MATCH_DIST_SQ;
+    for (const [key, entry] of cache) {
+      if (keys.has(key) || entry.enemyId !== f.enemyId) continue;
+      const d2 = (entry.x - f.anchorX) ** 2 + (entry.y - f.anchorY) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; bestKey = key; }
+    }
+    if (bestKey === null) continue;
+    cache.set(f.key, cache.get(bestKey));
+    cache.delete(bestKey);
+  }
+}
+
+// Met à jour position, texte et opacité des étiquettes ; celles dont le front s'éteint s'estompent
+function updateEntries(fronts, cache, camera, viewWidth, viewHeight) {
+  const now = performance.now();
+  const halfW = Math.max(0, viewWidth * 0.5 - EDGE_MARGIN) / camera.zoom;
+  const halfH = Math.max(0, viewHeight * 0.5 - EDGE_MARGIN) / camera.zoom;
+  claimEntries(fronts, cache);
 
   for (let i = 0; i < fronts.length; i++) {
     const f = fronts[i];
-    let best = null;
-    let bestD2 = maxMatchDistSq;
-    for (let p = 0; p < pool.length; p++) {
-      const cand = pool[p];
-      if (cand.used || cand.enemyId !== f.enemyId) continue;
-      const d2 = (cand.x - f.anchorX) ** 2 + (cand.y - f.anchorY) ** 2;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        best = cand;
-      }
+    const target = visibleAnchor(f, halfW, halfH, camera);
+    let entry = cache.get(f.key);
+    if (!entry) {
+      entry = { x: target.x, y: target.y, shiftY: 0, alpha: 0, even: false, time: now };
+      cache.set(f.key, entry);
     }
-
-    let pos;
-    if (best) {
-      best.used = true;
-      pos = {
-        x: best.x + (f.anchorX - best.x) * 0.16,
-        y: best.y + (f.anchorY - best.y) * 0.16,
-        enemyId: f.enemyId,
-      };
-    } else {
-      pos = { x: f.anchorX, y: f.anchorY, enemyId: f.enemyId };
-    }
-
-    nextCache.set(f.key, pos);
-    positions.push(pos);
+    const ease = 1 - Math.exp(-(now - entry.time) / 95);
+    entry.x += (target.x - entry.x) * ease;
+    entry.y += (target.y - entry.y) * ease;
+    entry.enemyId = f.enemyId;
+    entry.waveIds = f.playerWaveIds;
+    entry.even = f.isBalanced || (entry.even && f.isClash && Math.abs(f.netDiff) < (f.playerWave + f.enemyWave) * BALANCE_EXIT);
+    entry.color = entry.even ? COLORS.even : f.netDiff > 0 ? COLORS.ahead : COLORS.behind;
+    const size = Math.abs(f.netDiff);
+    entry.label = size < 1 ? '0' : `${f.netDiff > 0 ? '+' : '-'}${formatTroops(size)}`;
+    entry.seen = now;
   }
 
-  return { nextCache, positions };
+  for (const [key, entry] of cache) {
+    const live = entry.seen === now;
+    const step = (now - entry.time) / FADE_MS;
+    entry.alpha = Math.max(0, Math.min(1, entry.alpha + (live ? step : -step)));
+    entry.frameMs = now - entry.time;
+    entry.time = now;
+    entry.live = live;
+    if (!live && entry.alpha === 0) cache.delete(key);
+  }
 }
 
 function separateOverlappingPills(items, viewHeight) {
@@ -78,20 +115,16 @@ function separateOverlappingPills(items, viewHeight) {
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    it.ry = Math.round(Math.max(6, Math.min(viewHeight - it.pillH - 6, it.ry)));
+    it.ry = Math.max(6, Math.min(viewHeight - it.pillH - 6, it.ry));
   }
 }
 
+// cache : étiquettes conservées d'une image à l'autre, par clé de front ;
 // hits reçoit les zones cliquables des pastilles ; hold = { key, t0 } pendant un appui long en cours.
-export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engine, frontPosCache, hits, hold) {
+export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engine, cache, hits, hold) {
   hits.length = 0;
-  const fronts = engine.getPlayerFronts().filter((f) => f.type === 'combat');
-  if (fronts.length === 0) {
-    frontPosCache.clear();
-    return frontPosCache;
-  }
-
-  const { nextCache, positions } = resolveSmoothedPositions(fronts, frontPosCache);
+  updateEntries(engine.getPlayerFronts().filter((f) => f.type === 'combat'), cache, camera, viewWidth, viewHeight);
+  if (cache.size === 0) return;
 
   ctx.save();
   ctx.font = FONT_NUM;
@@ -100,40 +133,33 @@ export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engi
 
   const padX = 6;
   const items = [];
-  for (let i = 0; i < fronts.length; i++) {
-    const f = fronts[i];
-    const pos = positions[i];
-    const sx = viewWidth * 0.5 + (pos.x - camera.x) * camera.zoom;
-    const sy = viewHeight * 0.5 + (pos.y - camera.y) * camera.zoom;
+  for (const [key, entry] of cache) {
+    const sx = viewWidth * 0.5 + (entry.x - camera.x) * camera.zoom;
+    const sy = viewHeight * 0.5 + (entry.y - camera.y) * camera.zoom;
     if (sx < -80 || sx > viewWidth + 80 || sy < -30 || sy > viewHeight + 30) continue;
 
-    if (f.isBalanced || Math.abs(f.netDiff) < 1) continue;
-
-    const label = f.netDiff > 0 ? `+${formatTroops(f.netDiff)}` : `-${formatTroops(-f.netDiff)}`;
-    const color = f.netDiff > 0 ? '#4ade80' : '#ff6961';
-
-    const textW = ctx.measureText(label).width;
-    const pillW = Math.max(26, Math.ceil(textW + padX * 2));
+    const pillW = Math.max(26, Math.ceil(ctx.measureText(entry.label).width + padX * 2));
     items.push({
-      sx,
+      key,
+      entry,
       sy,
       rx: Math.round(sx - pillW * 0.5),
-      ry: Math.round(sy - PILL_H * 0.5),
+      ry: sy - PILL_H * 0.5,
       pillW,
       pillH: PILL_H,
-      label,
-      color,
-      key: f.key,
-      waveIds: f.playerWaveIds || [],
     });
   }
 
   separateOverlappingPills(items, viewHeight);
 
   for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    const { rx, ry, pillW, pillH } = it;
+    const { key, entry, sy, rx, pillW, pillH } = items[i];
+    // L'écart anti-chevauchement glisse au lieu de sauter quand deux étiquettes se croisent
+    const homeY = sy - pillH * 0.5;
+    entry.shiftY += (items[i].ry - homeY - entry.shiftY) * (1 - Math.exp(-entry.frameMs / 70));
+    const ry = Math.round(homeY + entry.shiftY);
 
+    ctx.globalAlpha = entry.alpha;
     ctx.beginPath();
     ctx.roundRect(rx, ry, pillW, pillH, pillH * 0.5);
     ctx.fillStyle = 'rgba(10, 12, 17, 0.28)';
@@ -142,7 +168,7 @@ export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engi
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
     ctx.stroke();
 
-    if (hold && hold.key === it.key) {
+    if (hold && hold.key === key) {
       const k = Math.min(1, (performance.now() - hold.t0) / FRONT_STOP_HOLD_MS);
       ctx.save();
       ctx.clip();
@@ -150,15 +176,14 @@ export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engi
       ctx.fillRect(rx, ry, pillW * k, pillH);
       ctx.restore();
     }
-    hits.push({ key: it.key, waveIds: it.waveIds, x: rx, y: ry, w: pillW, h: pillH });
+    if (entry.live) hits.push({ key, waveIds: entry.waveIds, x: rx, y: ry, w: pillW, h: pillH });
 
     ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
     ctx.shadowBlur = 4;
-    ctx.fillStyle = it.color;
-    ctx.fillText(it.label, rx + pillW * 0.5, ry + pillH * 0.53);
+    ctx.fillStyle = entry.color;
+    ctx.fillText(entry.label, rx + pillW * 0.5, ry + pillH * 0.53);
     ctx.shadowBlur = 0;
   }
 
   ctx.restore();
-  return nextCache;
 }

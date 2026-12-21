@@ -1,7 +1,7 @@
 /**
- * Rôle : Onglet Bilan des statistiques (bandeau de chiffres clés, balance des tuiles, colonnes thématiques, puces de nations).
- * Portée : .stats-summary, .sum-kpi*, .sum-groups, .sum-group*, .sum-row*, .sum-balance*, .sum-seg, .sum-legend-*, .sum-chip*, .sum-dot.
- * Dépendances : styles/tokens.css, styles/stats-window.css, src/ui/outcome-summary.js.
+ * Rôle : Onglet Bilan des statistiques (bandeau de chiffres clés, balance des tuiles, colonnes thématiques, puces de nations, rappel des paramètres).
+ * Portée : .stats-summary, .sum-kpi*, .sum-groups, .sum-group*, .sum-row*, .sum-balance*, .sum-seg, .sum-legend-*, .sum-chip*, .sum-dot, .sum-settings.
+ * Dépendances : styles/tokens.css, styles/window.css, src/ui/outcome-summary.js.
  */
 
 .stats-summary {
@@ -110,6 +110,17 @@
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--text-tertiary);
+}
+
+/* Rappel des paramètres : mêmes lignes que les rubriques, sur autant de colonnes que la fenêtre en permet */
+.sum-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0 32px;
+}
+
+.sum-settings .sum-row:last-child {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
 }
 
 .sum-dot {

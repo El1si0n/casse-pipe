@@ -1,10 +1,12 @@
 /**
- * Rôle : Archétypes de joueurs IA, estimation humaine, paliers à 5 % et prudence frontalière (allégée derrière une barrière naturelle).
- * Exports : AI_ARCHETYPES, ensureNationArchetype, snapAttackRatio, estimateForce, pickHumanRatio, computeDistractionScore, computeRearThreatPenalty.
- * Dépendances : src/config/constants.js, src/state/diplomacy-store.js.
+ * Rôle : Archétypes de joueurs IA, fierté face aux trêves, estimation humaine, paliers à 5 % et prudence frontalière (allégée derrière une barrière naturelle).
+ * Exports : AI_ARCHETYPES, ensureNationArchetype, pickMixedLevel, pickTruceTemper, snapAttackRatio, estimateForce, pickHumanRatio, computeDistractionScore, computeRearThreatPenalty.
+ * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/state/diplomacy-store.js.
  */
 
 import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN, ATTACK_RATIO_STEP } from '../config/constants.js';
+import { TRUCE_TEMPERS } from '../config/diplomacy.js';
+import { AI_LEVEL_MIX, AI_TEMPER_SHARE } from '../config/factions.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 
 export const AI_ARCHETYPES = {
@@ -54,6 +56,11 @@ export function ensureNationArchetype(state, nation, profile) {
   if (nation.archetype && AI_ARCHETYPES[nation.archetype]) {
     return AI_ARCHETYPES[nation.archetype];
   }
+  const dominant = state.rules.temper;
+  if (dominant !== 'varied' && state.rng() < AI_TEMPER_SHARE) {
+    nation.archetype = dominant;
+    return AI_ARCHETYPES[dominant];
+  }
   const weights = (profile && profile.archetypeWeights) || {
     cautious: 0.25,
     balanced: 0.35,
@@ -75,6 +82,27 @@ export function ensureNationArchetype(state, nation, profile) {
   }
   nation.archetype = AI_ARCHETYPES[picked] ? picked : 'balanced';
   return AI_ARCHETYPES[nation.archetype];
+}
+
+// Niveaux mélangés : niveau propre à une nation, tiré autour de celui de la partie (jamais montré au joueur)
+export function pickMixedLevel(rng, difficulty) {
+  const mix = AI_LEVEL_MIX[difficulty] || AI_LEVEL_MIX.normal;
+  let roll = rng();
+  for (const level of Object.keys(mix)) {
+    roll -= mix[level];
+    if (roll < 0) return level;
+  }
+  return difficulty;
+}
+
+// Fierté tirée une fois par nation, indépendamment de l'archétype : un prudent peut être trop fier pour traiter
+export function pickTruceTemper(rng) {
+  let roll = rng();
+  for (const key of Object.keys(TRUCE_TEMPERS)) {
+    roll -= TRUCE_TEMPERS[key].weight;
+    if (roll < 0) return key;
+  }
+  return 'measured';
 }
 
 export function snapAttackRatio(ratio, min = ATTACK_RATIO_MIN, max = ATTACK_RATIO_MAX) {

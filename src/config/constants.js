@@ -1,16 +1,14 @@
 /**
  * Rôle : Constantes globales de simulation, version du jeu, seuils tactiques, paliers de vitesse et voisinages.
- * Exports : GAME_VERSION, SEA_LEVEL, TICK_STEP, VICTORY_LAND_RATIO, SPEED_STEPS, *_ORDER, constantes navales/débarquement/UI, DX4/DY4, HYDRO_*, NAVAL_*.
+ * Exports : GAME_VERSION, SEA_LEVEL, TICK_STEP, SPEED_STEPS, *_ORDER, constantes navales/débarquement/UI, DX4/DY4, HYDRO_*, NAVAL_*.
  * Dépendances : aucune.
  */
 
-export const GAME_VERSION = '0.10.11';
+export const GAME_VERSION = '0.10.30';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;
-export const VICTORY_LAND_RATIO = 0.9;
 
-export const MAX_SHIPS_PER_ENTITY = 3;
 export const MIN_NAVAL_TROOPS = 60;
 export const MIN_ATTACK_TROOPS = 25;
 export const ATTACK_RATIO_MIN = 0.1;
@@ -30,7 +28,7 @@ export const MAX_INLAND_ENCLAVE = 260;
 export const MAX_ENCIRCLED_POCKET = 360;
 
 export const ARCHETYPE_ORDER = ['continents', 'archipelago', 'pangea', 'fjords'];
-export const SIZE_ORDER = ['compact', 'standard', 'large'];
+export const SIZE_ORDER = ['compact', 'standard', 'large', 'huge'];
 export const DIFF_ORDER = ['calm', 'normal', 'hard'];
 export const SEED_WORDS = ['ALPES', 'NORD', 'FJORD', 'DELTA', 'CREST', 'RIFT', 'ATLAS', 'VAL'];
 

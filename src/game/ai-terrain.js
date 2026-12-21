@@ -1,17 +1,19 @@
 /**
  * Rôle : Lecture imparfaite du terrain par l'IA : secteur d'attaque praticable, terres riches, bouclier des barrières, erreurs humaines rares.
- * Exports : terrainJudgment, isTerrainMisread, pickAttackSector, scoreExpansionTile, terrainShield, terrainFactorFor.
- * Dépendances : src/config/terrain.js, src/state/entity-store.js, seasons.js, frontiers.js.
+ * Exports : terrainJudgment, isTerrainMisread, pickAttackSector, scoreExpansionTile, findLandAcrossIce, terrainShield, terrainFactorFor.
+ * Dépendances : src/config/terrain.js, src/state/entity-store.js, seasons.js, front-sectors.js.
  */
 
-import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
+import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { getTileCapWeight } from '../state/entity-store.js';
 import { seasonalMoveMult } from './seasons.js';
-import { getCanonicalSectors } from './frontiers.js';
+import { getCanonicalSectors } from './front-sectors.js';
 
 // Défense lue pour une tuile infranchissable ou aquatique sur la route d'une vague : un mur, pas un passage
 const WALL_DEFENSE = 3.2;
 const LOOK_STEPS = [3, 6, 10];
+// Portée du regard de l'IA par-delà un bras de mer gelé
+const ICE_SIGHT = 36;
 // Jugement des tribus : peu organisées, elles se trompent plus souvent qu'une nation
 const TRIBE_JUDGMENT = { misread: 0.12, noise: 0.3 };
 
@@ -138,6 +140,21 @@ export function scoreExpansionTile(state, x, y, dx, dy) {
   }
   // Une terre enneigée ou embourbée cette saison attire moins : l'IA attend le dégel pour s'y étendre
   return rich / (LOOK_STEPS.length + 1) - meta.moveCost * seasonalMoveMult(state, y * width + x) * 0.18;
+}
+
+// Terre libre en vue de l'autre côté de la glace, droit devant : seule raison pour l'IA de s'aventurer sur la banquise
+export function findLandAcrossIce(state, x, y, dx, dy) {
+  const { width, height, terrain } = state.map;
+  for (let k = 3; k <= ICE_SIGHT; k += 3) {
+    const nx = x + dx * k;
+    const ny = y + dy * k;
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height) return null;
+    const idx = ny * width + nx;
+    if (terrain[idx] === TERRAIN.SEA_ICE) continue;
+    if (!isPassableTerrain(terrain[idx]) || state.ownerGrid[idx] !== 0) return null;
+    return { x: nx, y: ny, dist: k };
+  }
+  return null;
 }
 
 // Protection naturelle de nos tuiles autour d'un point menacé : 1 en plaine, jusqu'à ~2.2 derrière un fleuve ou une crête

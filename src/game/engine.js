@@ -1,7 +1,7 @@
 /**
  * Rôle : Façade coordinatrice GameEngine orchestrant la simulation à 15 ticks/s sur GameState (dont vue et lecture de l'Atlas affichées).
  * Exports : GameEngine.
- * Dépendances : constants, state/*, world-setup, labels, player-fronts, player-alerts, match-report, orders, enclaves, combat*, diplomacy*, emissaries, emissary-transit, truces, contingent-fate, naval-*, ships, seasons, ai.
+ * Dépendances : constants, state/*, world-setup, labels, player-fronts, player-alerts, match-report, orders, enclaves, combat*, diplomacy*, emissaries, emissary-transit, truces, contingent-fate, naval-*, ships, seasons, sea-ice, ai.
  */
 
 import { TICK_STEP } from '../config/constants.js';
@@ -11,6 +11,7 @@ import {
 } from '../state/diplomacy-store.js';
 import { cleanStaleAlerts, recomputeEntityStats } from '../state/entity-store.js';
 import { GameState } from '../state/game-state.js';
+import { normalizeRules } from '../state/match-rules.js';
 import { AIController } from './ai.js';
 import { decayFrontHeat, resolveFrontlineClashes } from './combat-clash.js';
 import { advanceAllWaves } from './combat.js';
@@ -30,15 +31,16 @@ import { respondToTruceOffer } from './truces.js';
 import { updatePlayerAlerts } from './player-alerts.js';
 import { getPlayerFronts } from './player-fronts.js';
 import { updateSeason } from './seasons.js';
+import { resetSeaIce, updateSeaIce } from './sea-ice.js';
 import { getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips } from './ships.js';
-import { isValidSpawnTile, populateWorldFactions, spawnPlayerAt } from './world-setup.js';
+import { isValidSpawnTile, populateWorldFactions, spawnPlayerAt, spawnPlayerAtRandom } from './world-setup.js';
 
 const CLIMATE_LENSES = ['biomes', 'altitude', 'temperature', 'moisture', 'winds', 'plates'];
 
 export class GameEngine {
   constructor() {
     this.world = new GameState();
-    this.ai = new AIController('normal');
+    this.ai = new AIController();
     this._onToast = null;
     this._onOutcome = null;
     this._toastFn = (msg, opts) => this.toast(msg, opts);
@@ -52,6 +54,8 @@ export class GameEngine {
   get difficulty() { return this.world.difficulty; }
   get sizeKey() { return this.world.sizeKey; }
   set sizeKey(v) { this.world.sizeKey = v; }
+  get rules() { return this.world.rules; }
+  set rules(v) { this.world.rules = normalizeRules(v); }
   get map() { return this.world.map; }
   get ownerGrid() { return this.world.ownerGrid; }
   get frontHeat() { return this.world.frontHeat; }
@@ -94,7 +98,6 @@ export class GameEngine {
 
   setDifficulty(difficulty) {
     this.world.difficulty = difficulty;
-    this.ai.setDifficulty(difficulty);
   }
 
   setPlayerColor(colorId) {
@@ -112,9 +115,9 @@ export class GameEngine {
   }
 
   loadMap(mapData, nextState = null, sizeKey = 'standard', difficulty = 'normal', playerColorId = this.world.playerColorId) {
+    resetSeaIce(mapData);
     const deferPlayBuffers = nextState === 'MENU' || (!nextState && this.world.state === 'MENU');
     this.world.initMapBuffers(mapData, sizeKey, difficulty, playerColorId, deferPlayBuffers);
-    this.ai.setDifficulty(difficulty);
     this.world.naval = null;
 
     if (nextState) {
@@ -140,6 +143,7 @@ export class GameEngine {
       this.world.ensurePlayBuffers();
       this._ensureNaval();
     } else if (nextState === 'MENU') {
+      if (resetSeaIce(this.world.map)) this.world.naval = null;
       this.world.resetToMenuState();
     }
   }
@@ -185,6 +189,11 @@ export class GameEngine {
     return spawnPlayerAt(this.world, tx, ty, this._toastFn);
   }
 
+  spawnAtRandom() {
+    this._ensureNaval();
+    return spawnPlayerAtRandom(this.world, this._toastFn);
+  }
+
   launchExpansion(targetX, targetY) {
     return launchPlayerExpansion(this.world, targetX, targetY, this._toastFn);
   }
@@ -226,8 +235,8 @@ export class GameEngine {
     const p = this.world.player;
     if (!this.isMatchInProgress()) return false;
     const feedback = (res) => {
-      const msg = res === 'return' ? 'Demi-tour' : res === 'resume' ? 'Reprise de la route' : 'Retour imposé';
-      this.toast(msg, { tone: 'neutral', feedback: true });
+      const messages = { return: 'Demi-tour', resume: 'Reprise de la route', icebound: 'Pris dans les glaces' };
+      this.toast(messages[res] || 'Retour imposé', { tone: 'neutral', feedback: true });
     };
     const ship = getShipAt(this.world, wx, wy, 3.2);
     if (ship && ship.ownerId === p.id) {
@@ -356,6 +365,7 @@ export class GameEngine {
     const w = this.world;
     w._simTick++;
     updateSeason(w, this._toastFn);
+    const iceChanged = updateSeaIce(w, this._toastFn);
 
     let heatChanged = decayFrontHeat(w);
 
@@ -367,7 +377,7 @@ export class GameEngine {
     }
 
     this.ai.update(w, stepDt, this._toastFn);
-    let anyTileChanged = updateShips(w, stepDt, this._toastFn);
+    let anyTileChanged = updateShips(w, stepDt, this._toastFn) || iceChanged;
 
     if (resolveFrontlineClashes(w)) heatChanged = true;
     if (advanceAllWaves(w, this._toastFn)) anyTileChanged = true;
@@ -380,10 +390,8 @@ export class GameEngine {
 
     // Les blocs touchés sont déjà marqués par assignTile et les écritures de chaleur.
     if (anyTileChanged || heatChanged) w.territoryPartialDirty = true;
-    if (anyTileChanged) {
-      w.updateLeader();
-      checkMatchOutcome(w, this._onOutcome);
-    }
+    if (anyTileChanged) w.updateLeader();
+    checkMatchOutcome(w, anyTileChanged, this._onOutcome);
 
     refreshDirtyLabels(w);
     sampleMatchRecord(w);
