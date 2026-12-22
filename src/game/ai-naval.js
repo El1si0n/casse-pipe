@@ -1,7 +1,7 @@
 /**
  * Rôle : Sélection autonome de cibles maritimes IA (colonisation d'îles, assauts amphibies, contournement des chaînes par la mer), prudente face aux périls de la route.
  * Exports : tryAINavalExpansion.
- * Dépendances : factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, ships.js.
+ * Dépendances : factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, intel.js, ships.js.
  */
 
 import { AI_AGGRESSION } from '../config/factions.js';
@@ -10,11 +10,12 @@ import { canAttackEntity } from '../state/diplomacy-store.js';
 import { getAIProfile, getTileCapWeight } from '../state/entity-store.js';
 import {
   computeRearThreatPenalty,
+  computeRivalRestraint,
   ensureNationArchetype,
-  estimateForce,
   pickHumanRatio,
 } from './ai-profiles.js';
 import { computeAlliedDeterrence } from './diplomacy-ai.js';
+import { knownTroops } from './intel.js';
 import { canLaunchShip, countActiveShips, launchNavalInvasion } from './ships.js';
 
 export function tryAINavalExpansion(
@@ -96,7 +97,7 @@ export function tryAINavalExpansion(
       if (bypassTargetId && !isBypass) continue;
       if (sharesLandmass && dist < 45 && !isBypass) continue;
 
-      const perceivedTroops = estimateForce(state, target.troops, profile.estimateError);
+      const perceivedTroops = knownTroops(state, nation, target);
       const deter =
         target.type === 'bot'
           ? 0
@@ -104,7 +105,8 @@ export function tryAINavalExpansion(
       const troopRatio = nation.troops / Math.max(200, perceivedTroops + deter);
       const rearCaution =
         target.type === 'bot' ? 0 : computeRearThreatPenalty(state, nation, target.id, scanNeighbors);
-      const baseNationMin = (isStagnant ? 1.25 : 1.58) + rearCaution * 0.65 + AI_AGGRESSION[state.rules.aggression].threshold;
+      const baseNationMin = (isStagnant ? 1.25 : 1.58) + rearCaution * 0.65 + AI_AGGRESSION[state.rules.aggression].threshold +
+        (target.type === 'bot' ? 0 : computeRivalRestraint(state, nation, target, profile));
       const minRatio =
         target.type === 'bot' ? 1.24 : Math.max(1.12, baseNationMin - (navalSkill - 0.5) * 0.24);
       if (troopRatio < minRatio) continue;

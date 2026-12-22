@@ -1,6 +1,6 @@
 /**
  * Rôle : Choix, une fois par carte, des petites zones de mer qui gèleront (détroits, fjords et baies des eaux froides) et de l'ordre de gel de leurs cases.
- * Exports : buildIceZones.
+ * Exports : iceZoneSteps.
  * Dépendances : config/constants.js, config/seasons.js, config/terrain.js, core/min-heap.js, core/noise.js.
  */
 
@@ -10,22 +10,33 @@ import { TERRAIN } from '../config/terrain.js';
 import { TypedMinHeap } from '../core/min-heap.js';
 import { createNoise2D, hashSeed } from '../core/noise.js';
 
+// Lignes de carte traitées à chaque étape de la préparation
+const STEP_ROWS = 96;
+
 function isSea(tid) {
   return tid === TERRAIN.DEEP_OCEAN || tid === TERRAIN.SHALLOW_WATER;
 }
 
-// Part de terre autour d'une case (image intégrale) : proche de 0 au large, élevée au fond d'un fjord ou d'un détroit
-function createShelter(map) {
-  const { width, height, terrain } = map;
+// Image intégrale des terres sur les lignes y0 à y1 (exclue) ; rend le nombre de cases de mer rencontrées
+function sumLandRows(map, sum, y0, y1) {
+  const { width, terrain } = map;
   const w1 = width + 1;
-  const sum = new Int32Array(w1 * (height + 1));
-  for (let y = 0; y < height; y++) {
+  let sea = 0;
+  for (let y = y0; y < y1; y++) {
     let row = 0;
     for (let x = 0; x < width; x++) {
       if (!isSea(terrain[y * width + x])) row++;
       sum[(y + 1) * w1 + x + 1] = sum[y * w1 + x + 1] + row;
     }
+    sea += width - row;
   }
+  return sea;
+}
+
+// Part de terre autour d'une case (sum : image intégrale) : proche de 0 au large, élevée au fond d'un fjord ou d'un détroit
+function createShelter(map, sum) {
+  const { width, height } = map;
+  const w1 = width + 1;
   const r = SEA_ICE.shelterRadius;
   return (x, y) => {
     const x0 = Math.max(0, x - r);
@@ -62,12 +73,11 @@ function landsInSight(map, x, y) {
   return first ? 1 : 0;
 }
 
-// Points de départ possibles, au contact d'une terre, des plus intéressants aux moins intéressants
-function collectSeeds(map, shelter, noise) {
-  const { width, height, terrain, landComponent } = map;
-  const seeds = [];
+// Points de départ possibles, au contact d'une terre, sur les lignes y0 à y1 (exclue)
+function collectSeeds(map, shelter, noise, seeds, y0, y1) {
+  const { width, terrain, landComponent } = map;
   const rim = SEA_ICE.rimMargin;
-  for (let y = rim; y < height - rim; y++) {
+  for (let y = y0; y < y1; y++) {
     // Échantillon d'une case sur sept, décalé à chaque ligne
     for (let x = rim + ((y * 3) % 7); x < width - rim; x += 7) {
       const idx = y * width + x;
@@ -79,7 +89,6 @@ function collectSeeds(map, shelter, noise) {
       seeds.push({ x, y, score: shelter(x, y) + strait - mild * 0.6 });
     }
   }
-  return seeds.sort((a, b) => b.score - a.score);
 }
 
 /**
@@ -165,23 +174,38 @@ function describeZone(map, id, seed, tiles) {
   };
 }
 
-/** Zones de gel de la carte, des plus froides aux plus douces, et numéro de zone de chaque case (0 : jamais gelée). */
-export function buildIceZones(map) {
-  const { width, height, terrain } = map;
+/**
+ * Zones de gel de la carte, des plus froides aux plus douces, et numéro de zone de chaque case (0 : jamais gelée).
+ * Générateur : chaque étape dure quelques millisecondes, le résultat est rendu à la fin.
+ */
+export function* iceZoneSteps(map) {
+  const { width, height } = map;
   const zoneAt = new Uint8Array(width * height);
   const zones = [];
   if (!map.temperature) return { zones, zoneAt };
+  const landSum = new Int32Array((width + 1) * (height + 1));
   let sea = 0;
-  for (let i = 0; i < terrain.length; i++) if (isSea(terrain[i])) sea++;
+  for (let y = 0; y < height; y += STEP_ROWS) {
+    sea += sumLandRows(map, landSum, y, Math.min(height, y + STEP_ROWS));
+    yield;
+  }
   let budget = Math.floor(sea * SEA_ICE.seaShare);
   const size = Math.floor(width * height * SEA_ICE.zoneArea);
   const spacing = Math.sqrt(size) * SEA_ICE.zoneSpacing;
 
   const noise = createNoise2D(hashSeed(map.seed) ^ 0x1ce);
-  const shelter = createShelter(map);
+  const shelter = createShelter(map, landSum);
   const queued = new Uint16Array(width * height);
   const picked = [];
-  for (const seed of collectSeeds(map, shelter, noise)) {
+  const seeds = [];
+  const lastRow = height - SEA_ICE.rimMargin;
+  for (let y = SEA_ICE.rimMargin; y < lastRow; y += STEP_ROWS) {
+    collectSeeds(map, shelter, noise, seeds, y, Math.min(lastRow, y + STEP_ROWS));
+    yield;
+  }
+  // Des plus intéressants aux moins intéressants
+  seeds.sort((a, b) => b.score - a.score);
+  for (const seed of seeds) {
     if (zones.length >= SEA_ICE.maxZones || budget < size * 0.3) break;
     if (zoneAt[seed.y * width + seed.x] !== 0) continue;
     if (picked.some((p) => Math.hypot(p.x - seed.x, p.y - seed.y) < p.keepOff)) continue;
@@ -190,6 +214,7 @@ export function buildIceZones(map) {
     const varied = size * (1 + noise(seed.x * 0.37, seed.y * 0.37) * 0.4);
     const tiles = growZone(map, seed, id, Math.floor(Math.min(budget, varied)), zoneAt, queued, picked.length, shelter, noise);
     seed.keepOff = spacing * Math.min(1, 0.35 + tiles.length / size);
+    yield;
     if (tiles.length < size * SEA_ICE.zoneMinSize) {
       // Simple anse : trop petite pour compter, rendue à la mer libre
       for (const i of tiles) zoneAt[i] = 0;

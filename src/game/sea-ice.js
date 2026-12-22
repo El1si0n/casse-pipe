@@ -1,6 +1,6 @@
 /**
  * Rôle : Banquise saisonnière : gel et dégel des petites zones prévues, une à la fois, avec mise à jour locale du terrain, des masses terrestres et de la grille navale.
- * Exports : updateSeaIce, resetSeaIce, wantsIceCrossing.
+ * Exports : prepareSeaIce, updateSeaIce, resetSeaIce, wantsIceCrossing.
  * Dépendances : config/seasons.js, config/terrain.js, state/entity-store.js, game/ice-zones.js, game/ice-units.js.
  */
 
@@ -8,15 +8,14 @@ import { SEA_ICE } from '../config/seasons.js';
 import { TERRAIN } from '../config/terrain.js';
 import { releaseTile } from '../state/entity-store.js';
 import { settleUnitsOnIceChange } from './ice-units.js';
-import { buildIceZones } from './ice-zones.js';
+import { iceZoneSteps } from './ice-zones.js';
 
-// Préparation unique par carte : zones de gel, étendue de chaque masse terrestre et données d'origine
-function buildIce(map) {
-  const { width, landComponent } = map;
-  const { zones, zoneAt } = buildIceZones(map);
-  const baseComponent = landComponent.slice();
-  const lands = [null];
-  for (let i = 0; i < baseComponent.length; i++) {
+// Lignes de carte traitées à chaque étape de la préparation
+const STEP_ROWS = 160;
+
+// Étendue des masses terrestres sur les cases from à to (exclue), complétée dans lands
+function measureLands(lands, baseComponent, width, from, to) {
+  for (let i = from; i < to; i++) {
     const comp = baseComponent[i];
     if (comp === 0) continue;
     const x = i % width;
@@ -27,12 +26,35 @@ function buildIce(map) {
     if (x > land.maxX) land.maxX = x;
     land.maxY = y;
   }
+}
+
+// Préparation unique par carte, par étapes : zones de gel, étendue de chaque masse terrestre et données d'origine
+function* iceSteps(map) {
+  const { width, landComponent } = map;
+  const { zones, zoneAt } = yield* iceZoneSteps(map);
+  const baseComponent = landComponent.slice();
+  const lands = [null];
+  for (let i = 0; i < baseComponent.length; i += width * STEP_ROWS) {
+    measureLands(lands, baseComponent, width, i, Math.min(baseComponent.length, i + width * STEP_ROWS));
+    yield;
+  }
   return {
     zones, zoneAt, lands, baseComponent, baseLand: map.totalPassableLand,
     // Masse terrestre en vigueur pour chaque masse d'origine (elle-même hors des zones gelées)
     labels: lands.map((_, i) => i),
     frozenZones: 0, front: 0, thawing: false,
   };
+}
+
+/** Avance la préparation de la banquise d'une étape, sur une mer encore libre ; true une fois prête. */
+export function prepareSeaIce(map) {
+  if (map.ice) return true;
+  if (!map.iceDraft) map.iceDraft = iceSteps(map);
+  const step = map.iceDraft.next();
+  if (!step.done) return false;
+  map.ice = step.value;
+  map.iceDraft = null;
+  return true;
 }
 
 function frozenCount(zone, level) {
@@ -143,7 +165,7 @@ function announce(ice, zone, level, toast) {
 export function updateSeaIce(state, toast) {
   const { map } = state;
   if (state.state !== 'PLAYING' || !map || !state.season || !state.rules.seaIce) return false;
-  if (!map.ice) map.ice = buildIce(map);
+  while (!prepareSeaIce(map));
   const { ice } = map;
   const front = Math.max(0, Math.min(1, (state.season.winter - SEA_ICE.startWinter) / (SEA_ICE.fullWinter - SEA_ICE.startWinter)));
   if (front === 0 && ice.frozenZones === 0 && ice.front === 0) return false;

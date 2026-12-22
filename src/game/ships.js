@@ -1,6 +1,6 @@
 /**
  * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime (aller et retour, vitesse selon les fonds, tempêtes et naufrages).
- * Exports : computeShipSpeed, countActiveShips, canLaunchShip, hasActiveShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
+ * Exports : computeShipSpeed, countActiveShips, canLaunchShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
  * Dépendances : constants.js, seasons.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js.
  */
 
@@ -29,10 +29,6 @@ export function countActiveShips(state, entityId) {
 // Débarquements permis par les paramètres de partie et navire encore disponible
 export function canLaunchShip(state, entityId) {
   return state.rules.landings && countActiveShips(state, entityId) < state.rules.shipsMax;
-}
-
-export function hasActiveShip(state, entityId) {
-  return countActiveShips(state, entityId) > 0;
 }
 
 export function getShipAt(state, wx, wy, maxDist = 3.2) {
@@ -122,7 +118,7 @@ export function inspectNavalTarget(state, rawX, rawY) {
   );
   if (!departure) return { ok: false, shortReason: 'Inaccessible', targetX: tx, targetY: ty };
 
-  const path = state.naval.findSeaPath(departure.seaX, departure.seaY, landing.seaX, landing.seaY);
+  const path = state.naval.findSeaPath(departure.seaX, departure.seaY, landing.seaX, landing.seaY, departure.cells);
   if (!path || path.length < 2) return { ok: false, shortReason: 'Inaccessible', targetX: tx, targetY: ty };
 
   return { ok: true, targetX: tx, targetY: ty, targetOwnerId, landX: landing.landX, landY: landing.landY, budget };
@@ -170,7 +166,7 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
   );
   if (!departure) return { ok: false, reason: 'Aucun accès maritime vers cette côte' };
 
-  const path = state.naval.findSeaPath(departure.seaX, departure.seaY, landing.seaX, landing.seaY);
+  const path = state.naval.findSeaPath(departure.seaX, departure.seaY, landing.seaX, landing.seaY, departure.cells);
   if (!path || path.length < 2) return { ok: false, reason: 'Route maritime bloquée' };
   if (maxRisk < Infinity) {
     const risk = estimateRouteRisk(state, path);

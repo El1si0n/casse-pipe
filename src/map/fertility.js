@@ -1,6 +1,6 @@
 /**
  * Rôle : Fertilité des sols par tuile (0 à 255) : plaines alluviales et deltas le long de l'eau douce, terres arrosées par la pluie.
- * Exports : computeFertility.
+ * Exports : computeFloodReach (carte entière), computeFertility (sur un choix de lignes).
  * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Fertilité des sols), src/config/terrain.js, src/core/noise.js.
  */
 
@@ -34,8 +34,8 @@ function isFreshWater(tid) {
   return tid === TERRAIN.RIVER || tid === TERRAIN.LAKE || tid === TERRAIN.FLEUVE;
 }
 
-export function computeFertility({ width, height, terrain, temperature, moisture, soil, queue }) {
-  const soilYield = SOIL_YIELDS[soil] ?? 1;
+/** Distance de chaque terre à l'eau douce qui la fertilise, 255 hors de portée des crues. */
+export function computeFloodReach({ width, height, terrain, queue }) {
   const size = width * height;
   const dist = new Uint8Array(size).fill(255);
   let head = 0;
@@ -62,15 +62,21 @@ export function computeFertility({ width, height, terrain, temperature, moisture
     }
   }
 
-  const fertility = new Uint8Array(size);
-  for (let i = 0; i < size; i++) {
+  return dist;
+}
+
+/** Fertilité des tuiles ; tous les tableaux contiennent les mêmes lignes, à la suite. */
+export function computeFertility({ terrain, temperature, moisture, floodDist, soil }) {
+  const soilYield = SOIL_YIELDS[soil] ?? 1;
+  const fertility = new Uint8Array(terrain.length);
+  for (let i = 0; i < fertility.length; i++) {
     const tid = terrain[i];
     if (tid < TERRAIN.RIVER || tid === TERRAIN.FLEUVE) continue;
     const t = temperature[i];
     // Le gel en profondeur stérilise les sols : rien ne pousse en toundra ou sous la glace
     const growing = smoothstep(0.1, 0.32, t);
     if (growing <= 0) continue;
-    const d = dist[i];
+    const d = floodDist[i];
     const flood = d === 255 ? 0 : Math.pow(1 - d / (FLOOD_REACH + 1), 1.3) * SOIL[tid];
     const m = moisture[i];
     const rain = RAINFED[tid] * smoothstep(0.32, 0.55, m) * (1 - smoothstep(0.78, 0.95, m));

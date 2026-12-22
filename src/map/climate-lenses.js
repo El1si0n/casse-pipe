@@ -1,6 +1,6 @@
 /**
  * Rôle : Lectures continues de l'Atlas : altitude (teintes hypsométriques, courbes de niveau, fonds marins et isobathes), température, humidité et fond sobre des vents.
- * Exports : CLIMATE_SCALES, ALTITUDE_TOP, landHeightRatio, seaDepthRatio, bakeAltitudeLens, bakeTemperatureLens, bakeMoistureLens, bakeWindLens.
+ * Exports : CLIMATE_SCALES, ALTITUDE_TOP, landHeightRatio, bakeAltitudeLens, bakeTemperatureLens, bakeMoistureLens, bakeWindLens.
  * Dépendances : src/config/constants.js, src/config/ocean.js, src/config/terrain.js, src/core/format.js, src/core/noise.js. Les eaux intérieures reprennent les pixels de la lecture Biomes.
  */
 
@@ -35,6 +35,15 @@ export const CLIMATE_SCALES = {
 const PAGE_SEA = [23, 41, 64];
 // Bande (px) sur laquelle la mer se fond dans le fond de page aux bords de la carte : le cadre disparaît
 const EDGE_BLEND = 64;
+
+// Seuil d'arrondi propre à chaque pixel (tramage) : tronquer ferait perdre un niveau dès le premier pixel du fondu,
+// et un arrondi uniforme tracerait des paliers parallèles au cadre. Borné pour qu'une teinte entière reste intacte.
+function ditherAt(x, y) {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return 0.02 + 0.96 * (((h ^ (h >>> 16)) >>> 0) / 4294967296);
+}
+
 // Élévation des plus hauts sommets
 export const ALTITUDE_TOP = 1;
 const CONTOUR_STEP = 0.04;
@@ -53,10 +62,6 @@ export function depthRatio(m) {
   if (m <= SHELF_BREAK_DEPTH) return (Math.max(0, m) / SHELF_BREAK_DEPTH) * SHELF_SHARE;
   if (m <= ABYSS_DEPTH) return SHELF_SHARE + ((m - SHELF_BREAK_DEPTH) / (ABYSS_DEPTH - SHELF_BREAK_DEPTH)) * (SLOPE_SHARE - SHELF_SHARE);
   return SLOPE_SHARE + Math.min(1, (m - ABYSS_DEPTH) / (DEEPEST - ABYSS_DEPTH)) * (1 - SLOPE_SHARE);
-}
-
-export function seaDepthRatio(map, idx) {
-  return depthRatio(map.seaDepth ? map.seaDepth[idx] : 0);
 }
 
 function isobathBand(m) {
@@ -182,6 +187,8 @@ export function bakeAltitudeLens(map, biomePixels) {
           g += (PAGE_SEA[1] - g) * f;
           b += (PAGE_SEA[2] - b) * f;
         }
+        const t = ditherAt(x, y);
+        r += t; g += t; b += t;
       } else {
         sampleScale(CLIMATE_SCALES.altitude, landHeightRatio(e), c);
         [r, g, b] = c;

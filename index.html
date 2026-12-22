@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   Rôle : Document principal Casse-Pipe (canvas plein écran, écran titre, HUD minimaliste, écran de fin).
-  Chargement : feuilles CSS modulaires en ordre de cascade + point d'entrée ES Module src/main.js.
+  Chargement : feuilles CSS modulaires en ordre de cascade + src/rescue.js (secours) puis point d'entrée ES Module src/main.js.
 -->
 <html lang="fr">
   <head>
@@ -44,7 +44,7 @@
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
         <div class="title-version-wrap">
-          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.30</button>
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.43</button>
         </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
@@ -335,7 +335,7 @@
             <span id="dock-ratio-text" class="dock-sub tabular">25% · 250</span>
           </div>
           <div class="ratio-control">
-            <input id="attack-slider" class="apple-slider" type="range" min="10" max="90" step="5" value="25" aria-label="Ratio d'attaque" />
+            <input id="attack-slider" class="apple-slider" type="range" min="5" max="95" step="5" value="25" aria-label="Ratio d'attaque" />
           </div>
         </div>
 
@@ -383,6 +383,16 @@
           </span>
           <span id="ctx-truce-meta" class="ctx-item-meta tabular"></span>
         </button>
+        <button id="btn-ctx-spy" type="button" class="ctx-menu-item is-hidden" role="menuitem">
+          <span class="ctx-item-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+            <span class="ctx-item-label">Envoyer un espion</span>
+          </span>
+          <span id="ctx-spy-meta" class="ctx-item-meta tabular"></span>
+        </button>
         <button id="btn-ctx-betray" type="button" class="ctx-menu-item is-danger is-hidden" role="menuitem">
           <span class="ctx-item-left">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -409,6 +419,10 @@
         </button>
       </div>
 
+    </div>
+
+    <!-- Calques hors du HUD : ils restent visibles quand l'écran de fin l'efface -->
+    <div class="over-hud">
       <!-- Hold-to-confirm Indicator (touche R) -->
       <div id="hold-indicator" class="hold-indicator glass-surface" aria-hidden="true">
         <span>Abandonner</span>
@@ -518,6 +532,7 @@
       </section>
     </div>
 
+    <script src="./src/rescue.js"></script>
     <script type="module" src="src/main.js"></script>
   </body>
 </html>

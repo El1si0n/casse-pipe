@@ -1,14 +1,12 @@
 /**
  * Rôle : Bathymétrie : profondeur en mètres de chaque case de mer (plateau, rebord, talus, glacis, plaine abyssale), fosses, dorsales, monts et canyons, effacés près des bords de la carte.
- * Exports : computeBathymetry.
- * Dépendances : src/config/constants.js, src/config/ocean.js, src/core/noise.js, sea-distance.js, shelf-field.js. Aucun tirage rng().
+ * Exports : sampleSeaNoises, profileSeabed (sur un choix de lignes), finishSeabed (carte entière).
+ * Dépendances : src/config/constants.js, src/config/ocean.js, src/core/noise.js. Aucun tirage rng().
  */
 
 import { SEA_LEVEL } from '../config/constants.js';
 import { ABYSS_DEPTH, BATHY, SEA_FEATURE, SHELF_BREAK_DEPTH } from '../config/ocean.js';
 import { smoothstep } from '../core/noise.js';
-import { computeSeaDistance } from './sea-distance.js';
-import { buildShelfField } from './shelf-field.js';
 
 // Hachage de position : monts et embouchures retenues, déterministes sans consommer le PRNG de la carte
 function hash01(ix, iy, salt) {
@@ -152,53 +150,91 @@ function fadeFeaturesAtEdges(width, height, depth, base, feature) {
   }
 }
 
-/**
- * ctx : width, height, elevation, riverMask, fleuveMask, deltaMask, plateField, seafloor (fosses, dorsales),
- * sampleHalf (lecture bilinéaire demi-résolution), detailNoise, seedNum.
- */
-export function computeBathymetry(ctx) {
-  const { width, height, elevation, seafloor, sampleHalf, detailNoise, seedNum } = ctx;
-  const size = width * height;
-  const { dist, site } = computeSeaDistance(width, height, elevation);
-  const field = buildShelfField(ctx);
-  // Lecture réutilisée (une allocation de moins par pixel) : largeur du plateau S et du talus L en (x, y)
+// Lecture réutilisée (aucune allocation par case) : largeur du plateau S et du talus L en (x, y)
+function createShelfReader({ shelf, active }, sampleHalf) {
   const margin = { S: 0, L: 0 };
-  const shelfAt = (x, y) => {
-    margin.S = Math.max(1.5, sampleHalf(field.shelf, x, y));
-    margin.L = BATHY.slopePassive + (BATHY.slopeActive - BATHY.slopePassive) * sampleHalf(field.active, x, y);
+  return (x, y) => {
+    margin.S = Math.max(1.5, sampleHalf(shelf, x, y));
+    margin.L = BATHY.slopePassive + (BATHY.slopeActive - BATHY.slopePassive) * sampleHalf(active, x, y);
     return margin;
   };
+}
 
+const bankNoise = (detailNoise, x, y) => detailNoise(x * 0.11 + 4.4, y * 0.11 - 9.1);
+const plainNoise = (detailNoise, x, y) => detailNoise(x * 0.035 - 17.2, y * 0.035 + 6.6);
+
+/**
+ * Bruits du plancher marin, préparés avant que les côtes soient définitives : NaN sur les terres,
+ * où profileSeabed les calcule si l'érosion a noyé la case entre-temps.
+ */
+export function sampleSeaNoises({ width, rows, elevation, detailNoise }) {
+  const bank = new Float64Array(elevation.length);
+  const plain = new Float64Array(elevation.length);
+  for (let r = 0; r < rows.length; r++) {
+    const y = rows[r];
+    for (let x = 0; x < width; x++) {
+      const i = r * width + x;
+      if (elevation[i] > SEA_LEVEL) {
+        bank[i] = NaN;
+        continue;
+      }
+      bank[i] = bankNoise(detailNoise, x, y);
+      plain[i] = plainNoise(detailNoise, x, y);
+    }
+  }
+  return { bank, plain };
+}
+
+/**
+ * Profil des fonds des lignes rows : depth (fosses et dorsales comprises), base (profil seul) et feature.
+ * elevation, dist, bank et plain contiennent ces lignes à la suite ; shelf, active, trench et ridge sont les champs demi-résolution.
+ */
+export function profileSeabed({
+  width, rows, elevation, dist, bank, plain, shelf, active, trench, ridge, sampleHalf, detailNoise,
+}) {
+  const shelfAt = createShelfReader({ shelf, active }, sampleHalf);
+  const size = width * rows.length;
   const depth = new Float32Array(size);
   const base = new Float32Array(size);
   const feature = new Uint8Array(size);
-  for (let y = 0; y < height; y++) {
+  for (let r = 0; r < rows.length; r++) {
+    const y = rows[r];
     for (let x = 0; x < width; x++) {
-      const idx = y * width + x;
+      const idx = r * width + x;
       if (elevation[idx] > SEA_LEVEL) continue;
       const { S, L } = shelfAt(x, y);
-      const bank = detailNoise(x * 0.11 + 4.4, y * 0.11 - 9.1);
-      const plain = detailNoise(x * 0.035 - 17.2, y * 0.035 + 6.6);
-      let dp = profileDepth(dist[idx], S, L, bank, plain);
+      const drowned = bank[idx] !== bank[idx];
+      const bankHere = drowned ? bankNoise(detailNoise, x, y) : bank[idx];
+      const plainHere = drowned ? plainNoise(detailNoise, x, y) : plain[idx];
+      let dp = profileDepth(dist[idx], S, L, bankHere, plainHere);
       base[idx] = Math.max(2, dp);
 
-      const trench = sampleHalf(seafloor.trench, x, y);
-      if (trench > 0.02) {
-        dp += trench * BATHY.trenchGain * smoothstep(800, 2500, dp);
-        if (trench > 0.35 && dp > ABYSS_DEPTH) feature[idx] = SEA_FEATURE.TRENCH;
+      const pit = sampleHalf(trench, x, y);
+      if (pit > 0.02) {
+        dp += pit * BATHY.trenchGain * smoothstep(800, 2500, dp);
+        if (pit > 0.35 && dp > ABYSS_DEPTH) feature[idx] = SEA_FEATURE.TRENCH;
       }
-      const ridge = sampleHalf(seafloor.ridge, x, y);
-      if (ridge > 0.02 && dp > BATHY.ridgeCrest) {
-        dp -= (dp - BATHY.ridgeCrest) * Math.min(1, ridge * (0.85 + 0.2 * plain));
-        if (ridge > 0.45) feature[idx] = SEA_FEATURE.RIDGE;
+      const crest = sampleHalf(ridge, x, y);
+      if (crest > 0.02 && dp > BATHY.ridgeCrest) {
+        dp -= (dp - BATHY.ridgeCrest) * Math.min(1, crest * (0.85 + 0.2 * plainHere));
+        if (crest > 0.45) feature[idx] = SEA_FEATURE.RIDGE;
       }
       depth[idx] = Math.max(2, dp);
     }
   }
+  return { depth, base, feature };
+}
 
+/**
+ * Monts, canyons et fondu des bords sur la carte entière, puis profondeurs en mètres.
+ * ctx : width, height, elevation, riverMask, fleuveMask, deltaMask, sampleHalf, detailNoise, seedNum.
+ */
+export function finishSeabed(ctx, { depth, base, feature }, { dist, site }, field) {
+  const { width, height, sampleHalf, seedNum } = ctx;
+  const size = width * height;
   const salt = (seedNum ^ 0x3c6ef372) | 0;
   addSeamounts(ctx, depth, feature, salt);
-  carveCanyons(ctx, depth, feature, dist, site, shelfAt, salt + 7);
+  carveCanyons(ctx, depth, feature, dist, site, createShelfReader(field, sampleHalf), salt + 7);
 
   fadeFeaturesAtEdges(width, height, depth, base, feature);
 

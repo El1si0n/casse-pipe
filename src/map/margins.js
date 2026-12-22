@@ -1,6 +1,6 @@
 /**
  * Rôle : Marges continentales actives : cordillères sur le front d'avancée des plaques (le plateau continental relève de bathymetry.js).
- * Exports : addActiveMarginRanges.
+ * Exports : raiseActiveMargins.
  * Dépendances : src/config/constants.js.
  */
 
@@ -8,9 +8,11 @@ import { DX4, DY4 } from '../config/constants.js';
 
 const MAX_REACH = 30;
 
-// Ajoute à orogeny (demi-résolution) une cordillère parallèle aux côtes qui font face au mouvement de leur plaque
-export function addActiveMarginRanges({ hw, hh, height, landHalf, plateId, plates, orogeny }) {
+/** Relief à ajouter à l'orogenèse (demi-résolution) : cordillère parallèle aux côtes qui font face au mouvement de leur plaque. */
+export function raiseActiveMargins({ hw, hh, height, landHalf, plateId, plates }) {
   const hSize = hw * hh;
+  // Double précision : l'ajout ne s'arrondit qu'une fois, dans le champ d'orogenèse
+  const uplift = new Float64Array(hSize);
   const dist = new Uint8Array(hSize).fill(255);
   const source = new Int32Array(hSize).fill(-1);
   const queue = new Int32Array(hSize);
@@ -68,6 +70,7 @@ export function addActiveMarginRanges({ hw, hh, height, landHalf, plateId, plate
     if (lead <= 0.12) continue;
     const s = dist[idx] * unit;
     const off = (s - 0.03) / 0.024;
-    orogeny[idx] += (lead - 0.12) * 0.8 * Math.exp(-off * off);
+    uplift[idx] = (lead - 0.12) * 0.8 * Math.exp(-off * off);
   }
+  return uplift;
 }

@@ -68,19 +68,18 @@ export class TypedMinHeap {
     let i = this.size++;
     const idxArr = this.idx;
     const valArr = this.val;
-    idxArr[i] = index;
+    // Valeur relue après rangement : comparaisons faites à la précision stockée
     valArr[i] = value;
+    const v = valArr[i];
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (valArr[p] <= valArr[i]) break;
-      const ti = idxArr[p];
-      const tv = valArr[p];
-      idxArr[p] = idxArr[i];
-      valArr[p] = valArr[i];
-      idxArr[i] = ti;
-      valArr[i] = tv;
+      if (valArr[p] <= v) break;
+      idxArr[i] = idxArr[p];
+      valArr[i] = valArr[p];
       i = p;
     }
+    idxArr[i] = index;
+    valArr[i] = v;
   }
 
   pop() {
@@ -89,24 +88,21 @@ export class TypedMinHeap {
     const topIdx = idxArr[0];
     const last = --this.size;
     if (last > 0) {
-      idxArr[0] = idxArr[last];
-      valArr[0] = valArr[last];
+      const movedIdx = idxArr[last];
+      const v = valArr[last];
       let i = 0;
-      while (true) {
-        let best = i;
-        const l = (i << 1) + 1;
-        const r = l + 1;
-        if (l < last && valArr[l] < valArr[best]) best = l;
-        if (r < last && valArr[r] < valArr[best]) best = r;
-        if (best === i) break;
-        const ti = idxArr[i];
-        const tf = valArr[i];
-        idxArr[i] = idxArr[best];
-        valArr[i] = valArr[best];
-        idxArr[best] = ti;
-        valArr[best] = tf;
-        i = best;
+      let c = 1;
+      while (c < last) {
+        const r = c + 1;
+        if (r < last && valArr[r] < valArr[c]) c = r;
+        if (!(valArr[c] < v)) break;
+        idxArr[i] = idxArr[c];
+        valArr[i] = valArr[c];
+        i = c;
+        c = (i << 1) + 1;
       }
+      idxArr[i] = movedIdx;
+      valArr[i] = v;
     }
     return topIdx;
   }

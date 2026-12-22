@@ -1,14 +1,15 @@
 /**
  * Rôle : Orchestrateur Canvas 2D gérant les calques hors écran, transition de brume, spawn organique et rendu principal.
  * Exports : MapRenderer.
- * Dépendances : terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, hud-canvas.js, frontline-pills.js, climate-overlay.js.
+ * Dépendances : map/atlas-service.js, terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, hud-canvas.js, frontline-pills.js, climate-overlay.js.
  */
 
+import { AtlasService } from '../map/atlas-service.js';
 import { AllyHighlightLayer } from './diplomacy-overlay.js';
 import { FogTransitionFX } from './fog-transition.js';
 import { renderFrontlineReadouts } from './frontline-pills.js';
 import { renderContextReticle, renderLabels, renderSpawnPreview } from './hud-canvas.js';
-import { paintTerritoryOverlay, paintUnitOverlay } from './pixel-overlays.js';
+import { createUnitTrace, paintTerritoryOverlay, paintUnitOverlay } from './pixel-overlays.js';
 import { SeasonOverlay } from './season-overlay.js';
 import { SpawnRevealFX } from './spawn-reveal.js';
 import { ClimateOverlay } from './climate-overlay.js';
@@ -35,7 +36,7 @@ export class MapRenderer {
     this.unitCtx = this.unitCanvas.getContext('2d');
     this.unitImageData = null;
     this.unitU32 = null;
-    this._dirtyUnitPixels = [];
+    this._unitTrace = createUnitTrace();
     this._overlaysReady = false;
     this.frontPosCache = new Map();
     this.frontPillHits = [];
@@ -43,6 +44,7 @@ export class MapRenderer {
     this.spawnReveal = new SpawnRevealFX();
     this.seasonOverlay = new SeasonOverlay();
     this.climateOverlay = new ClimateOverlay();
+    this.atlas = new AtlasService();
     this.fogTransition = new FogTransitionFX();
     this._politicalKey = '';
     this._politicalCheckAt = 0;
@@ -111,7 +113,7 @@ export class MapRenderer {
       this.unitCtx.clearRect(0, 0, width, height);
     }
 
-    this._dirtyUnitPixels = [];
+    this._unitTrace = createUnitTrace();
     if (this.allyHighlight.width !== width || this.allyHighlight.height !== height) {
       this.allyHighlight.resize(width, height);
     } else {
@@ -135,6 +137,17 @@ export class MapRenderer {
 
     this._ensureBaseCanvas(layer);
     this.fogTransition.onMapReady();
+  }
+
+  /** Prépare les calques de la partie pendant les temps morts : calques de jeu et neige, lectures de l'Atlas une fois la partie ouverte. */
+  prepareAhead(engine, budgetMs) {
+    if (!this.map) return;
+    if (!this._overlaysReady) {
+      this._ensureGameplayOverlays();
+      return;
+    }
+    if (engine.state !== 'MENU') this.atlas.prepare(this.map);
+    this.seasonOverlay.prepare(this.map, budgetMs);
   }
 
   /** Pastille de front sous le point d'écran (x, y), ou null. */
@@ -224,9 +237,9 @@ export class MapRenderer {
         this.unitCtx,
         this.unitImageData,
         this.unitU32,
-        this._dirtyUnitPixels
+        this._unitTrace
       );
-      if (this._dirtyUnitPixels.length > 0) {
+      if (this._unitTrace.pixels.length > 0) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(this.unitCanvas, 0, 0);
       }

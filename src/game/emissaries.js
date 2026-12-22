@@ -1,7 +1,7 @@
 /**
- * Rôle : Émissaires d'alliance et de trêve : propositions, coût de l'escorte prélevée sur les troupes, envoi et repérage sur la carte.
+ * Rôle : Émissaires d'alliance et de trêve (et envoi des espions) : propositions, coût de l'escorte prélevée sur les troupes, envoi et repérage sur la carte.
  * Exports : proposeAlliance, proposeTruce, sendEmissary, emissaryEscort, getEmissaryAt.
- * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, truces.js.
+ * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, espionage.js, truces.js.
  */
 
 import {
@@ -13,6 +13,7 @@ import { isWaterTile } from './contingent-endpoints.js';
 import { findHomeTile } from './contingent-fate.js';
 import { findContingentOrigin, findContingentPath } from './contingent-path.js';
 import { evaluateAllianceAcceptance, resolveAllianceProposal } from './diplomacy.js';
+import { isHiddenSpy } from './espionage.js';
 import { evaluateTruceAcceptance, isTruceContext } from './truces.js';
 
 const REPLAN_EVERY = 2.5;
@@ -29,15 +30,17 @@ export function emissaryEscort(nation) {
   return nation.troops >= escort * 2 ? escort : 0;
 }
 
-/** Envoi d'un émissaire escorté ; renvoie l'effectif de l'escorte, ou 0 si le pays n'a pas de quoi la former. */
-export function sendEmissary(state, proposer, target, kind = 'alliance') {
+/**
+ * Envoi d'un émissaire escorté ; renvoie l'effectif de l'escorte, ou 0 si le pays n'a pas de quoi la former.
+ * goal : destination imposée (espion), sinon la terre de la cible la plus proche du départ.
+ */
+export function sendEmissary(state, proposer, target, kind = 'alliance', { escort = emissaryEscort(proposer), goal = null } = {}) {
   const dip = state.diplomacy;
-  const escort = emissaryEscort(proposer);
   if (escort <= 0) return 0;
   proposer.troops -= escort;
-  const rough = findHomeTile(state, target, proposer.labelX || proposer.centerX, proposer.labelY || proposer.centerY);
+  const rough = goal || findHomeTile(state, target, proposer.labelX || proposer.centerX, proposer.labelY || proposer.centerY);
   const start = findContingentOrigin(state, proposer, target, rough.x, rough.y);
-  const dest = findHomeTile(state, target, start.x, start.y);
+  const dest = goal || findHomeTile(state, target, start.x, start.y);
   const path = findContingentPath(state, proposer, target, start.x, start.y, dest.x, dest.y);
   const nextPt = path[1] || dest;
   const dist = Math.max(1, Math.hypot(nextPt.x - start.x, nextPt.y - start.y));
@@ -120,6 +123,7 @@ export function getEmissaryAt(state, wx, wy, maxDist = 3.6) {
   let bestD2 = maxDist * maxDist;
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
+    if (isHiddenSpy(state, e)) continue;
     const d2 = (e.x - wx) ** 2 + (e.y - wy) ** 2;
     if (d2 <= bestD2) { bestD2 = d2; best = e; }
   }

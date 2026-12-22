@@ -72,11 +72,11 @@ export function findGroupSite(state, sites, placed, seed, base) {
   }) || null;
 }
 
+// Surface de chaque masse terrestre, rangée par numéro
 function measureLands(landComponent) {
-  const sizes = new Map();
-  for (let i = 0; i < landComponent.length; i++) {
-    if (landComponent[i] > 0) sizes.set(landComponent[i], (sizes.get(landComponent[i]) || 0) + 1);
-  }
+  const sizes = new Int32Array(65536);
+  for (let i = 0; i < landComponent.length; i++) sizes[landComponent[i]]++;
+  sizes[0] = 0;
   return sizes;
 }
 
@@ -86,7 +86,7 @@ export function createFarthestPicker(state, sites, placed) {
   const { width, landComponent } = state.map;
   const lands = measureLands(landComponent);
   const pool = sites.map((site) => {
-    const land = lands.get(landComponent[site.y * width + site.x]) || 0;
+    const land = lands[landComponent[site.y * width + site.x]];
     return { site, weight: (site.rough ? rough : 1) * (land < isletTiles ? islet : 1), used: false };
   });
   return () => {
@@ -134,7 +134,7 @@ export function pickPlayerSite(state, shuffle, isUsable) {
       const tribeSq = (tribeGap * pass.gap) ** 2;
       const site = sites.find(
         (c) =>
-          (lands.get(landComponent[c.y * width + c.x]) || 0) >= pass.land &&
+          lands[landComponent[c.y * width + c.x]] >= pass.land &&
           isClearOf(c, nations, nationSq) &&
           isClearOf(c, others, tribeSq) &&
           (maxDist === Infinity || !isClearOf(c, nations, maxDist * maxDist)) &&

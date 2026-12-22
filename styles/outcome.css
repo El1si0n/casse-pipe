@@ -113,11 +113,6 @@
   color: var(--text-primary);
 }
 
-/* L'inspecteur de survol occupe le même coin que la graine : il s'efface sur l'écran de fin */
-body:has(.outcome-overlay:not(.is-hidden)) .hud-top-right {
-  opacity: 0;
-}
-
 .outcome-seed-btn {
   position: absolute;
   top: 24px;
@@ -151,10 +146,6 @@ body:has(.outcome-overlay:not(.is-hidden)) .hud-top-right {
 }
 
 @media (max-width: 1180px) {
-  .hud-seed-badge {
-    display: none;
-  }
-
   .title-bottom-bar {
     flex-direction: column;
     align-items: flex-start;

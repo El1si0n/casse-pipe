@@ -1,11 +1,11 @@
 /**
  * Rôle : Trêves négociées : bilan de guerre par paire, évaluation réaliste d'une demande, verdict à l'arrivée de l'émissaire et signature.
  * Exports : recordWarAction, decayWarLedgers, isTruceContext, evaluateTruceAcceptance, inspectPlayerTruce, resolveTruceArrival, signTruce, respondToTruceOffer.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, ai-profiles.js, diplomacy.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, ai-profiles.js, diplomacy.js, intel.js.
  */
 
 import {
-  REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_DURATION, TRUCE_LEDGER_HALFLIFE, TRUCE_TEMPERS, TRUCE_WAR_MEMORY,
+  REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_DURATION, TRUCE_LEDGER_HALFLIFE, TRUCE_TEMPERS, TRUCE_WAR_MEMORY, WAR_FATIGUE_PEACE,
 } from '../config/diplomacy.js';
 import {
   adjustRelation, areAllied, dirKey, findEmissary, getRelation, getTruce, getWarLedger,
@@ -13,6 +13,7 @@ import {
 } from '../state/diplomacy-store.js';
 import { AI_ARCHETYPES } from './ai-profiles.js';
 import { cancelResidualHostilities, isActivelyAtWar, pushPlayerOffer } from './diplomacy.js';
+import { knownTroops } from './intel.js';
 
 const LEDGER_FORGET = 90;
 
@@ -104,7 +105,9 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
   const capRatio = target.maxTroops > 0 ? target.troops / target.maxTroops : 0;
   add((0.5 - capRatio) * 40, `${target.name} a encore des réserves`);
 
-  const ratio = target.troops / Math.max(100, proposer.troops);
+  add(target.warFatigue * WAR_FATIGUE_PEACE, null);
+
+  const ratio = target.troops / Math.max(100, knownTroops(state, target, proposer));
   if (ratio > 1) add(-Math.min(20, (ratio - 1) * 12), `${target.name} se croit plus fort`);
   else add(Math.min(18, (1 - ratio) * 24), null);
 

@@ -229,7 +229,7 @@ export function assignWaveToSector(wave, sectors, waveIsSideA, mapWidth) {
     const targetPts = waveIsSideA ? sectors[s].enemyPoints : sectors[s].points;
     let overlap = 0;
     for (let p = 0; p < targetPts.length; p++) {
-      if (wave.queued[targetPts[p].y * mapWidth + targetPts[p].x]) overlap++;
+      if (wave.queued.has(targetPts[p].y * mapWidth + targetPts[p].x)) overlap++;
     }
     if (wave.sectorId && sectors[s].id === wave.sectorId) {
       ownIdx = s;

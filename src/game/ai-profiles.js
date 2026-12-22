@@ -1,13 +1,14 @@
 /**
- * Rôle : Archétypes de joueurs IA, fierté face aux trêves, estimation humaine, paliers à 5 % et prudence frontalière (allégée derrière une barrière naturelle).
- * Exports : AI_ARCHETYPES, ensureNationArchetype, pickMixedLevel, pickTruceTemper, snapAttackRatio, estimateForce, pickHumanRatio, computeDistractionScore, computeRearThreatPenalty.
- * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/state/diplomacy-store.js.
+ * Rôle : Archétypes de joueurs IA, fierté face aux trêves, paliers à 5 %, retenue envers les nations et prudence frontalière.
+ * Exports : AI_ARCHETYPES, ensureNationArchetype, pickMixedLevel, pickTruceTemper, snapAttackRatio, pickHumanRatio, computeDistractionScore, isRivalGrace, computeRivalRestraint, computeRearThreatPenalty.
+ * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/state/diplomacy-store.js, intel.js.
  */
 
 import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN, ATTACK_RATIO_STEP } from '../config/constants.js';
 import { TRUCE_TEMPERS } from '../config/diplomacy.js';
 import { AI_LEVEL_MIX, AI_TEMPER_SHARE } from '../config/factions.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
+import { knownTroops } from './intel.js';
 
 export const AI_ARCHETYPES = {
   cautious: {
@@ -111,12 +112,6 @@ export function snapAttackRatio(ratio, min = ATTACK_RATIO_MIN, max = ATTACK_RATI
   return Math.round(Math.max(min, Math.min(max, snapped)) * 100) / 100;
 }
 
-export function estimateForce(state, actualForce, estimateError = 0.15) {
-  const spread = Math.max(0, estimateError);
-  const factor = 1 + (state.rng() * 2 - 1) * spread;
-  return Math.max(1, actualForce * factor);
-}
-
 export function pickHumanRatio(
   state,
   baseRatio,
@@ -149,6 +144,28 @@ export function computeDistractionScore(state, target, observerId) {
   return 0;
 }
 
+/** Répit d'ouverture : la nation n'attaque encore aucune autre nation (plus court pour une belliqueuse). */
+export function isRivalGrace(state, nation, profile) {
+  return state.elapsedSeconds < profile.rivalGrace / nation.personality;
+}
+
+/**
+ * Retenue d'un niveau de difficulté avant d'attaquer une autre nation : avantage supplémentaire exigé, Infinity pendant
+ * le répit d'ouverture.
+ */
+export function computeRivalRestraint(state, nation, target, profile) {
+  if (isRivalGrace(state, nation, profile)) return Infinity;
+  // L'impatience d'une nation à l'étroit finit par avoir raison de sa prudence
+  let restraint = profile.rivalMargin * (1 - nation.restlessness / 60);
+  if (profile.dogpileMargin > 0) {
+    for (const attackerId of target.incomingFrom.keys()) {
+      const other = attackerId !== nation.id ? state.getEntity(attackerId) : null;
+      if (other && other.alive && other.type !== 'bot') restraint += profile.dogpileMargin;
+    }
+  }
+  return restraint;
+}
+
 export function computeRearThreatPenalty(state, nation, targetId, scanNeighbors) {
   if (!scanNeighbors || scanNeighbors.size === 0) return 0;
   let penalty = 0;
@@ -157,7 +174,7 @@ export function computeRearThreatPenalty(state, nation, targetId, scanNeighbors)
     const other = state.getEntity(neighborId);
     if (!other || !other.alive || other.type === 'bot') continue;
     if (!canAttackEntity(state, other.id, nation.id).ok) continue;
-    const threatRatio = other.troops / Math.max(200, nation.troops);
+    const threatRatio = knownTroops(state, nation, other) / Math.max(200, nation.troops);
     if (threatRatio >= 0.72) {
       // Un voisin tenu à distance par un fleuve ou une chaîne inquiète moins
       const ownDef = info.ownDefSum ? info.ownDefSum / info.count : 1;

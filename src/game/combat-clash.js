@@ -25,34 +25,37 @@ export function packCombatHeat(level, ttl = 5) {
   return (clampedTtl << 4) | clampedLvl;
 }
 
-function writeCombatHeatPixel(clashGrid, idx, level, ttl) {
+function writeCombatHeatPixel(heat, idx, level, ttl) {
   const packed = packCombatHeat(level, ttl);
-  const cur = clashGrid[idx];
+  const cur = heat.clash[idx];
   if (cur === 0 || (cur & 0x0f) <= (packed & 0x0f)) {
-    clashGrid[idx] = packed;
+    heat.setClash(idx, packed);
   }
 }
 
+/** Estompe les traces de combat : seules les cases encore chaudes sont parcourues, les refroidies quittent la liste. */
 export function decayFrontHeat(state) {
+  const { heat } = state;
+  const { front, clash, cells, listed } = heat;
   let heatChanged = false;
-  const len = state.frontHeat.length;
-  for (let i = 0; i < len; i++) {
-    let changed = false;
-    if (state.frontHeat[i] > 0) {
-      state.frontHeat[i] = state.frontHeat[i] > 38 ? state.frontHeat[i] - 38 : 0;
-      changed = true;
-    }
-    const cv = state.clashGrid[i];
-    if (cv > 0) {
-      const nextTtl = (cv >> 4) - 1;
-      state.clashGrid[i] = nextTtl > 0 ? (nextTtl << 4) | (cv & 0x0f) : 0;
-      changed = true;
-    }
-    if (changed) {
+  let kept = 0;
+  for (let i = 0; i < heat.count; i++) {
+    const idx = cells[i];
+    const fv = front[idx];
+    const cv = clash[idx];
+    if (fv > 0 || cv > 0) {
+      if (fv > 0) front[idx] = fv > 38 ? fv - 38 : 0;
+      if (cv > 0) {
+        const nextTtl = (cv >> 4) - 1;
+        clash[idx] = nextTtl > 0 ? (nextTtl << 4) | (cv & 0x0f) : 0;
+      }
       heatChanged = true;
-      state.markDirtyIndex(i);
+      state.markDirtyIndex(idx);
     }
+    if (front[idx] > 0 || clash[idx] > 0) cells[kept++] = idx;
+    else listed[idx] = 0;
   }
+  heat.count = kept;
   return heatChanged;
 }
 
@@ -130,12 +133,11 @@ function consolidateCombatWaves(state, sectorCache) {
 function paintThermalBorder(state, pts, baseLevel, ttl) {
   const width = state.map.width;
   const tick = state._simTick;
-  const clashGrid = state.clashGrid;
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
     const jitter = (((p.x * 13 + p.y * 7 + tick) & 7) === 0 ? 1 : 0);
     const idx = p.y * width + p.x;
-    writeCombatHeatPixel(clashGrid, idx, Math.min(15, baseLevel + jitter), ttl);
+    writeCombatHeatPixel(state.heat, idx, Math.min(15, baseLevel + jitter), ttl);
     state.markDirtyIndex(idx);
   }
 }

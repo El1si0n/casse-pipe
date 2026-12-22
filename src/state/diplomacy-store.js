@@ -1,10 +1,11 @@
 /**
- * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, bilans de guerre, traîtres, offres, dilemmes, contingents et émissaires).
+ * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, bilans de guerre, traîtres, offres, dilemmes, contingents, émissaires et renseignement).
  * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, hasPendingEmissary, findEmissary, getWarLedger, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
- * Dépendances : src/config/diplomacy.js.
+ * Dépendances : src/config/diplomacy.js, intel-store.js.
  */
 
 import { RELATION_MAX, RELATION_MIN } from '../config/diplomacy.js';
+import { clearEntityIntel, createIntelState } from './intel-store.js';
 
 export function createDiplomacyState() {
   return {
@@ -20,7 +21,8 @@ export function createDiplomacyState() {
     aidCooldowns: new Map(),
     playerBetrayers: new Map(),
     contingents: [],
-    emissaries: [],
+    emissaries: [], // dont les espions (kind 'spy')
+    intel: createIntelState(),
     offers: [],
     dilemmas: [],
     _nextOfferId: 1,
@@ -64,12 +66,12 @@ export function adjustRelation(dip, idA, idB, delta) {
   return setRelation(dip, idA, idB, getRelation(dip, idA, idB) + delta);
 }
 
-// kind facultatif : 'alliance' ou 'truce' pour ne compter qu'un type d'émissaire
+// kind facultatif : 'alliance' ou 'truce' pour ne compter qu'un type d'émissaire. Les espions restent secrets : jamais comptés
 export function hasPendingEmissary(dip, idA, idB, kind = null) {
   if (!dip) return false;
   for (let i = 0; i < dip.emissaries.length; i++) {
     const e = dip.emissaries[i];
-    if (e.returning || (kind && e.kind !== kind)) continue;
+    if (e.returning || e.kind === 'spy' || (kind && e.kind !== kind)) continue;
     if ((e.fromId === idA && e.toId === idB) || (e.fromId === idB && e.toId === idA)) return true;
   }
   return false;
@@ -247,6 +249,7 @@ export function clearEntityDiplomacy(dip, entityId) {
   dip.traitorUntil.delete(entityId);
   dip.playerBetrayers.delete(entityId);
   dip.defenseCalls.delete(entityId);
+  clearEntityIntel(dip.intel, entityId);
   for (const calls of dip.defenseCalls.values()) {
     calls.delete(entityId);
   }

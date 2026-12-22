@@ -1,6 +1,6 @@
 /**
  * Rôle : Cycle des saisons : intensité de l'hiver, des pluies tropicales et de la saison sèche, effets par tuile et annonces au journal.
- * Exports : openSeason, computeSeasonState, updateSeason, seasonalMoveMult, seasonalMarchMult, seasonalAttrition, tileSeasonExposure.
+ * Exports : openSeason, computeSeasonState, prepareSeasonShares, updateSeason, seasonalMoveMult, seasonalMarchMult, seasonalAttrition, tileSeasonExposure.
  * Dépendances : src/config/seasons.js, src/config/terrain.js, src/core/noise.js.
  */
 
@@ -155,6 +155,11 @@ function seasonMessage(key, shares, harsh) {
   return cold ? "L'automne arrive : les premiers frimas gagnent le nord" : "L'automne arrive";
 }
 
+/** Mesure des climats de la carte, faite une fois : à l'avance si possible, sinon à la première annonce. */
+export function prepareSeasonShares(state) {
+  if (!state.seasonShares) state.seasonShares = measureClimateShares(state.map);
+}
+
 // Avance la saison de la partie et annonce au journal la saison d'ouverture puis chaque changement (sans dépêche)
 export function updateSeason(state, toast) {
   if (state.seasonStartPhase === null) openSeason(state);
@@ -162,6 +167,6 @@ export function updateSeason(state, toast) {
   state.season = next;
   if (state.state !== 'PLAYING' || state.seasonAnnounced === next.index) return;
   state.seasonAnnounced = next.index;
-  if (!state.seasonShares) state.seasonShares = measureClimateShares(state.map);
+  prepareSeasonShares(state);
   toast(seasonMessage(next.key, state.seasonShares, state.rules.severity !== 'none'), { logOnly: true, scope: 'world' });
 }

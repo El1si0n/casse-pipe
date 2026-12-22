@@ -1,6 +1,6 @@
 /**
- * Rôle : Constantes et paramètres d’équilibrage du système d’alliances, trêves, relations, dilemmes et trahisons.
- * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, PROPOSAL_*, RELATION_*, REL_*, HEGEMON_*, EMISSARY_*, TRUCE_*.
+ * Rôle : Constantes et paramètres d’équilibrage du système d’alliances, trêves, relations, dilemmes, trahisons et lassitude de guerre.
+ * Exports : constantes ALLIANCE_*, BETRAYAL_*, CONFLICT_*, DILEMMA_*, PROPOSAL_*, DEFENSE_*, RELATION_*, REL_*, HEGEMON_*, EMISSARY_*, TRUCE_*, WAR_FATIGUE_*, RESTLESS_*.
  * Dépendances : aucune.
  */
 
@@ -21,8 +21,9 @@ export const DILEMMA_MAX_DELAY = 8;
 export const DILEMMA_TEMP = 22;
 
 export const PROPOSAL_LIFETIME = 15;
-export const PROPOSAL_COOLDOWN = 20;
-export const AI_OFFER_COOLDOWN = 45;
+// Délai avant de reproposer à la même nation après un refus ou une offre restée sans réponse, identique pour le joueur et les IA
+export const PROPOSAL_COOLDOWN = 30;
+export const PROPOSAL_MIN_CHANCE = 0.3; // chances estimées en dessous desquelles une IA n'envoie pas d'émissaire à une autre
 
 export const RELATION_MIN = -100;
 export const RELATION_MAX = 100;
@@ -43,10 +44,14 @@ export const REL_PEACE_BORDER_PER_SEC = 0.28;
 export const REL_PEACE_BORDER_CAP = 18;
 export const REL_REFUSE_PENALTY = -4;
 
+// Devoir d'assistance : durée d'un appel à l'aide (s), rancune envers l'allié inactif, part du plafond de troupes sous laquelle il est excusé
+export const DEFENSE_CALL_DURATION = 35;
+export const REL_ALLY_ABSENT = -12;
+export const DEFENSE_EXCUSE_CAP = 0.3;
+
 export const MIN_REINFORCE_TROOPS = 80;
 export const REINFORCE_EFFICIENCY = 0.88;
-export const REINFORCE_COOLDOWN = 8;
-export const AI_REINFORCE_COOLDOWN = 22;
+export const REINFORCE_COOLDOWN = 15;
 export const CONTINGENT_SPEED = 10.2;
 export const MAX_CONTINGENTS_PER_ENTITY = 2;
 
@@ -82,3 +87,18 @@ export const TRUCE_LEDGER_HALFLIFE = 25; // demi-vie du bilan de guerre (tuiles 
 export const TRUCE_FRONT_RISK = 0.03; // risque d'interception par tuile dans la zone de combat chaude
 export const REL_TRUCE_SIGNED = 8;
 export const REL_TRUCE_REFUSED = -2;
+
+// Lassitude de guerre, de 0 à 1 : durée d'une guerre simple pour l'atteindre (s), repos complet en paix (s),
+// accélération par ennemi supplémentaire et par le recul (au plus), seuil signalé au journal du joueur
+export const WAR_FATIGUE_RISE = 420;
+export const WAR_FATIGUE_REST = 75;
+export const WAR_FATIGUE_FRONT = 0.4;
+export const WAR_FATIGUE_LOSING = 1;
+export const WAR_FATIGUE_NOTICE = 0.5;
+// Effets à lassitude pleine : part de la croissance et de la solidité des défenses perdue, envie de trêve en plus
+export const WAR_FATIGUE_GROWTH = 0.4;
+export const WAR_FATIGUE_DEFENSE = 0.2;
+export const WAR_FATIGUE_PEACE = 18;
+// Réticence d'une nation à l'étroit à signer une alliance : par point d'impatience au-delà du seuil
+export const RESTLESS_ALLIANCE_FROM = 25;
+export const RESTLESS_ALLIANCE_WEIGHT = 0.5;

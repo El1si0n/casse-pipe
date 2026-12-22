@@ -1,13 +1,14 @@
 /**
  * Rôle : Synchronisation du HUD en partie, inspecteur contextuel (unités, en-tête du territoire, ligne propre à la vue via tile-readout) et contrôles de dock.
  * Exports : createHudController.
- * Dépendances : src/config/constants.js, src/config/seasons.js, src/config/terrain.js, src/core/format.js, src/game/seasons.js, src/ui/tile-readout.js.
+ * Dépendances : src/config/constants.js, src/config/seasons.js, src/config/terrain.js, src/core/format.js, src/game/intel.js, src/game/seasons.js, src/ui/tile-readout.js.
  */
 
-import { SPEED_STEPS } from '../config/constants.js';
+import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN, ATTACK_RATIO_STEP, SPEED_STEPS } from '../config/constants.js';
 import { SEASONS } from '../config/seasons.js';
 import { getClimateColor, getTerrainMeta } from '../config/terrain.js';
 import { formatClock, formatTroops } from '../core/format.js';
+import { troopsLabel } from '../game/intel.js';
 import { computeSeasonState } from '../game/seasons.js';
 import { describeFreeTile, describeOwnedTile } from './tile-readout.js';
 
@@ -49,16 +50,17 @@ export function createHudController({
   function syncUIState() {
     const inMenu = engine.state === 'MENU';
     dom.menuOverlay.classList.toggle('is-hidden', !inMenu);
-    dom.gameHud.classList.toggle('is-hidden', inMenu);
+    // L'écran de fin efface le HUD comme le menu : il revient avec l'animation du lancement
+    dom.gameHud.classList.toggle('is-hidden', inMenu || app.outcomeOpen);
 
     const inSpawn = engine.state === 'SPAWN';
     const inPlay = engine.state === 'PLAYING';
 
     dom.spawnPrompt.classList.toggle('is-hidden', !inSpawn);
     dom.matchControls.classList.toggle('is-hidden', !inPlay);
-    dom.hudDock.classList.toggle('is-hidden', !inPlay);
+    dom.hudDock.classList.toggle('is-hidden', !inPlay || app.outcomeOpen);
     if (matchLog) {
-      matchLog.setVisible(inPlay && dom.outcomeOverlay.classList.contains('is-hidden'));
+      matchLog.setVisible(inPlay && !app.outcomeOpen);
       matchLog.setExpanded(inPlay && engine.paused);
     }
 
@@ -169,11 +171,15 @@ export function createHudController({
         dom.terrainInspector.classList.add('is-visible');
         return;
       }
-      // Émissaire : seul l'envoyeur est révélé, jamais la destination ; le joueur voit l'escorte des siens.
+      // Émissaire : seul l'envoyeur est révélé, jamais la destination ; le joueur voit l'escorte des siens (et ses espions).
       const hoveredEnvoy = engine.getEmissaryAt(world.x, world.y, 3.6);
       if (hoveredEnvoy) {
-        const envoyParts = ['Émissaire'];
-        if (playerId !== 0 && hoveredEnvoy.fromId === playerId) envoyParts.push(`escorte ${formatTroops(hoveredEnvoy.troops)}`);
+        const isSpy = hoveredEnvoy.kind === 'spy';
+        const envoyParts = [isSpy ? 'Espion' : 'Émissaire'];
+        if (playerId !== 0 && hoveredEnvoy.fromId === playerId) {
+          const men = formatTroops(hoveredEnvoy.troops);
+          envoyParts.push(isSpy ? `${men} hommes` : `escorte ${men}`);
+        }
         if (hoveredEnvoy.returning) envoyParts.push('Retour');
         dom.inspectorSwatch.style.background = hoveredEnvoy.palette.hex;
         dom.inspectorName.textContent = hoveredEnvoy.fromName;
@@ -191,7 +197,7 @@ export function createHudController({
     if (ownerEnt && ownerEnt.alive) {
       dom.inspectorSwatch.style.background = ownerEnt.palette.hex;
       dom.inspectorName.textContent = ownerEnt.name;
-      const parts = [formatTroops(ownerEnt.troops)];
+      const parts = [troopsLabel(engine.world, ownerEnt)];
       if (engine.state === 'PLAYING' && ownerEnt.type !== 'bot') {
         if (ownerEnt.isPlayer) {
           const tRem = engine.getTraitorRemaining(ownerEnt.id);
@@ -223,7 +229,7 @@ export function createHudController({
   }
 
   function updateTerrainInspector(clientX, clientY) {
-    if (engine.state === 'MENU' || !engine.map || clientX == null || clientY == null) {
+    if (engine.state === 'MENU' || app.outcomeOpen || !engine.map || clientX == null || clientY == null) {
       app.hoverTile = null;
       dom.terrainInspector.classList.remove('is-visible');
       updateCanvasCursor();
@@ -271,7 +277,8 @@ export function createHudController({
 
     const capRatio = p.maxTroops > 0 ? p.troops / p.maxTroops : 0;
     const inSweetSpot = capRatio >= 0.3 && capRatio <= 0.65 && p.troops < p.maxTroops;
-    const activeCount = Math.max(1, Math.min(5, Math.round(p.growthEfficiency * 5)));
+    // Jauge éteinte pendant un siège : aucun renfort n'arrive
+    const activeCount = p.besiegedBy !== 0 ? 0 : Math.max(1, Math.min(5, Math.round(p.growthEfficiency * 5)));
 
     dom.growthSegments.forEach((seg, idx) => {
       seg.classList.remove('is-blue', 'is-amber');
@@ -281,6 +288,14 @@ export function createHudController({
     });
 
     if (app.hoverTile) renderInspectorForTile(app.hoverTile);
+  }
+
+  // Curseur offensif, réglé à la souris ou au clavier
+  function setAttackRatio(ratio) {
+    const pct = Math.round(Math.max(ATTACK_RATIO_MIN, Math.min(ATTACK_RATIO_MAX, ratio)) * 100);
+    dom.attackSlider.value = String(pct);
+    engine.attackRatio = pct / 100;
+    updateHudMetrics();
   }
 
   function centerCameraOnPlayer() {
@@ -318,10 +333,10 @@ export function createHudController({
     });
   });
 
-  dom.attackSlider.addEventListener('input', () => {
-    engine.attackRatio = Number(dom.attackSlider.value) / 100;
-    updateHudMetrics();
-  });
+  dom.attackSlider.min = String(ATTACK_RATIO_MIN * 100);
+  dom.attackSlider.max = String(ATTACK_RATIO_MAX * 100);
+  dom.attackSlider.step = String(ATTACK_RATIO_STEP * 100);
+  dom.attackSlider.addEventListener('input', () => setAttackRatio(Number(dom.attackSlider.value) / 100));
 
   dom.btnCenter.addEventListener('click', centerCameraOnPlayer);
 
@@ -330,6 +345,7 @@ export function createHudController({
     updateCanvasCursor,
     updateTerrainInspector,
     updateHudMetrics,
+    setAttackRatio,
     centerCameraOnPlayer,
   };
 }

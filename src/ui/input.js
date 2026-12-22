@@ -4,7 +4,7 @@
  * Dépendances : src/config/constants.js (écouteurs DOM), match-start.js (reçu en paramètre).
  */
 
-import { FRONT_STOP_HOLD_MS, SPEED_STEPS } from '../config/constants.js';
+import { ATTACK_RATIO_KEY_STEP, FRONT_STOP_HOLD_MS, SPEED_STEPS } from '../config/constants.js';
 
 // Zoom proportionnel à l'amplitude de la molette : un cran de souris (~100 px) vaut ×1.14,
 // les nombreux petits deltas d'un pavé tactile restent doux.
@@ -15,6 +15,11 @@ function wheelDeltaPixels(e) {
   if (e.deltaMode === 1) return e.deltaY * 16;
   if (e.deltaMode === 2) return e.deltaY * (window.innerHeight || 800);
   return e.deltaY;
+}
+
+// Menu ou écran de fin : la caméra dérive seule, la carte ne répond plus aux commandes
+function isMenuView(app, engine) {
+  return engine.state === 'MENU' || app.outcomeOpen;
 }
 
 export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud, popovers, contextMenu, resizeCanvas, newMapKey, onToggleMute }) {
@@ -74,7 +79,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
   }
 
   dom.canvas.addEventListener('pointerdown', (e) => {
-    if (engine.state === 'MENU' || e.button === 2) return;
+    if (isMenuView(app, engine) || e.button === 2) return;
     if (contextMenu.isOpen()) {
       contextMenu.closeMapContextMenu();
       return;
@@ -131,7 +136,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
 
   dom.canvas.addEventListener('pointerup', (e) => {
     if (endPillPress()) {
-      if (engine.state === 'PLAYING') playClick(e.clientX, e.clientY);
+      if (engine.state === 'PLAYING' && !app.outcomeOpen) playClick(e.clientX, e.clientY);
       return;
     }
     if (!app.pointer.down) return;
@@ -175,7 +180,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
   dom.canvas.addEventListener(
     'wheel',
     (e) => {
-      if (engine.state === 'MENU') return;
+      if (isMenuView(app, engine)) return;
       e.preventDefault();
       const delta = Math.max(-WHEEL_MAX_DELTA_PX, Math.min(WHEEL_MAX_DELTA_PX, wheelDeltaPixels(e)));
       const factor = Math.exp(-delta * WHEEL_ZOOM_PER_PX);
@@ -189,6 +194,12 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
 
     const key = e.key.toLowerCase();
     app.keysPressed.add(key);
+
+    // Écran de fin : seule « nouvelle carte » reste active, Tab et Espace servent aux boutons
+    if (app.outcomeOpen) {
+      if (key === 'r' && !e.repeat) newMapKey.press();
+      return;
+    }
 
     if (e.code === 'Space') {
       e.preventDefault();
@@ -226,15 +237,9 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
     } else if (key === 'r' && engine.state !== 'MENU' && !e.repeat) {
       newMapKey.press();
     } else if (key === 't' && engine.state === 'PLAYING') {
-      const next = Math.max(10, Math.round(engine.attackRatio * 100) - 10);
-      dom.attackSlider.value = String(next);
-      engine.attackRatio = next / 100;
-      hud.updateHudMetrics();
+      hud.setAttackRatio(engine.attackRatio - ATTACK_RATIO_KEY_STEP);
     } else if (key === 'y' && engine.state === 'PLAYING') {
-      const next = Math.min(90, Math.round(engine.attackRatio * 100) + 10);
-      dom.attackSlider.value = String(next);
-      engine.attackRatio = next / 100;
-      hud.updateHudMetrics();
+      hud.setAttackRatio(engine.attackRatio + ATTACK_RATIO_KEY_STEP);
     } else if (engine.state === 'PLAYING' && (e.code === 'Digit1' || e.code === 'Numpad1')) {
       engine.speed = SPEED_STEPS[0];
       hud.syncUIState();
@@ -255,14 +260,14 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
 
   window.addEventListener('resize', () => {
     resizeCanvas();
-    if (engine.map && engine.state === 'MENU') {
+    if (engine.map && isMenuView(app, engine)) {
       camera.fitMap(engine.map.width, engine.map.height, app.viewport.width, app.viewport.height, true, true);
     }
   });
 }
 
 export function updateKeyboardPan(app, engine, camera, dt) {
-  if (engine.state === 'MENU') return;
+  if (isMenuView(app, engine)) return;
   const panSpeed = 480 * dt;
   let vx = 0;
   let vy = 0;

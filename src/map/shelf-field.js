@@ -27,12 +27,19 @@ function boxBlur(arr, tmp, w, h, r) {
       sum += arr[row + Math.min(w - 1, x + r + 1)] - arr[row + Math.max(0, x - r)];
     }
   }
-  for (let x = 0; x < w; x++) {
-    let sum = 0;
-    for (let k = -r; k <= r; k++) sum += tmp[Math.min(h - 1, Math.max(0, k)) * w + x];
-    for (let y = 0; y < h; y++) {
-      arr[y * w + x] = sum / span;
-      sum += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+  // Passe verticale menée ligne à ligne, une somme glissante par colonne : mêmes additions, mémoire lue dans l'ordre
+  const sums = new Float64Array(w);
+  for (let k = -r; k <= r; k++) {
+    const row = Math.min(h - 1, Math.max(0, k)) * w;
+    for (let x = 0; x < w; x++) sums[x] += tmp[row + x];
+  }
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    const add = Math.min(h - 1, y + r + 1) * w;
+    const rem = Math.max(0, y - r) * w;
+    for (let x = 0; x < w; x++) {
+      arr[row + x] = sums[x] / span;
+      sums[x] += tmp[add + x] - tmp[rem + x];
     }
   }
 }

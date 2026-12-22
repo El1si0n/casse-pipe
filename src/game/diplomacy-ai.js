@@ -1,12 +1,12 @@
 /**
  * Rôle : Décisions diplomatiques de l'IA (dissuasion alliée, défense mutuelle, renforts, alliances et trêves par émissaire, trahisons).
  * Exports : computeAlliedDeterrence, getDiplomacyThresholdShift, tryAIAllyDefense, tryAITruceRequest, runAIDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, orders.js, ships.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, intel.js, orders.js, ships.js.
  */
 
 import {
-  AI_OFFER_COOLDOWN,
   BETRAYAL_WEIGHT,
+  PROPOSAL_MIN_CHANCE,
   TRUCE_AI_MIN_WISH,
   TRUCE_COOLDOWN,
   TRUCE_TEMPERS,
@@ -30,6 +30,7 @@ import {
   isActivelyAtWar,
 } from './diplomacy.js';
 import { sendEmissary } from './emissaries.js';
+import { knownTroops } from './intel.js';
 import { evaluateTruceAcceptance, isTruceContext } from './truces.js';
 import { launchEntityAttack } from './orders.js';
 import { canLaunchShip, launchNavalInvasion } from './ships.js';
@@ -46,9 +47,9 @@ export function computeAlliedDeterrence(state, attacker, target, scanNeighbors) 
     const ally = state.getEntity(allyId);
     if (!isDiplomaticNation(ally)) continue;
     if (scanNeighbors.has(allyId)) {
-      extraTroops += ally.troops * 0.36;
+      extraTroops += knownTroops(state, attacker, ally) * 0.36;
     } else if (Math.hypot(ally.labelX - attacker.labelX, ally.labelY - attacker.labelY) < 120) {
-      extraTroops += ally.troops * 0.14;
+      extraTroops += knownTroops(state, attacker, ally) * 0.14;
     }
   }
   return extraTroops;
@@ -83,7 +84,7 @@ export function tryAIAllyDefense(state, nation, scan, toast) {
   let bestScore = -Infinity;
 
   for (const [aggId, info] of calls.entries()) {
-    if (info.expiresAt <= now) continue;
+    if (info.expiresAt <= now || info.answered) continue;
     const agg = state.getEntity(aggId);
     const def = state.getEntity(info.defenderId);
     if (!isDiplomaticNation(agg) || !isDiplomaticNation(def)) continue;
@@ -93,7 +94,7 @@ export function tryAIAllyDefense(state, nation, scan, toast) {
     const relAlly = getRelation(dip, nation.id, def.id);
     const relAgg = getRelation(dip, nation.id, agg.id);
     const border = scan.neighbors.get(agg.id) || null;
-    const strengthRatio = nation.troops / Math.max(200, agg.troops);
+    const strengthRatio = nation.troops / Math.max(200, knownTroops(state, nation, agg));
 
     if (border && border.count >= 4) {
       if (strengthRatio < 0.55) continue;
@@ -123,7 +124,7 @@ export function tryAIAllyDefense(state, nation, scan, toast) {
   }
 
   if (!bestAgg || bestScore < 28) return false;
-  calls.delete(bestAgg.id);
+  calls.get(bestAgg.id).answered = true;
 
   if (bestBorder) {
     const midX = bestBorder.sumX / bestBorder.count;
@@ -276,7 +277,7 @@ export function runAIDiplomacy(state, nation, scan, toast) {
     if (!scan.neighbors.has(other.id) && dist > 165) continue;
 
     const evalThem = evaluateAllianceAcceptance(state, nation, other, false);
-    if (!other.isPlayer && !evalThem.accept) continue;
+    if (!other.isPlayer && evalThem.chance < PROPOSAL_MIN_CHANCE) continue;
     const evalMe = evaluateAllianceAcceptance(state, other, nation, false);
     if (!evalMe.accept) continue;
 
@@ -288,7 +289,6 @@ export function runAIDiplomacy(state, nation, scan, toast) {
   }
 
   if (!bestCandidate) return;
-  dip.cooldowns.set(dirKey(nation.id, bestCandidate.id), now + AI_OFFER_COOLDOWN);
   // La proposition voyage : l'offre n'arrive (carte du joueur ou verdict IA) qu'avec l'émissaire.
   sendEmissary(state, nation, bestCandidate);
 }

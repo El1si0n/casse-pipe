@@ -1,6 +1,6 @@
 /**
- * Rôle : Synthèse du champ terrestre de base (déformation multi-échelle, lobes, tranchées et côtes fractales).
- * Exports : synthesizeBaseLand.
+ * Rôle : Synthèse du champ terrestre de base (déformation multi-échelle, lobes, tranchées et côtes fractales) sur un choix de lignes.
+ * Exports : synthesizeBaseLand, locateRaisedTiles.
  * Dépendances : src/core/noise.js.
  */
 
@@ -137,6 +137,86 @@ function evalTrenches(bays, jx, jy) {
   return carve;
 }
 
+// Fondu vers l'océan près des bords de la carte, ondulé par le bruit (jitter borné : au moins 1,6 % d'océan sans coupe droite)
+function edgeMaskAt(detailNoise, nx, ny, wx, wy) {
+  const edgeX = nx < 1 - nx ? nx : 1 - nx;
+  const edgeY = ny < 1 - ny ? ny : 1 - ny;
+  if (edgeX <= 0.016 || edgeY <= 0.02) return 0;
+  if (edgeX > 0.27 && edgeY > 0.28) return 1;
+  const rawJx = wx * 1.15 + detailNoise(nx * 9.5 + 3.7, ny * 9.5 - 2.1) * 0.024;
+  const rawJy = wy * 1.15 + detailNoise(nx * 9.5 - 5.3, ny * 9.5 + 6.4) * 0.024;
+  const jx = rawJx < -0.056 ? -0.056 : rawJx > 0.056 ? 0.056 : rawJx;
+  const jy = rawJy < -0.056 ? -0.056 : rawJy > 0.056 ? 0.056 : rawJy;
+  return smoothstep(0.076, 0.22, edgeY + jy) * smoothstep(0.072, 0.21, edgeX + jx);
+}
+
+// Déformation multi-échelle du point (inX, inY), rangée dans out : sculpte péninsules, baies et caps
+function warpPoint(out, profile, noises, aspect, inX, inY, wx, wy) {
+  const { warpXNoise, warpYNoise, detailNoise } = noises;
+  const sx0 = inX * aspect;
+  const mwx =
+    fbm(warpXNoise, sx0 * profile.mesoFreq + 4.3, inY * profile.mesoFreq - 2.1, 2, 2.15, 0.55) *
+    profile.mesoAmp;
+  const mwy =
+    fbm(warpYNoise, sx0 * profile.mesoFreq - 6.7, inY * profile.mesoFreq + 5.2, 2, 2.15, 0.55) *
+    profile.mesoAmp;
+  const fwx = detailNoise(sx0 * 23 + 11.4, inY * 23 - 7.8) * profile.fineAmp;
+  const fwy = detailNoise(sx0 * 23 - 9.1, inY * 23 + 14.3) * profile.fineAmp;
+  out.x = inX + wx * profile.coarseGain + mwx + fwx;
+  out.y = inY + wy * profile.coarseGain + mwy + fwy;
+}
+
+// Repérage de la haute mer : la déformation fine déplace un point d'au plus `reach`, donc au-delà de l'ellipse
+// de chaque lobe élargie d'autant, aucune terre n'est possible
+function createOpenSeaTest(lobes, profile) {
+  // Bruit compris entre -1 et 1, marge de sécurité de 10 %
+  const reach = (profile.mesoAmp + profile.fineAmp) * 1.1;
+  const limits = lobes.map((l) => (Math.sqrt(1.35) + reach * Math.SQRT2 * Math.max(l.invRx, l.invRy)) ** 2);
+  return (px, py) => {
+    for (let i = 0; i < lobes.length; i++) {
+      const l = lobes[i];
+      if (px < l.minX - reach || px > l.maxX + reach || py < l.minY - reach || py > l.maxY + reach) continue;
+      const dx = px - l.x;
+      const dy = py - l.y;
+      const rx = (dx * l.cosA + dy * l.sinA) * l.invRx;
+      const ry = (-dx * l.sinA + dy * l.cosA) * l.invRy;
+      if (rx * rx + ry * ry <= limits[i]) return false;
+    }
+    return true;
+  };
+}
+
+/** Positions déformées des cases de haute mer qu'un arc volcanique fait émerger : synthesizeBaseLand les avait laissées à NaN. */
+export function locateRaisedTiles({ width, height, aspect, archetype, halfFields, sampleHalf, noises, rows, baseLand, pnxArr, pnyArr }) {
+  const profile = COAST_PROFILES[archetype] || COAST_PROFILES.continents;
+  const invW = 1 / width;
+  const invH = 1 / height;
+  const point = { x: 0, y: 0 };
+  for (let idx = 0; idx < baseLand.length; idx++) {
+    if (baseLand[idx] <= 0 || pnxArr[idx] === pnxArr[idx]) continue;
+    const x = idx % width;
+    const y = rows[(idx / width) | 0];
+    const nx = x * invW;
+    const ny = y * invH;
+    const inX = (nx - 0.08) / 0.84;
+    const inY = (ny - 0.09) / 0.82;
+    const wx = sampleHalf(halfFields.halfWarpX, x, y);
+    const wy = sampleHalf(halfFields.halfWarpY, x, y);
+    if (edgeMaskAt(noises.detailNoise, nx, ny, wx, wy) <= 0.001) {
+      pnxArr[idx] = inX + wx;
+      pnyArr[idx] = inY + wy;
+    } else {
+      warpPoint(point, profile, noises, aspect, inX, inY, wx, wy);
+      pnxArr[idx] = point.x;
+      pnyArr[idx] = point.y;
+    }
+  }
+}
+
+/**
+ * rows : lignes de la carte à calculer ; les tableaux renvoyés les contiennent à la suite, dans le même ordre.
+ * En haute mer, pnxArr vaut NaN : la position déformée n'y sert que si la case émerge (locateRaisedTiles).
+ */
 export function synthesizeBaseLand({
   width,
   height,
@@ -144,14 +224,16 @@ export function synthesizeBaseLand({
   archetype,
   primitives,
   halfFields,
+  sampleHalf,
   noises,
+  rows,
 }) {
   const { lobes, bays } = primitives;
-  const { halfWarpX, halfWarpY, sampleHalf } = halfFields;
-  const { warpXNoise, warpYNoise, coastNoise, ridgeNoise, detailNoise } = noises;
+  const { halfWarpX, halfWarpY } = halfFields;
+  const { coastNoise, ridgeNoise, detailNoise } = noises;
   const profile = COAST_PROFILES[archetype] || COAST_PROFILES.continents;
 
-  const size = width * height;
+  const size = width * rows.length;
   const invW = 1 / width;
   const invH = 1 / height;
   const baseLandArr = new Float32Array(size);
@@ -160,18 +242,19 @@ export function synthesizeBaseLand({
   const lobeGrid = lobes.length > 10 ? buildSpatialGrid(lobes) : null;
   const bayGrid = bays.length > 10 ? buildSpatialGrid(bays) : null;
   const bayLen = bays.length;
+  const isOpenSea = createOpenSeaTest(lobes, profile);
+  const point = { x: 0, y: 0 };
 
   const ridgeOx = archetype === 'fjords' ? 6.4 : 3.1;
   const ridgeOy = archetype === 'fjords' ? -3.8 : -4.7;
 
-  for (let y = 0; y < height; y++) {
+  for (let r = 0; r < rows.length; r++) {
+    const y = rows[r];
     const ny = y * invH;
-    const edgeY = ny < 1 - ny ? ny : 1 - ny;
-    const row = y * width;
+    const row = r * width;
 
     for (let x = 0; x < width; x++) {
       const nx = x * invW;
-      const edgeX = nx < 1 - nx ? nx : 1 - nx;
       const idx = row + x;
 
       const inX = (nx - 0.08) / 0.84;
@@ -179,20 +262,12 @@ export function synthesizeBaseLand({
       const wx = sampleHalf(halfWarpX, x, y);
       const wy = sampleHalf(halfWarpY, x, y);
 
-      let edgeMask = 0;
-      if (edgeX > 0.016 && edgeY > 0.02) {
-        if (edgeX > 0.27 && edgeY > 0.28) {
-          edgeMask = 1;
-        } else {
-          // Pure noise-warped border fade (clamped jitter keeps >=1.6% ocean rim without straight cuts)
-          const rawJx = wx * 1.15 + detailNoise(nx * 9.5 + 3.7, ny * 9.5 - 2.1) * 0.024;
-          const rawJy = wy * 1.15 + detailNoise(nx * 9.5 - 5.3, ny * 9.5 + 6.4) * 0.024;
-          const jx = rawJx < -0.056 ? -0.056 : rawJx > 0.056 ? 0.056 : rawJx;
-          const jy = rawJy < -0.056 ? -0.056 : rawJy > 0.056 ? 0.056 : rawJy;
-          edgeMask = smoothstep(0.076, 0.22, edgeY + jy) * smoothstep(0.072, 0.21, edgeX + jx);
-        }
+      if (isOpenSea(inX + wx * profile.coarseGain, inY + wy * profile.coarseGain)) {
+        pnxArr[idx] = NaN;
+        continue;
       }
 
+      const edgeMask = edgeMaskAt(detailNoise, nx, ny, wx, wy);
       if (edgeMask <= 0.001) {
         pnxArr[idx] = inX + wx;
         pnyArr[idx] = inY + wy;
@@ -200,20 +275,9 @@ export function synthesizeBaseLand({
         continue;
       }
 
-      // Multi-scale domain warp to sculpt angular peninsulas, bays and capes
-      const sx0 = inX * aspect;
-      const sy0 = inY;
-      const mwx =
-        fbm(warpXNoise, sx0 * profile.mesoFreq + 4.3, sy0 * profile.mesoFreq - 2.1, 2, 2.15, 0.55) *
-        profile.mesoAmp;
-      const mwy =
-        fbm(warpYNoise, sx0 * profile.mesoFreq - 6.7, sy0 * profile.mesoFreq + 5.2, 2, 2.15, 0.55) *
-        profile.mesoAmp;
-      const fwx = detailNoise(sx0 * 23 + 11.4, sy0 * 23 - 7.8) * profile.fineAmp;
-      const fwy = detailNoise(sx0 * 23 - 9.1, sy0 * 23 + 14.3) * profile.fineAmp;
-
-      const pnx = inX + wx * profile.coarseGain + mwx + fwx;
-      const pny = inY + wy * profile.coarseGain + mwy + fwy;
+      warpPoint(point, profile, noises, aspect, inX, inY, wx, wy);
+      const pnx = point.x;
+      const pny = point.y;
       pnxArr[idx] = pnx;
       pnyArr[idx] = pny;
 
@@ -226,6 +290,8 @@ export function synthesizeBaseLand({
 
       let carve = 0;
       if (bayLen > 0) {
+        const sx0 = inX * aspect;
+        const sy0 = inY;
         const wallX = detailNoise(sx0 * 14 + 3.1, sy0 * 14 - 5.4) * profile.wallAmp;
         const wallY = detailNoise(sx0 * 14 - 11.6, sy0 * 14 + 7.9) * profile.wallAmp;
         const tx = pnx + wallX;

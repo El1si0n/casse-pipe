@@ -1,7 +1,7 @@
 /**
  * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion vers les bonnes terres, raids selon leur vigueur).
  * Exports : thinkBot.
- * Dépendances : src/config/factions.js, ai-borders.js, ai-profiles.js, ai-terrain.js, orders.js.
+ * Dépendances : src/config/factions.js, ai-borders.js, ai-profiles.js, ai-terrain.js, intel.js, orders.js.
  */
 
 import { TRIBE_RAID_GRACE, TRIBE_VIGOR } from '../config/factions.js';
@@ -11,8 +11,9 @@ import {
   haltPeacefulExpansion,
   scanBorders,
 } from './ai-borders.js';
-import { estimateForce, snapAttackRatio } from './ai-profiles.js';
+import { snapAttackRatio } from './ai-profiles.js';
 import { isTerrainMisread, terrainJudgment, terrainShield } from './ai-terrain.js';
+import { knownTroops } from './intel.js';
 import { launchEntityAttack } from './orders.js';
 
 export function thinkBot(state, bot) {
@@ -25,11 +26,10 @@ export function thinkBot(state, bot) {
     if (threats.length > 0) {
       let totalThreat = 0;
       for (let i = 0; i < threats.length; i++) totalThreat += threats[i].waveForce;
-      const perceivedTotal = estimateForce(state, totalThreat, 0.18);
 
       haltPeacefulExpansion(bot);
       abortDistractingOffensives(state, bot, threats, {
-        perceivedThreat: perceivedTotal,
+        perceivedThreat: totalThreat,
         tunnelVisionChance: 0.12,
       });
       capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
@@ -43,7 +43,7 @@ export function thinkBot(state, bot) {
               w.targetOwnerId === attacker.id &&
               Math.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
           );
-          const perceived = estimateForce(state, waveForce, 0.18) / terrainShield(state, bot.id, alert.x, alert.y, judgment);
+          const perceived = waveForce / terrainShield(state, bot.id, alert.x, alert.y, judgment);
           const needsCounter = !myCounter || myCounter.remainingTroops < perceived * 0.72;
           if (!needsCounter) continue;
 
@@ -76,7 +76,7 @@ export function thinkBot(state, bot) {
       if (info.count < 4) continue;
       const target = state.getEntity(neighborId);
       if (!target || !target.alive || (target.type !== 'bot' && !raidsNations)) continue;
-      const tr = bot.troops / Math.max(180, target.troops);
+      const tr = bot.troops / Math.max(180, knownTroops(state, bot, target));
       if (tr > bestRatio) {
         bestRatio = tr;
         bestBotId = neighborId;

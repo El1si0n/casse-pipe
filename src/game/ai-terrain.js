@@ -21,7 +21,7 @@ const TRIBE_JUDGMENT = { misread: 0.12, noise: 0.3 };
 export function terrainJudgment(profile, arch) {
   if (!profile) return TRIBE_JUDGMENT;
   const misread = (profile.terrainMisread ?? 0.07) * (arch?.misreadMult ?? 1);
-  return { misread: Math.min(0.3, misread), noise: (profile.estimateError ?? 0.16) * 1.4 };
+  return { misread: Math.min(0.3, misread), noise: profile.terrainNoise ?? 0.224 };
 }
 
 // Tirage d'une erreur de lecture (rng de la simulation : parties rejouables)

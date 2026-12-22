@@ -214,6 +214,7 @@
   display: none;
 }
 
+/* Zone de redimensionnement invisible : seul le curseur la signale */
 .win-resize {
   position: absolute;
   right: 0;
@@ -222,9 +223,6 @@
   height: 18px;
   cursor: nwse-resize;
   touch-action: none;
-  background:
-    linear-gradient(135deg, transparent 55%, rgba(255, 255, 255, 0.2) 55%, rgba(255, 255, 255, 0.2) 62%, transparent 62%),
-    linear-gradient(135deg, transparent 72%, rgba(255, 255, 255, 0.2) 72%, rgba(255, 255, 255, 0.2) 79%, transparent 79%);
 }
 
 .win.is-maximized .win-resize {

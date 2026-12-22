@@ -1,6 +1,6 @@
 /**
- * Rôle : Plaques tectoniques : graines de Voronoï, vitesses, nature continentale/océanique, relief né de chaque type de frontière (fosses et dorsales comprises).
- * Exports : PLATE_PROFILES, buildPlates, computePlateBoundaryRelief.
+ * Rôle : Plaques tectoniques : graines de Voronoï, vitesses, nature continentale/océanique, relief né de chaque type de frontière (fosses et dorsales comprises), sur un choix de lignes.
+ * Exports : PLATE_PROFILES, buildPlates, assignPlates, markContinentalPlates, computePlateBoundaryRelief.
  * Dépendances : src/core/noise.js. PRNG propre aux plaques : le rng() de la carte n'est pas consommé.
  */
 
@@ -41,26 +41,19 @@ export function buildPlates(seedNum, archetype, aspect) {
   return plates;
 }
 
-// Champs demi-résolution : orogenèse (chaînes), plateaux, et retouche du champ terrestre (arcs insulaires, rifts, fosses)
-export function computePlateBoundaryRelief({
-  hw, hh, width, height, aspect, plates, halfWarpX, halfWarpY, landHalf, detailNoise,
-}) {
+/**
+ * Plaque la plus proche de chaque case demi-résolution des lignes halfRows, voisine la plus proche et distance à leur médiatrice
+ * (frontières ondulées par la déformation).
+ */
+export function assignPlates({ hw, hh, width, height, aspect, plates, halfWarpX, halfWarpY, detailNoise, halfRows }) {
   const hSize = hw * hh;
   const plateId = new Uint8Array(hSize);
   const otherId = new Uint8Array(hSize);
   const boundaryDist = new Float32Array(hSize);
-  const orogeny = new Float32Array(hSize);
-  const plateau = new Float32Array(hSize);
-  const landDelta = new Float32Array(hSize);
-  // Fonds marins : intensité des fosses de subduction et des dorsales (0 à 1), lues par la bathymétrie
-  const trench = new Float32Array(hSize);
-  const ridge = new Float32Array(hSize);
-  const area = new Float32Array(plates.length);
-  const land = new Float32Array(plates.length);
   const n = plates.length;
 
-  // Passe 1 : plaque la plus proche, voisine la plus proche et distance à leur médiatrice (frontières ondulées par le warp)
-  for (let hy = 0; hy < hh; hy++) {
+  for (let r = 0; r < halfRows.length; r++) {
+    const hy = halfRows[r];
     const ny = Math.min(1, (hy * 2) / height);
     for (let hx = 0; hx < hw; hx++) {
       const idx = hy * hw + hx;
@@ -87,14 +80,41 @@ export function computePlateBoundaryRelief({
       plateId[idx] = best;
       otherId[idx] = second;
       boundaryDist[idx] = (d2 - d1) / (2 * sep);
-      area[best]++;
-      if (landHalf[idx]) land[best]++;
     }
   }
-  for (let i = 0; i < n; i++) plates[i].continental = area[i] > 0 && land[i] / area[i] > CONTINENTAL_LAND_SHARE;
+  return { plateId, otherId, boundaryDist };
+}
 
-  // Passe 2 : relief selon la nature des deux plaques et leur mouvement relatif à la frontière
-  for (let hy = 0; hy < hh; hy++) {
+/** Nature des plaques selon leur part de terres émergées, mesurée sur la carte entière. */
+export function markContinentalPlates(plates, plateId, landHalf) {
+  const area = new Int32Array(plates.length);
+  const land = new Int32Array(plates.length);
+  for (let idx = 0; idx < plateId.length; idx++) {
+    area[plateId[idx]]++;
+    if (landHalf[idx]) land[plateId[idx]]++;
+  }
+  for (let i = 0; i < plates.length; i++) {
+    plates[i].continental = area[i] > 0 && land[i] / area[i] > CONTINENTAL_LAND_SHARE;
+  }
+}
+
+/**
+ * Champs demi-résolution selon la nature des deux plaques et leur mouvement relatif à la frontière :
+ * orogenèse (chaînes), plateaux, et retouche du champ terrestre (arcs insulaires, rifts, fosses).
+ */
+export function computePlateBoundaryRelief({
+  hw, hh, width, height, aspect, plates, plateId, otherId, boundaryDist, detailNoise, halfRows,
+}) {
+  const hSize = hw * hh;
+  const orogeny = new Float32Array(hSize);
+  const plateau = new Float32Array(hSize);
+  const landDelta = new Float32Array(hSize);
+  // Fonds marins : intensité des fosses de subduction et des dorsales (0 à 1), lues par la bathymétrie
+  const trench = new Float32Array(hSize);
+  const ridge = new Float32Array(hSize);
+
+  for (let r = 0; r < halfRows.length; r++) {
+    const hy = halfRows[r];
     const ny = Math.min(1, (hy * 2) / height);
     for (let hx = 0; hx < hw; hx++) {
       const idx = hy * hw + hx;
@@ -156,5 +176,5 @@ export function computePlateBoundaryRelief({
     }
   }
 
-  return { plateId, orogeny, plateau, landDelta, trench, ridge };
+  return { orogeny, plateau, landDelta, trench, ridge };
 }

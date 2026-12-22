@@ -1,17 +1,17 @@
 /**
  * Rôle : Avancée tactique des vagues actives (terrain, densité locale, multi-fronts, chaleur combat).
  * Exports : advanceAllWaves.
- * Dépendances : constants.js, factions.js, terrain.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js.
  */
 
-import { DX4, DY4, MAX_ENCIRCLED_POCKET } from '../config/constants.js';
-import { TRIBE_VIGOR } from '../config/factions.js';
+import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, recordIncomingAttack } from '../state/entity-store.js';
+import { assaultTile, repelledAssaultLoss } from './assault-cost.js';
 import { computeCombatHeatLevel, packCombatHeat } from './combat-clash.js';
 import { onHostileAction } from './diplomacy-events.js';
-import { captureAdjacentEnclaves, handleElimination, tryAnnexEncircledPocket } from './enclaves.js';
+import { captureAdjacentEnclaves, handleElimination } from './enclaves.js';
 import { buildSharedFrontier, countOwnerNeighbors, scoreFrontierTile } from './frontiers.js';
 import { seasonalMoveMult } from './seasons.js';
 
@@ -123,7 +123,7 @@ export function advanceAllWaves(state, toast) {
         const node = wave.heap.pop();
         const idx = node.idx;
         // queued ne marque que les cases en file : une case reprise par l'ennemi pourra y revenir
-        wave.queued[idx] = 0;
+        wave.queued.delete(idx);
         if (owner[idx] !== targetId) {
           if (++skippedInvalid > 200) break;
           continue;
@@ -147,25 +147,12 @@ export function advanceAllWaves(state, toast) {
         if (targetId === 0) {
           tileCost = 1.05 * moveCost;
         } else {
-          const terrainDef = meta.defense;
-          const botGrit = defender.type === 'bot' ? TRIBE_VIGOR[state.rules.tribeVigor].grit : 1.0;
-          const densityFactor = Math.min(3.8, Math.sqrt(defender.troops / Math.max(60, defender.tileCount))) * botGrit;
-          const reserveRatio = defender.maxTroops > 0 ? Math.min(1, defender.troops / defender.maxTroops) : 0;
-          const garrisonFactor = 0.35 + 0.85 * reserveRatio;
-
-          tileCost =
-            (1.45 * moveCost + densityFactor * garrisonFactor * 1.15 * terrainDef) *
-            overextCostMult;
-          defenderLoss = Math.min(
-            defender.troops,
-            (0.65 + densityFactor * garrisonFactor * 0.85) / Math.max(0.85, Math.pow(terrainDef, 0.6))
-          );
+          ({ tileCost, defenderLoss } = assaultTile(state, defender, meta.defense, moveCost, overextCostMult));
         }
 
         if (wave.remainingTroops < tileCost) {
           if (defender && wave.remainingTroops > 1) {
-            const chip = Math.min(defender.troops, (wave.remainingTroops * 0.35) / Math.max(1, meta.defense));
-            defender.troops = Math.max(0, defender.troops - chip);
+            defender.troops -= repelledAssaultLoss(defender, wave.remainingTroops, meta.defense);
           }
           wave.remainingTroops = 0;
           break;
@@ -181,9 +168,9 @@ export function advanceAllWaves(state, toast) {
         assignTile(state, idx, x, y, attacker);
         if (defender) {
           const heatLvl = computeCombatHeatLevel(wave.remainingTroops, wave.frontWidth);
-          state.clashGrid[idx] = packCombatHeat(heatLvl, 5);
+          state.heat.setClash(idx, packCombatHeat(heatLvl, 5));
         } else {
-          state.frontHeat[idx] = 255;
+          state.heat.setFront(idx, 255);
         }
         sumCapX += x;
         sumCapY += y;
@@ -204,31 +191,18 @@ export function advanceAllWaves(state, toast) {
           const ny = y + DY4[d];
           if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
           const nIdx = ny * width + nx;
-          if (owner[nIdx] !== targetId || wave.queued[nIdx]) continue;
+          if (owner[nIdx] !== targetId || wave.queued.has(nIdx)) continue;
           const nTid = terrain[nIdx];
           if (!isPassableTerrain(nTid)) continue;
           if (targetId === 0 && nTid === TERRAIN.SEA_ICE && !wave.overIce) continue;
 
-          wave.queued[nIdx] = 1;
+          wave.queued.add(nIdx);
           wave.heap.push({
             idx: nIdx,
             depth: nextDepth,
             score: scoreFrontierTile(state, nx, ny, nTid, attacker.id, targetId, nextDepth, wave.focusX, wave.focusY),
           });
         }
-      }
-
-      if (
-        defender &&
-        defender.alive &&
-        defender.tileCount <= MAX_ENCIRCLED_POCKET &&
-        wave.ticks % 4 === 0 &&
-        tryAnnexEncircledPocket(state, defender, attacker, toast)
-      ) {
-        anyTileChanged = true;
-        attacker.troops = Math.min(attacker.maxTroops, attacker.troops + wave.remainingTroops);
-        attacker.waves.splice(w, 1);
-        continue;
       }
 
       if (capturedThisTick > 0) {

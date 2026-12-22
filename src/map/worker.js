@@ -1,44 +1,29 @@
 /**
- * Rôle : Web Worker de génération : relief puis fonds marins ici et climat en parallèle dans un Worker auxiliaire, envoi zero-copy, calque Politique envoyé juste après la carte.
+ * Rôle : Web Worker de génération : conduit le pipeline et le partage entre les cœurs disponibles, envoi zero-copy, calque Politique envoyé juste après la carte.
  * Exports : point d'entrée worker (self.onmessage).
- * Dépendances : src/map/generator.js, src/map/base-layers.js, src/map/climate-worker.js.
+ * Dépendances : src/map/generator.js, src/map/band-pool.js, src/map/base-layers.js.
  */
 
-import { climateJob, computeSeaStage, finishMap, generateLandStage, runClimateJob } from './generator.js';
-import { bakePoliticalPixels } from './base-layers.js';
+import { BandPool } from './band-pool.js';
+
+// Au-delà, les copies entre Workers coûtent plus que le calcul gagné
+const MAX_BANDS = 4;
 
 let latestJobId = 0;
-let helper = null;
-const helperWaits = new Map();
+const pool = createPool();
+// Chargé après la création du groupe : les Workers de bande lisent leurs modules en même temps que celui-ci
+const modules = Promise.all([import('./generator.js'), import('./base-layers.js')]);
+// Un module introuvable doit remonter à MapService comme une erreur de Worker
+modules.catch((error) => setTimeout(() => { throw error; }));
 
-// Auxiliaire de climat : en cas d'échec (Worker imbriqué indisponible), le climat est calculé ici, en série
-function failHelper() {
-  helper = null;
-  for (const wait of helperWaits.values()) wait.reject();
-  helperWaits.clear();
-}
-
-try {
-  helper = new Worker(new URL('./climate-worker.js', import.meta.url), { type: 'module' });
-  helper.onmessage = (event) => {
-    const wait = helperWaits.get(event.data.jobId);
-    if (!wait) return;
-    helperWaits.delete(event.data.jobId);
-    wait.resolve(event.data.climate);
-  };
-  helper.onerror = failHelper;
-  helper.onmessageerror = failHelper;
-} catch {
-  helper = null;
-}
-
-/** Climat lancé dans l'auxiliaire (entrées recopiées, le relief reste utilisable ici) ; null si indisponible. */
-function startClimate(jobId, job) {
-  if (!helper) return null;
-  return new Promise((resolve, reject) => {
-    helperWaits.set(jobId, { resolve, reject });
-    helper.postMessage({ jobId, job });
-  });
+// Un cœur reste libre pour l'affichage ; null si les Workers imbriqués sont indisponibles
+function createPool() {
+  try {
+    const cores = self.navigator?.hardwareConcurrency || 2;
+    return new BandPool(Math.max(1, Math.min(MAX_BANDS, cores - 1)));
+  } catch {
+    return null;
+  }
 }
 
 // Rend la main une fois : les demandes arrivées pendant un calcul sont lues avant d'en lancer un autre
@@ -48,25 +33,27 @@ function yieldToMessages() {
 
 /** Carte complète, ou null si une demande plus récente l'a rendue inutile entre deux étapes. */
 async function buildMap(jobId, params, isPolitical) {
+  const [{ generateMap, generationSteps }] = await modules;
   await yieldToMessages();
   if (jobId !== latestJobId) return null;
-  const land = generateLandStage(params);
-  await yieldToMessages();
-  if (jobId !== latestJobId) return null;
-  const job = climateJob(land);
-  const climatePromise = startClimate(jobId, job);
-  const sea = computeSeaStage(land);
-  let climate = null;
-  if (climatePromise) {
+  const options = { bakePolitical: isPolitical };
+  if (pool && !pool.isBroken) {
     try {
-      climate = await climatePromise;
-    } catch {
-      climate = null;
+      const steps = generationSteps(params, pool, options);
+      let step = steps.next();
+      while (!step.done) {
+        // Étape sans attente (null) : simple occasion de lire une demande plus récente
+        const value = await (step.value ?? yieldToMessages());
+        if (jobId !== latestJobId) return null;
+        step = steps.next(value);
+      }
+      return step.value;
+    } catch (error) {
+      if (!pool.isBroken) throw error;
+      if (jobId !== latestJobId) return null;
     }
   }
-  if (jobId !== latestJobId) return null;
-  if (!climate) climate = runClimateJob(job);
-  return finishMap(land, sea, climate, { bakePolitical: isPolitical });
+  return generateMap(params, options);
 }
 
 async function attachActiveBitmap(mapData, isPolitical) {
@@ -120,6 +107,7 @@ self.onmessage = async (event) => {
   self.postMessage({ jobId, mapData }, transfer);
 
   if (politicalSource) {
+    const [, { bakePoliticalPixels }] = await modules;
     const politicalPixels = bakePoliticalPixels(politicalSource);
     self.postMessage({ jobId, politicalPixels }, [politicalPixels.buffer]);
   }

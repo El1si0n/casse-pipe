@@ -1,7 +1,7 @@
 /**
  * Rôle : Façade coordinatrice GameEngine orchestrant la simulation à 15 ticks/s sur GameState (dont vue et lecture de l'Atlas affichées).
  * Exports : GameEngine.
- * Dépendances : constants, state/*, world-setup, labels, player-fronts, player-alerts, match-report, orders, enclaves, combat*, diplomacy*, emissaries, emissary-transit, truces, contingent-fate, naval-*, ships, seasons, sea-ice, ai.
+ * Dépendances : constants, state/*, world-setup, labels, player-fronts, player-alerts, match-report, orders, enclaves, combat*, diplomacy*, emissaries, emissary-transit, espionage, unit-recall, truces, match-prep, ships, seasons, sea-ice, siege, ai.
  */
 
 import { TICK_STEP } from '../config/constants.js';
@@ -19,20 +19,21 @@ import { getContingentAt, inspectReinforceTarget, sendContingent, updateContinge
 import { inspectDiplomacyTarget, listExpiringPlayerAlliances, updateDiplomacy } from './diplomacy-events.js';
 import { betrayAlliance, isActivelyAtWar, respondToDiplomacyOffer } from './diplomacy.js';
 import { getEmissaryAt, proposeAlliance, proposeTruce } from './emissaries.js';
-import { toggleEmissaryCourse, updateEmissaries } from './emissary-transit.js';
-import { toggleContingentCourse } from './contingent-fate.js';
+import { updateEmissaries } from './emissary-transit.js';
 import { checkMatchOutcome } from './enclaves.js';
+import { inspectSpyTarget, sendSpy, visibleEmissaries } from './espionage.js';
 import { refreshDirtyLabels } from './labels.js';
-import { toggleShipCourse } from './naval-arrival.js';
-import { NavalNavigator } from './naval-pathfinder.js';
+import { ensureNaval, prepareAhead } from './match-prep.js';
 import { buildMatchReport, sampleMatchRecord } from './match-report.js';
 import { cancelPlayerWave, launchPlayerExpansion } from './orders.js';
 import { respondToTruceOffer } from './truces.js';
 import { updatePlayerAlerts } from './player-alerts.js';
 import { getPlayerFronts } from './player-fronts.js';
 import { updateSeason } from './seasons.js';
+import { updateSieges } from './siege.js';
 import { resetSeaIce, updateSeaIce } from './sea-ice.js';
 import { getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips } from './ships.js';
+import { recallPlayerUnitAt } from './unit-recall.js';
 import { isValidSpawnTile, populateWorldFactions, spawnPlayerAt, spawnPlayerAtRandom } from './world-setup.js';
 
 const CLIMATE_LENSES = ['biomes', 'altitude', 'temperature', 'moisture', 'winds', 'plates'];
@@ -51,7 +52,6 @@ export class GameEngine {
   get viewMode() { return this.world.viewMode; }
   set viewMode(v) { this.world.viewMode = v; }
   get climateLens() { return this.world.climateLens; }
-  get difficulty() { return this.world.difficulty; }
   get sizeKey() { return this.world.sizeKey; }
   set sizeKey(v) { this.world.sizeKey = v; }
   get rules() { return this.world.rules; }
@@ -74,7 +74,6 @@ export class GameEngine {
   get matchOutcome() { return this.world.matchOutcome; }
   get outcomeDismissed() { return this.world.outcomeDismissed; }
   set outcomeDismissed(v) { this.world.outcomeDismissed = v; }
-  get eliminatedByPlayer() { return this.world.eliminatedByPlayer; }
   get territoryDirty() { return this.world.territoryDirty; }
   set territoryDirty(v) { this.world.territoryDirty = v; }
   get territoryNeedsPaint() { return this.world.territoryDirty || this.world.territoryPartialDirty; }
@@ -82,7 +81,7 @@ export class GameEngine {
   clearTerritoryDirty() { this.world.clearTerritoryDirty(); }
   get ships() { return this.world.ships; }
   get contingents() { return this.world.diplomacy.contingents; }
-  get emissaries() { return this.world.diplomacy.emissaries; }
+  get emissaries() { return visibleEmissaries(this.world); }
 
   setToastHandler(fn) {
     this._onToast = fn;
@@ -108,10 +107,9 @@ export class GameEngine {
     return this.world.getEntity(id);
   }
 
-  _ensureNaval() {
-    if (!this.world.naval && this.world.map) {
-      this.world.naval = new NavalNavigator(this.world.map);
-    }
+  /** Prépare la partie à venir pendant les temps morts ; true quand il ne reste rien à faire. */
+  prepareAhead(budgetMs) {
+    return prepareAhead(this.world, budgetMs);
   }
 
   loadMap(mapData, nextState = null, sizeKey = 'standard', difficulty = 'normal', playerColorId = this.world.playerColorId) {
@@ -124,7 +122,7 @@ export class GameEngine {
       this.world.state = nextState;
       if (nextState !== 'MENU') {
         this.world.ensurePlayBuffers();
-        this._ensureNaval();
+        ensureNaval(this.world);
       }
       if (nextState === 'SPAWN') {
         populateWorldFactions(this.world);
@@ -137,11 +135,11 @@ export class GameEngine {
     this.world.state = nextState;
     if (nextState === 'SPAWN' && prev === 'MENU') {
       this.world.ensurePlayBuffers();
-      this._ensureNaval();
+      ensureNaval(this.world);
       populateWorldFactions(this.world);
     } else if (nextState === 'PLAYING') {
       this.world.ensurePlayBuffers();
-      this._ensureNaval();
+      ensureNaval(this.world);
     } else if (nextState === 'MENU') {
       if (resetSeaIce(this.world.map)) this.world.naval = null;
       this.world.resetToMenuState();
@@ -185,12 +183,12 @@ export class GameEngine {
   }
 
   spawnAt(tx, ty) {
-    this._ensureNaval();
+    ensureNaval(this.world);
     return spawnPlayerAt(this.world, tx, ty, this._toastFn);
   }
 
   spawnAtRandom() {
-    this._ensureNaval();
+    ensureNaval(this.world);
     return spawnPlayerAtRandom(this.world, this._toastFn);
   }
 
@@ -227,33 +225,9 @@ export class GameEngine {
     return getEmissaryAt(this.world, wx, wy, maxDist);
   }
 
-  /**
-   * Clic gauche sur un bateau, un contingent ou un émissaire du joueur : demi-tour vers sa terre la plus proche,
-   * ou reprise de la route d'origine au clic suivant. Retourne true si le clic a visé une unité du joueur.
-   */
+  /** Clic gauche sur une unité du joueur en route : demi-tour, ou reprise de la route ; true si le clic en a visé une. */
   recallPlayerUnitAt(wx, wy) {
-    const p = this.world.player;
-    if (!this.isMatchInProgress()) return false;
-    const feedback = (res) => {
-      const messages = { return: 'Demi-tour', resume: 'Reprise de la route', icebound: 'Pris dans les glaces' };
-      this.toast(messages[res] || 'Retour imposé', { tone: 'neutral', feedback: true });
-    };
-    const ship = getShipAt(this.world, wx, wy, 3.2);
-    if (ship && ship.ownerId === p.id) {
-      feedback(toggleShipCourse(this.world, ship, this._toastFn));
-      return true;
-    }
-    const c = getContingentAt(this.world, wx, wy, 3.2);
-    if (c && c.fromId === p.id) {
-      feedback(toggleContingentCourse(this.world, c, this._toastFn));
-      return true;
-    }
-    const envoy = getEmissaryAt(this.world, wx, wy, 3.6);
-    if (envoy && envoy.fromId === p.id) {
-      feedback(toggleEmissaryCourse(this.world, envoy));
-      return true;
-    }
-    return false;
+    return this.isMatchInProgress() && recallPlayerUnitAt(this.world, wx, wy, this._toastFn);
   }
 
   getMatchReport() {
@@ -285,6 +259,15 @@ export class GameEngine {
   betrayPlayerAlliance(targetId) {
     const target = this.world.getEntity(targetId);
     return betrayAlliance(this.world, this.world.player, target, this._toastFn);
+  }
+
+  inspectSpyTarget(targetId) {
+    return inspectSpyTarget(this.world, this.world.getEntity(targetId));
+  }
+
+  sendPlayerSpy(targetId) {
+    const target = this.world.getEntity(targetId);
+    return inspectSpyTarget(this.world, target).ok && sendSpy(this.world, this.world.player, target, this._toastFn);
   }
 
   respondToDiplomacyOffer(offerId, accepted) {
@@ -381,6 +364,7 @@ export class GameEngine {
 
     if (resolveFrontlineClashes(w)) heatChanged = true;
     if (advanceAllWaves(w, this._toastFn)) anyTileChanged = true;
+    if (updateSieges(w, this._toastFn)) anyTileChanged = true;
 
     updateDiplomacy(w, stepDt, this._toastFn);
     updateContingents(w, stepDt, this._toastFn);

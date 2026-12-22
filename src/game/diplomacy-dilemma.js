@@ -1,7 +1,7 @@
 /**
  * Rôle : Délibération et résolution probabiliste des dilemmes de triangle d'alliances (A allié à B et C).
  * Exports : hasPendingDilemma, registerTriangleDilemma, updateDiplomacyDilemmas.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, ai-profiles.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, alliance-duty.js, intel.js.
  */
 
 import {
@@ -20,8 +20,9 @@ import {
   pairKey,
   recordPlayerBetrayalMark,
 } from '../state/diplomacy-store.js';
-import { estimateForce } from './ai-profiles.js';
+import { callAllyToDefense } from './alliance-duty.js';
 import { isActivelyAtWar } from './diplomacy.js';
+import { knownTroops } from './intel.js';
 
 const DILEMMA_ARCHETYPE_TUNING = {
   cautious: { victimBonus: 10, powerWeight: 7, neutralBias: -4, tempMult: 0.9 },
@@ -68,8 +69,8 @@ function chooseDilemmaOutcome(state, ally, attacker, defender) {
   const relDef = getRelation(dip, ally.id, defender.id);
   const relAtt = getRelation(dip, ally.id, attacker.id);
 
-  const attPower = estimateForce(state, attacker.troops + attacker.tileCount * 1.35, 0.18);
-  const defPower = estimateForce(state, defender.troops + defender.tileCount * 1.35, 0.18);
+  const attPower = knownTroops(state, ally, attacker) + attacker.tileCount * 1.35;
+  const defPower = knownTroops(state, ally, defender) + defender.tileCount * 1.35;
   const allyPower = Math.max(200, ally.troops + ally.tileCount * 1.35);
   const powerBalance = Math.max(-1, Math.min(1, Math.log((attPower + 120) / (defPower + 120))));
 
@@ -129,7 +130,7 @@ function notifyPlayerConflictDrop(state, ally, toastMsg, tone, toast) {
   if (toast) toast(toastMsg, { icon: 'betrayal', tone });
 }
 
-export function updateDiplomacyDilemmas(state, recordDefenseCall, toast) {
+export function updateDiplomacyDilemmas(state, toast) {
   const dip = state.diplomacy;
   if (!dip.dilemmas || dip.dilemmas.length === 0) return;
   const now = state.elapsedSeconds;
@@ -160,7 +161,7 @@ export function updateDiplomacyDilemmas(state, recordDefenseCall, toast) {
     if (choice === 'defend') {
       breakConflictAlliance(state, ally, attacker, -20);
       adjustRelation(dip, ally.id, defender.id, 6);
-      recordDefenseCall(dip, ally.id, attacker.id, defender.id, now);
+      callAllyToDefense(state, ally, attacker, defender, toast);
       if (attacker.isPlayer) {
         notifyPlayerConflictDrop(
           state,

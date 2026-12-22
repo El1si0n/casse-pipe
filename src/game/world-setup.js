@@ -35,10 +35,11 @@ export function seedCluster(state, ent, startX, startY, targetCluster) {
   const startIdx = startY * width + startX;
   if (!isPassableTerrain(terrain[startIdx]) || state.ownerGrid[startIdx] !== 0) return 0;
 
-  const visited = new Uint8Array(width * height);
+  // Quelques centaines de cases au plus : un ensemble évite un tampon pleine carte par faction
+  const visited = new Set();
   const heap = new MinHeap();
   heap.push({ idx: startIdx, score: 0 });
-  visited[startIdx] = 1;
+  visited.add(startIdx);
 
   while (heap.length > 0 && ent.tileCount < targetCluster) {
     const node = heap.pop();
@@ -54,8 +55,8 @@ export function seedCluster(state, ent, startX, startY, targetCluster) {
       const ny = y + DY4[d];
       if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
       const nIdx = ny * width + nx;
-      if (visited[nIdx] || state.ownerGrid[nIdx] !== 0) continue;
-      visited[nIdx] = 1;
+      if (visited.has(nIdx) || state.ownerGrid[nIdx] !== 0) continue;
+      visited.add(nIdx);
 
       const tid = terrain[nIdx];
       if (!isPassableTerrain(tid)) continue;
@@ -96,8 +97,7 @@ export function populateWorldFactions(state) {
   state.rng = createRng(freshSeed);
 
   state.ownerGrid.fill(0);
-  state.frontHeat.fill(0);
-  state.clashGrid.fill(0);
+  state.heat.clear();
   state.ships = [];
   state.entities = [state.player];
   state.entityById.clear();

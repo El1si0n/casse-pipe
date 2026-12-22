@@ -4,18 +4,21 @@
  * Dépendances : aucune.
  */
 
-export const GAME_VERSION = '0.10.30';
+export const GAME_VERSION = '0.10.43';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;
 
 export const MIN_NAVAL_TROOPS = 60;
 export const MIN_ATTACK_TROOPS = 25;
-export const ATTACK_RATIO_MIN = 0.1;
-export const ATTACK_RATIO_MAX = 0.9;
+// Part des troupes engagée par une offensive : bornes et cran du curseur, pas des touches T et Y (l'IA se fixe des bornes plus étroites)
+export const ATTACK_RATIO_MIN = 0.05;
+export const ATTACK_RATIO_MAX = 0.95;
 export const ATTACK_RATIO_STEP = 0.05;
+export const ATTACK_RATIO_KEY_STEP = 0.1;
 export const SHIP_SPEED = 9.4;
-// Débarquement : pertes à l'accostage (part des troupes perdue) et taille maximale de la tête de pont
+// Débarquement : surcoût de chaque case prise à l'ennemi, pertes à l'accostage (part des troupes perdue) et taille maximale de la tête de pont
+export const LANDING_COST_MULT = 1.35;
 export const LANDING_LOSS_ENEMY = 0.15;
 export const LANDING_LOSS_FREE = 0.08;
 export const BEACHHEAD_MAX_ENEMY = 14;
@@ -26,6 +29,11 @@ export const SPEED_STEPS = [0.5, 1, 2];
 
 export const MAX_INLAND_ENCLAVE = 260;
 export const MAX_ENCIRCLED_POCKET = 360;
+// Siège d'une poche encerclée : fréquence du contrôle (ticks), part des troupes perdue par seconde, effectif sous lequel elle capitule
+export const SIEGE_CHECK_TICKS = 5;
+export const SIEGE_ATTRITION = 0.025;
+export const SIEGE_SURRENDER_BASE = 150;
+export const SIEGE_SURRENDER_PER_TILE = 1.2;
 
 export const ARCHETYPE_ORDER = ['continents', 'archipelago', 'pangea', 'fjords'];
 export const SIZE_ORDER = ['compact', 'standard', 'large', 'huge'];

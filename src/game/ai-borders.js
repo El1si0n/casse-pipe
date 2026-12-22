@@ -1,22 +1,24 @@
 /**
  * Rôle : Utilitaires IA pour l'agitation, le scan frontalier, l'évaluation des menaces et le rappel de vagues.
  * Exports : updateNationRestlessness, scanBorders, haltPeacefulExpansion, collectActiveThreats, abortDistractingOffensives.
- * Dépendances : src/config/constants.js, src/config/terrain.js, ai-terrain.js, orders.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, ai-terrain.js, intel.js, orders.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { findLandAcrossIce, scoreExpansionTile } from './ai-terrain.js';
+import { knownForce, knownTroops } from './intel.js';
 import { cancelEntityWave } from './orders.js';
 
-export function updateNationRestlessness(ent, dt) {
+// impatience : vitesse à laquelle une armée pleine s'agite (0 pendant le répit d'ouverture des niveaux qui en ont un)
+export function updateNationRestlessness(ent, dt, impatience) {
   if (ent.type !== 'nation') return;
   const capRatio = ent.maxTroops > 0 ? ent.troops / ent.maxTroops : 0;
   const inCombat = ent.incomingFrom.size > 0 || ent.waves.some((w) => w.targetOwnerId !== 0);
   if (inCombat) {
     ent.restlessness = Math.max(0, ent.restlessness - dt * 2.5);
   } else if (capRatio >= 0.82) {
-    ent.restlessness = Math.min(60, ent.restlessness + dt * ent.personality);
+    ent.restlessness = Math.min(60, ent.restlessness + dt * ent.personality * impatience);
   } else {
     ent.restlessness = Math.max(0, ent.restlessness - dt * 0.5);
   }
@@ -103,6 +105,7 @@ export function haltPeacefulExpansion(ent) {
   }
 }
 
+/** Offensives subies et déjà remarquées ; waveForce : force de chacune telle que la faction la juge. */
 export function collectActiveThreats(state, ent, fallbackFraction = 0) {
   const threats = [];
   for (const [attId, alert] of ent.incomingFrom.entries()) {
@@ -115,11 +118,9 @@ export function collectActiveThreats(state, ent, fallbackFraction = 0) {
       const aw = att.waves[wi];
       if (aw.targetOwnerId === ent.id) waveForce += aw.remainingTroops;
     }
-    if (waveForce <= 0 && fallbackFraction > 0) {
-      waveForce = att.troops * fallbackFraction;
-    }
+    if (waveForce <= 0) waveForce = att.troops * fallbackFraction;
     if (waveForce > 0) {
-      threats.push({ attacker: att, alert, waveForce });
+      threats.push({ attacker: att, alert, waveForce: knownForce(state, ent, att, waveForce) });
     }
   }
   threats.sort((a, b) => b.waveForce - a.waveForce);
@@ -148,7 +149,7 @@ export function abortDistractingOffensives(state, ent, threats, options = {}) {
 
     if (!multiFront && capRatio >= 0.34 && perceivedThreat < ent.troops * 0.55) {
       const target = state.getEntity(wave.targetOwnerId);
-      if (target && target.alive && target.tileCount <= 60 && target.troops < wave.remainingTroops * 0.6) {
+      if (target && target.alive && target.tileCount <= 60 && knownTroops(state, ent, target) < wave.remainingTroops * 0.6) {
         continue;
       }
     }

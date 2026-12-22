@@ -1,10 +1,10 @@
 /**
  * Rôle : Rendu vectoriel sur carte (placement, noms avec icônes diplomatiques, réticule naval).
  * Exports : renderSpawnPreview, renderLabels, renderContextReticle.
- * Dépendances : src/core/format.js, src/render/label-icons.js.
+ * Dépendances : src/game/intel.js, src/render/label-icons.js.
  */
 
-import { formatTroops } from '../core/format.js';
+import { troopsLabel } from '../game/intel.js';
 import { drawAllianceIcon, drawBetrayalIcon, drawLeaderCrown, drawWarIcon } from './label-icons.js';
 
 const FLAG_POLE_PIXELS = [
@@ -160,7 +160,7 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
       ctx.fillStyle = tintLabelColor(borderRgb, mix, +(0.8 * fade).toFixed(2));
       ctx.fillText(ent.name, sx, sy - subSize * 0.48);
 
-      const tStr = formatTroops(ent.troops);
+      const tStr = troopsLabel(engine.world, ent);
       ctx.font = `400 ${subSize}px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
       ctx.fillStyle = tintLabelColor(borderRgb, mix + 0.08, +(0.66 * fade).toFixed(2));
       ctx.fillText(tStr, sx, sy + size * 0.48);
@@ -213,7 +213,7 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
       }
     }
 
-    const troopStr = formatTroops(ent.troops);
+    const troopStr = troopsLabel(engine.world, ent);
     ctx.font = `500 ${subSize}px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
     ctx.fillStyle = tintLabelColor(borderRgb, troopMix, troopAlpha);
     ctx.fillText(troopStr, sx, sy + titleSize * 0.48);

@@ -5,7 +5,7 @@
  */
 
 import {
-  AI_REINFORCE_COOLDOWN, CONTINGENT_SPEED, MAX_CONTINGENTS_PER_ENTITY,
+  CONTINGENT_SPEED, MAX_CONTINGENTS_PER_ENTITY,
   MIN_REINFORCE_TROOPS, REINFORCE_COOLDOWN, REINFORCE_EFFICIENCY,
 } from '../config/diplomacy.js';
 import { getMarchFactor, getTerrainMeta } from '../config/terrain.js';
@@ -117,7 +117,7 @@ export function sendContingent(state, sender, target, ratio, toast = null) {
   const dip = state.diplomacy;
   const budget = check.budget;
   sender.troops -= budget;
-  dip.aidCooldowns.set(dirKey(sender.id, target.id), state.elapsedSeconds + (sender.isPlayer ? REINFORCE_COOLDOWN : AI_REINFORCE_COOLDOWN));
+  dip.aidCooldowns.set(dirKey(sender.id, target.id), state.elapsedSeconds + REINFORCE_COOLDOWN);
 
   const roughDest = findContingentDestination(state, target, sender.labelX || sender.centerX, sender.labelY || sender.centerY);
   const start = findContingentOrigin(state, sender, target, roughDest.x, roughDest.y);

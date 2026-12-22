@@ -5,7 +5,7 @@
 **Jeu de conquête territoriale en temps réel, dans le navigateur, sur cartes procédurales.**
 
 [![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://el1si0n.github.io/casse-pipe/)
-![Version](https://img.shields.io/badge/version-0.1.25-f5f5f7?style=for-the-badge&labelColor=090c11)
+![Version](https://img.shields.io/badge/version-0.10.43-f5f5f7?style=for-the-badge&labelColor=090c11)
 ![Stack](https://img.shields.io/badge/Vanilla%20JS-sans%20build-f5f5f7?style=for-the-badge&labelColor=090c11)
 
 </div>
@@ -22,10 +22,10 @@ Placez votre capitale, gérez votre croissance, exploitez le relief, lancez des 
 - **Vue Géographie** (`V`) : six lectures de la carte (`Maj+V` ou le sélecteur sous la barre). Biomes : aplats, hachures sur les terrains qui usent les troupes (désert, jungle, marais, toundra, glacier), semis de points clairs sur les terres fertiles, mers froides ou chaudes. Altitude : teintes du rivage aux neiges, courbes de niveau, ombrage marqué et fonds marins en mètres avec isobathes (200, 1 000, 2 000, 5 000 et 6 500 m). Température (isothermes) et Humidité (isohyètes). Vents : vents dominants des 3 cellules et courants côtiers (froids en bleu, chauds en ocre), seule lecture à dessiner ces flèches. Plaques : frontières de convergence, divergence ou coulissement et sens de déplacement. L'inspecteur y donne le climat de la tuile (et son altitude en lecture Altitude), son bonus de fertilité, l'effet de la saison en cours et ses effets chiffrés (défense, vitesse de marche, usure). Les archipels ont un climat maritime tropical, dominé par la jungle.
 - **Climat et biomes** : latitude, altitude, vents dominants et ombre pluviométrique dessinent forêts, steppes, déserts, jungles, marais, taïga, toundra et glaciers, chacun avec sa défense, sa capacité, sa vitesse et son usure.
 - **Fertilité et saisons** : les plaines alluviales, deltas et oasis nourrissent davantage de troupes ; hiver, mousson et saison sèche rythment l'année et décident du bon moment pour attaquer.
-- **Combat** : curseur offensif, chocs frontaux, enclaves absorbées, capitulation par encerclement.
+- **Combat** : curseur offensif, chocs frontaux, enclaves absorbées, siège puis capitulation des poches encerclées, lassitude des peuples en guerre.
 - **Guerre navale** : navires, têtes de pont, débarquements sur côte libre ou ennemie. La mer a ses périls : les fonds règlent la vitesse, et tempêtes et naufrages guettent navires, contingents et émissaires au large.
-- **Diplomatie** : émissaires escortés (3 % des troupes, de 40 à 600 hommes, rendus s'ils rentrent vivants), alliances, trêves, trahisons, contingents de renfort, relations dynamiques. L'émissaire remet sa demande puis revient au pays (un clic dessus le rappelle avant la remise, un second clic le renvoie), exposé à l'aller comme au retour aux interceptions, à l'usure du terrain, au front et à la mer.
-- **IA** à 3 difficultés et 4 tempéraments, qui lit le terrain : elle attaque par le secteur le plus praticable, contourne montagnes et grands fleuves (au besoin par la mer), s'étend vers les terres riches et riposte avec moins de troupes derrière une barrière naturelle. Comme un humain, elle se trompe parfois : environ 13 % des lectures en Calme, 7 % en Équilibrée et 3 % en Impitoyable (davantage chez les impulsifs, moins chez les prudents).
+- **Diplomatie** : émissaires escortés (3 % des troupes, de 40 à 600 hommes, rendus s'ils rentrent vivants), alliances, trêves, trahisons, contingents de renfort, devoir d'assistance entre alliés, relations dynamiques. L'émissaire remet sa demande puis revient au pays (un clic dessus le rappelle avant la remise, un second clic le renvoie), exposé à l'aller comme au retour aux interceptions, à l'usure du terrain, au front et à la mer.
+- **IA** à 3 difficultés et 4 tempéraments, qui lit le terrain : elle attaque par le secteur le plus praticable, contourne montagnes et grands fleuves (au besoin par la mer), s'étend vers les terres riches et riposte avec moins de troupes derrière une barrière naturelle. Comme un humain, elle se trompe parfois : environ 13 % des lectures en Calme, 7 % en Équilibrée et 3 % en Impitoyable (davantage chez les impulsifs, moins chez les prudents). En Calme, les nations attendent environ 6 minutes avant de s'attaquer entre elles, joueur compris, exigent un plus gros avantage et évitent de s'acharner à plusieurs sur la même cible.
 - **Statistiques de fin de partie** : évolution, frise d'événements, bilan, rejeu de la graine.
 
 ## Jouer
@@ -35,10 +35,10 @@ En ligne : **https://el1si0n.github.io/casse-pipe/**
 En local, sans bundler ni Node.js :
 
 ```bash
-python -m http.server 8123
+python serveur.py
 ```
 
-Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat`).
+Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat` lance le serveur et ouvre la page).
 
 ## Règles clés
 
@@ -48,9 +48,12 @@ Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat`).
 | Vitesse | 0.5×, 1×, 2× et pause |
 | Plafond d'effectifs | 2 000 + 9 par tuile pondérée par le terrain |
 | Zone de croissance optimale | 40 % à 50 % du plafond |
-| Offensive | 10 % à 90 % des troupes, minimum 25 |
+| Offensive | 5 % à 95 % des troupes, minimum 25 |
+| Encerclement | une faction de 360 tuiles ou moins, attaquée et enfermée par un seul voisin sans accès à la mer, est assiégée : plus de croissance, 2,5 % des troupes perdues par seconde ; elle capitule sous 150 troupes + 1,2 par tuile. Une poche plus faible que ce seuil tombe aussitôt |
+| Lassitude de guerre | monte tant qu'une nation combat une autre nation (pleine en 7 min pour une guerre à l'équilibre, plus vite sur plusieurs fronts ou en recul), retombe en 75 s de paix ; à son maximum : croissance −40 %, défense −20 %, plus grande envie de trêve |
 | Navires | 60 troupes minimum, 3 simultanés par faction (réglable) |
-| Alliances | 2 maximum, 150 s (réglables), renouvelables dans les 30 dernières secondes |
+| Alliances | 2 maximum, 150 s (réglables), renouvelables dans les 30 dernières secondes ; même tirage selon les chances estimées et même délai de 30 s après un refus pour le joueur et les IA |
+| Appel à l'aide | un allié agressé compte sur vous pendant 35 s : attaquer l'agresseur, faire voile contre lui ou envoyer un contingent (un toutes les 15 s vers le même allié). Ne rien faire coûte 12 points de relation, sauf si vous êtes vous-même attaqué par une nation ou sous 30 % de vos effectifs |
 | Trahison | marque de Traître pendant 60 s (réglable) |
 | Trêve | demandée par émissaire en guerre ou dans les 30 s après les combats, 45 s ; on ne redemande la paix au même ennemi qu'après 90 s (depuis l'envoi ou le refus), même délai pour le joueur et les IA ; chaque nation IA est fière (45 %), mesurée (40 %) ou conciliante (15 %) : une fière demande et accepte beaucoup moins souvent la paix |
 
@@ -67,6 +70,7 @@ Le bouton à curseurs, à droite du dock de l'écran titre, ouvre la fenêtre de
 | Tempérament dominant | **varié**, prudent, impulsif, expansionniste : donné d'office à 70 % des nations, les autres tirent au sort |
 | Niveaux mélangés | **non**, oui : chaque nation tire son niveau, celui du menu une fois sur deux ; il reste caché |
 | Capitale | **choisie**, au hasard (la partie démarre aussitôt) |
+| Effectifs étrangers | **exacts**, estimés (voir ci-dessous) |
 | Troupes de départ (joueur et nations) | 500, **1 000**, 1 500, 2 000 |
 | Vigueur des tribus | passives (croissance ×0.7, sans expansion ni raid), **normales** (×0.85), féroces (×1.05, plus étendues, raids aussi sur les nations après 1 min) |
 | Part des terres | océanique (environ 40 % de terres en moins, côtes basses noyées), **normale**, continentale (environ un tiers de terres en plus) |
@@ -87,6 +91,23 @@ Le bouton à curseurs, à droite du dock de l'écran titre, ouvre la fenêtre de
 | Croissance des troupes | 0.75×, **1×**, 1.5×, 2×, pour toutes les factions |
 | Victoire | 50, 60, 75, **90 %** des terres, ou dernière faction en vie |
 | Limite de temps | **aucune**, 5, 15, 30, 45 min de jeu : la plus grande faction l'emporte |
+
+### Effectifs estimés
+
+Avec le réglage « Effectifs étrangers : estimés », personne ne connaît les troupes exactes d'une faction étrangère, IA comprises. Un effectif estimé s'affiche arrondi et précédé de `≈`, et son erreur dérive lentement : regarder plus souvent n'apprend rien de plus.
+
+| Relation | Erreur maximale |
+| :--- | :---: |
+| Allié | aucune, dans les deux sens |
+| Combats en cours | ±10 % |
+| Frontière commune | ±20 % |
+| Autre faction | ±40 % |
+
+L'erreur des IA est multipliée par 1,3 en Calme et par 0,6 en Impitoyable.
+
+- **Émissaire** : reçu à la cour puis rentré vivant, il rapporte l'effectif du pays à ±5 %.
+- **Espion** (clic droit sur une nation) : 1 % des troupes, de 20 à 150 hommes, perdus une fois en place et rendus s'il est rappelé avant. Il doit atteindre le cœur du pays, avec 0,4 % de risque d'être démasqué par tuile traversée sur place, puis donne l'effectif exact. Démasqué par la nation visée, il coûte 14 points de relation. Un espion étranger reste invisible.
+- **Vieillissement** : un renseignement reste net 20 s, puis s'émousse et ne vaut plus rien après 90 s. Un ancien allié connaît donc encore vos forces au moment où il vous trahit.
 
 ### Cartes
 
@@ -167,17 +188,19 @@ L'hiver, quelques zones abritées des mers froides gèlent peu à peu : détroit
 
 | Difficulté | Erreur d'estimation |
 | :--- | :---: |
-| Calme | ±28 % |
-| Équilibrée | ±16 % |
-| Impitoyable | ±6 % |
+| Calme | ±20 % |
+| Équilibrée | ±12 % |
+| Impitoyable | ±5 % |
+
+Chaque IA a une seule opinion par adversaire, qui évolue lentement et sert à toutes ses décisions : attaque, défense, menace dans son dos, trêve, alliance. Elle peut donc vous sous-estimer ou vous surestimer pendant une minute ou deux. Les tribus se trompent jusqu'à ±18 %, et les alliés se connaissent exactement. Avec les effectifs estimés, ces écarts sont remplacés par ceux de la section correspondante.
 
 ## Commandes
 
 | Action | Commande |
 | :--- | :--- |
 | Attaquer, s'étendre, stopper l'expansion | `Clic gauche` |
-| Menu tactique (bateau, alliance, trêve, contingent, trahir) | `Clic droit` |
-| Rappeler ou relancer un bateau ou contingent | `Clic gauche` sur l'unité |
+| Menu tactique (bateau, alliance, trêve, espion, contingent, trahir) | `Clic droit` |
+| Rappeler ou relancer un bateau, un contingent, un émissaire ou un espion | `Clic gauche` sur l'unité |
 | Caméra | `Glisser` ou `Z Q S D` / `Flèches`, `Molette` pour zoomer |
 | Ratio offensif (±10 %) | `T` / `Y` |
 | Pause | `Espace` ou `P` |
@@ -191,11 +214,9 @@ L'hiver, quelques zones abritées des mers froides gèlent peu à peu : détroit
 
 ## Architecture
 
-Vanilla HTML, CSS et ES Modules, Canvas 2D, génération de carte dans un Web Worker. Couches unidirectionnelles :
+Vanilla HTML, CSS et ES Modules, Canvas 2D, génération de carte dans des Web Workers, partagée entre les cœurs du processeur. Couches unidirectionnelles :
 
 `config` ← `core` ← `state` ← `map` / `game` ← `render` / `ui` ← `main.js`
-
-Les règles et la carte complète des modules sont dans [CLAUDE.md](CLAUDE.md).
 
 ## Déploiement
 

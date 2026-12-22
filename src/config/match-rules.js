@@ -305,6 +305,22 @@ export const RULE_GROUPS = [
     label: 'Règles',
     sections: [
       {
+        label: 'Réalisme',
+        rules: [
+          {
+            key: 'intel',
+            label: 'Effectifs étrangers',
+            note: 'Estimés, sauf ceux des alliés : émissaires et espions les précisent',
+            kind: 'choice',
+            def: false,
+            options: [
+              { value: false, label: 'Exacts' },
+              { value: true, label: 'Estimés' },
+            ],
+          },
+        ],
+      },
+      {
         label: 'Départ',
         rules: [
           {

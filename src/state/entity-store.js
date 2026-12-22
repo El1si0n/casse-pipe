@@ -1,9 +1,11 @@
 /**
  * Rôle : Gestion élémentaire des entités (création, reset, possession de tuiles, stats, alertes).
  * Exports : getAIProfile, createEntityRecord, resetEntityState, wipeEntityTiles, getTileCapWeight, assignTile, releaseTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
- * Dépendances : src/config/factions.js, src/config/terrain.js, match-record.js.
+ * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/config/terrain.js, match-record.js.
  */
 
+import { SIEGE_ATTRITION } from '../config/constants.js';
+import { WAR_FATIGUE_GROWTH } from '../config/diplomacy.js';
 import { brightenRGB, DIFFICULTY_PRESETS, TRIBE_VIGOR } from '../config/factions.js';
 import { FERTILITY_CAP_BONUS, getTerrainMeta, TERRAIN } from '../config/terrain.js';
 import { noteTileTransfer } from './match-record.js';
@@ -52,6 +54,9 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     compCounts: new Map(),
     aiTimer: openMin + state.rng() * (openMax - openMin),
     incomingFrom: new Map(),
+    warFatigue: 0, // lassitude de guerre (0 à 1), nations seulement
+    besiegedBy: 0, // nation qui encercle cette faction (0 : aucune)
+    landRev: 0, // change à chaque case gagnée ou perdue : dit si une recherche mémorisée tient toujours
     announcedAttacks: new Map(),
     botMaxTiles: 760 + Math.floor(state.rng() * 680),
     personality: 0.78 + state.rng() * 0.44,
@@ -85,6 +90,9 @@ export function resetEntityState(ent, mapWidth, mapHeight) {
   ent.waves = [];
   ent.compCounts.clear();
   ent.incomingFrom.clear();
+  ent.besiegedBy = 0;
+  ent.warFatigue = 0;
+  ent.landRev++;
   ent.announcedAttacks.clear();
 }
 
@@ -116,6 +124,7 @@ function detachTile(prevOwner, x, y, capW, compId) {
   prevOwner.sumX -= x;
   prevOwner.sumY -= y;
   prevOwner.labelDirty = true;
+  prevOwner.landRev++;
   if (compId > 0) {
     const prevC = prevOwner.compCounts.get(compId) || 0;
     if (prevC <= 1) prevOwner.compCounts.delete(compId);
@@ -166,6 +175,7 @@ export function assignTile(state, idx, x, y, newOwner) {
   newOwner.centerX = newOwner.sumX / newOwner.tileCount;
   newOwner.centerY = newOwner.sumY / newOwner.tileCount;
   newOwner.labelDirty = true;
+  newOwner.landRev++;
   if (x < newOwner.minX) newOwner.minX = x;
   if (x > newOwner.maxX) newOwner.maxX = x;
   if (y < newOwner.minY) newOwner.minY = y;
@@ -200,6 +210,13 @@ export function recomputeEntityStats(state, ent) {
   // Symétrie stricte : joueur et toutes les nations IA partagent exactement le même multiplicateur
   const mult = (isBot ? TRIBE_VIGOR[state.rules.tribeVigor].growth : 1.0) * state.rules.growth;
 
+  // Assiégée : aucun renfort n'entre, la faim et la maladie font le reste
+  if (ent.besiegedBy !== 0) {
+    ent.growthEfficiency = 0;
+    ent.growthPerSec = -ent.troops * SIEGE_ATTRITION;
+    return;
+  }
+
   let effectiveFronts = 0;
   for (let i = 0; i < ent.waves.length; i++) {
     const tid = ent.waves[i].targetOwnerId;
@@ -217,7 +234,7 @@ export function recomputeEntityStats(state, ent) {
   ent.growthPerSec =
     ent.troops >= ent.maxTroops
       ? 0
-      : baseRate * (0.24 + 0.88 * ent.growthEfficiency) * overextensionDrag;
+      : baseRate * (0.24 + 0.88 * ent.growthEfficiency) * overextensionDrag * (1 - WAR_FATIGUE_GROWTH * ent.warFatigue);
 }
 
 export function recordIncomingAttack(state, defender, attacker, fx, fy) {

@@ -1,7 +1,7 @@
 /**
- * Rôle : Absorption d'enclaves intérieures, annexion par encerclement, éliminations et fin de partie (part des terres, dernière faction, limite de temps).
- * Exports : handleElimination, captureAdjacentEnclaves, tryAnnexEncircledPocket, checkMatchOutcome.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, match-report.js.
+ * Rôle : Absorption d'enclaves intérieures mal défendues, éliminations et fin de partie (part des terres, dernière faction, limite de temps).
+ * Exports : handleElimination, captureAdjacentEnclaves, checkMatchOutcome.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, match-report.js, siege.js.
  */
 
 import { DX4, DY4, MAX_INLAND_ENCLAVE } from '../config/constants.js';
@@ -9,6 +9,24 @@ import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.
 import { canAttackEntity, clearEntityDiplomacy } from '../state/diplomacy-store.js';
 import { assignTile } from '../state/entity-store.js';
 import { recordElimination } from './match-report.js';
+import { holdsWhenEncircled } from './siege.js';
+
+// Part des terres d'une faction prise dans une même poche à partir de laquelle sa garnison défend celle-ci
+const STRONGHOLD_SHARE = 0.5;
+
+// La poche contient-elle le cœur d'une faction encore capable de tenir ? Elle subit alors un siège au lieu de tomber d'un coup
+function sheltersGarrison(state, tiles, count, attackerId) {
+  const held = new Map();
+  for (let i = 0; i < count; i++) {
+    const id = state.ownerGrid[tiles[i]];
+    if (id !== 0 && id !== attackerId) held.set(id, (held.get(id) || 0) + 1);
+  }
+  for (const [id, n] of held) {
+    const def = state.getEntity(id);
+    if (def && def.alive && n >= def.tileCount * STRONGHOLD_SHARE && holdsWhenEncircled(def)) return true;
+  }
+  return false;
+}
 
 export function handleElimination(state, defender, attacker, encircled = false, toast = null) {
   const defenderPeakCap = defender.peakMaxTroops || defender.maxTroops || 0;
@@ -20,6 +38,7 @@ export function handleElimination(state, defender, attacker, encircled = false, 
   defender.waves = [];
   defender.compCounts.clear();
   defender.incomingFrom.clear();
+  defender.besiegedBy = 0;
   clearEntityDiplomacy(state.diplomacy, defender.id);
   recordElimination(state, defender, attacker);
   if (state.ships.length > 0) {
@@ -134,7 +153,7 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
       if (escaped) break;
     }
 
-    if (!escaped && tail > 0) {
+    if (!escaped && tail > 0 && !sheltersGarrison(state, queue, tail, attacker.id)) {
       const affectedDefenders = new Set();
       for (let i = 0; i < tail; i++) {
         const pIdx = queue[i];
@@ -144,7 +163,7 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
         }
         assignTile(state, pIdx, pIdx % width, (pIdx / width) | 0, attacker);
         state.clashGrid[pIdx] = 0;
-        state.frontHeat[pIdx] = 220;
+        state.heat.setFront(pIdx, 220);
       }
 
       for (const defId of affectedDefenders) {
@@ -155,40 +174,6 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
       }
     }
   }
-}
-
-export function tryAnnexEncircledPocket(state, defender, attacker, toast) {
-  if (!canAttackEntity(state, attacker.id, defender.id).ok) return false;
-  const { width, height, terrain } = state.map;
-  const owner = state.ownerGrid;
-  const tiles = [];
-
-  for (let y = Math.max(0, defender.minY); y <= Math.min(height - 1, defender.maxY); y++) {
-    const row = y * width;
-    for (let x = Math.max(0, defender.minX); x <= Math.min(width - 1, defender.maxX); x++) {
-      const idx = row + x;
-      if (owner[idx] !== defender.id) continue;
-      tiles.push({ idx, x, y });
-      for (let d = 0; d < 4; d++) {
-        const nx = x + DX4[d];
-        const ny = y + DY4[d];
-        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-        const nIdx = ny * width + nx;
-        const nOwner = owner[nIdx];
-        if (nOwner === defender.id || !isPassableTerrain(terrain[nIdx])) continue;
-        if (nOwner === 0 && terrain[nIdx] === TERRAIN.SEA_ICE) continue;
-        if (nOwner !== attacker.id) return false;
-      }
-    }
-  }
-
-  for (let i = 0; i < tiles.length; i++) {
-    assignTile(state, tiles[i].idx, tiles[i].x, tiles[i].y, attacker);
-    state.clashGrid[tiles[i].idx] = 0;
-    state.frontHeat[tiles[i].idx] = 255;
-  }
-  handleElimination(state, defender, attacker, true, toast);
-  return true;
 }
 
 // reason : 'time' (temps écoulé), 'rival' (seuil atteint par une autre faction) ou null

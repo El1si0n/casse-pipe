@@ -5,40 +5,38 @@
  */
 
 export const PATCH_NOTES = Object.freeze({
-  previous: '0.10.11',
+  previous: '0.10.30',
   sections: Object.freeze([
     {
-      title: 'Paramètres de partie',
+      title: 'Gameplay',
       items: [
-        'Nouvelle fenêtre Paramètres : factions, IA, diplomatie, monde, mer, départ et fin de partie.',
-        'Nations et tribus au choix, saison de départ, durée de l\'année et rigueur du climat.',
-        'Victoire de 50 à 90 % des terres, limite de temps, capitale au hasard.',
-        'Réglages mémorisés et rappelés dans le bilan de fin.',
+        'Siège : une poche encerclée ne reçoit plus de renforts, s\'épuise puis capitule.',
+        'Lassitude de guerre : un long conflit freine la croissance et affaiblit les défenses.',
+        'Offensives réglables de 5 à 95 % des troupes.',
       ],
     },
     {
-      title: 'Monde',
+      title: 'Renseignement (option)',
       items: [
-        'Cartes agrandies et nouvelle taille Immense.',
-        'Part des terres, climat et fertilité des sols réglables.',
-        'Banquise : l\'hiver, détroits, fjords et baies des mers froides gèlent et se traversent à pied.',
-        'Année allongée à 25 minutes, neige qui gagne les terres tuile par tuile.',
+        'Effectifs étrangers estimés : seuls ceux des alliés restent exacts.',
+        'Espions à envoyer au cœur d\'un pays pour connaître ses forces.',
       ],
     },
     {
-      title: 'Gameplay et IA',
+      title: 'Diplomatie et IA',
       items: [
-        'Fronts plus stables : ils ne se scindent et ne fusionnent plus sans cesse.',
-        'Une autre faction peut gagner la partie en atteignant le seuil de victoire.',
-        'Trêves plus rares : chaque nation a sa fierté.',
-        'Plus de 750 noms de nations et de tribus.',
+        'Appel à l\'aide : un allié agressé compte sur vous et retient votre inaction.',
+        'Alliances : mêmes chances et mêmes délais pour le joueur et les IA.',
+        'En Calme, les nations attendent environ 6 minutes avant de s\'attaquer entre elles.',
+        'Chaque IA garde un avis durable, parfois faux, sur les forces de ses adversaires.',
       ],
     },
     {
-      title: 'Interface',
+      title: 'Technique et interface',
       items: [
-        'Étiquettes de front plus fluides, toujours ramenées dans le champ visible.',
-        'Jouer pendant une génération attend la bonne carte.',
+        'Génération des cartes partagée entre les cœurs du processeur.',
+        'Préparation de la partie et vues Géographie calculées à l\'avance.',
+        'Écran de fin épuré : l\'interface s\'efface devant la carte.',
       ],
     },
   ]),

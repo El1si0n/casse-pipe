@@ -1,6 +1,6 @@
 /**
  * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, aplats et liserés de la vue Politique, chaleur combat, navires, contingents et émissaires).
- * Exports : paintTerritoryOverlay, paintUnitOverlay.
+ * Exports : paintTerritoryOverlay, createUnitTrace, paintUnitOverlay.
  * Dépendances : src/core/format.js, src/render/unit-sprites.js, src/render/political-marks.js.
  */
 
@@ -168,10 +168,24 @@ export function paintTerritoryOverlay(map, engine, territoryCtx, territoryImageD
   }
 }
 
-export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, unitImageData, unitU32, dirtyPixels) {
+// Au-delà de ce nombre de zones, un seul envoi de tout le calque coûte moins cher
+const UNIT_RECTS_MAX = 80;
+
+/** Traces du calque des unités : pixels peints et rectangle de chaque unité (x0, y0, x1, y1), à effacer à l'image suivante. */
+export function createUnitTrace() {
+  return { pixels: [], rects: [] };
+}
+
+export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, unitImageData, unitU32, trace) {
   if (!map || !unitU32) return;
   const { width, height } = map;
-  const hadDirty = dirtyPixels.length > 0;
+  const dirtyPixels = trace.pixels;
+  const oldRects = trace.rects;
+  const rects = [];
+  let x0 = width;
+  let y0 = height;
+  let x1 = -1;
+  let y1 = -1;
 
   for (let i = 0; i < dirtyPixels.length; i++) {
     unitU32[dirtyPixels[i]] = 0;
@@ -183,6 +197,18 @@ export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, u
     const idx = py * width + px;
     if (unitU32[idx] === 0) dirtyPixels.push(idx);
     unitU32[idx] = col;
+    if (px < x0) x0 = px;
+    if (px > x1) x1 = px;
+    if (py < y0) y0 = py;
+    if (py > y1) y1 = py;
+  };
+  // Clôt le rectangle de l'unité qui vient d'être peinte
+  const endUnit = () => {
+    if (x1 >= x0) rects.push([x0, y0, x1, y1]);
+    x0 = width;
+    y0 = height;
+    x1 = -1;
+    y1 = -1;
   };
 
   if (ships && ships.length > 0) {
@@ -193,6 +219,7 @@ export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, u
         Math.cos(ship.heading || 0), Math.sin(ship.heading || 0),
         ship.troops, ship.palette
       );
+      endUnit();
     }
   }
 
@@ -204,14 +231,26 @@ export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, u
       } else {
         paintLandContingent(paintDot, map, c);
       }
+      endUnit();
     }
   }
 
   if (emissaries && emissaries.length > 0) {
-    for (let i = 0; i < emissaries.length; i++) paintEmissary(paintDot, map, emissaries[i]);
+    for (let i = 0; i < emissaries.length; i++) {
+      paintEmissary(paintDot, map, emissaries[i]);
+      endUnit();
+    }
   }
 
-  if (hadDirty || dirtyPixels.length > 0) {
+  trace.rects = rects;
+  if (oldRects.length + rects.length > UNIT_RECTS_MAX) {
     unitCtx.putImageData(unitImageData, 0, 0);
+    return;
+  }
+  // Anciennes places à effacer et nouvelles à montrer : seules ces petites zones sont envoyées
+  for (const list of [oldRects, rects]) {
+    for (const [rx0, ry0, rx1, ry1] of list) {
+      unitCtx.putImageData(unitImageData, 0, 0, rx0, ry0, rx1 - rx0 + 1, ry1 - ry0 + 1);
+    }
   }
 }

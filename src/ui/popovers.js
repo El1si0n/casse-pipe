@@ -1,10 +1,10 @@
 /**
  * Rôle : Contrôleur des panneaux latéraux (menu compact en partie, légende, classement).
  * Exports : createPopoversController.
- * Dépendances : src/core/format.js, src/ui/legend.js (holdConfirm injecté : appui long pour abandonner).
+ * Dépendances : src/game/intel.js, src/ui/legend.js (holdConfirm injecté : appui long pour abandonner).
  */
 
-import { formatTroops } from '../core/format.js';
+import { troopsLabel } from '../game/intel.js';
 import { createLegendController } from './legend.js';
 
 export function createPopoversController({ dom, engine, camera, holdConfirm, onNewMap, onGoHome, syncUIState }) {
@@ -81,7 +81,7 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
           <span class="rank-dot" style="background:${ent.palette.hex}"></span>
           <span class="rank-name">${ent.name}</span>
           ${badge}
-          <span class="rank-troops tabular">${formatTroops(ent.troops)}</span>
+          <span class="rank-troops tabular">${troopsLabel(engine.world, ent)}</span>
           <span class="rank-pct tabular">${pct}%</span>
         </button>
       `;

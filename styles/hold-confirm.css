@@ -1,6 +1,6 @@
 /**
  * Rôle : Appui long de confirmation (calque rouge qui se remplit) et indicateur de maintien de la touche R.
- * Portée : .has-hold, .hold-overlay, .hold-indicator, .hold-kbd.
+ * Portée : .has-hold, .hold-overlay, .hold-indicator.
  * Dépendances : styles/tokens.css (--radius-pill, --font-mono), --hold piloté par src/ui/hold-to-confirm.js.
  */
 
@@ -64,14 +64,4 @@
 
 .hold-indicator .hold-overlay {
   justify-content: center;
-}
-
-.hold-kbd {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1;
-  padding: 2px 5px;
-  border-radius: 4px;
-  border: 1px solid currentColor;
-  opacity: 0.8;
 }

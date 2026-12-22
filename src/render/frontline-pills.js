@@ -5,7 +5,7 @@
  */
 
 import { FRONT_STOP_HOLD_MS } from '../config/constants.js';
-import { formatTroops } from '../core/format.js';
+import { formatEstimate, formatTroops } from '../core/format.js';
 
 const FONT_NUM = '600 11.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif';
 const PILL_H = 18;
@@ -55,7 +55,8 @@ function claimEntries(fronts, cache) {
 }
 
 // Met à jour position, texte et opacité des étiquettes ; celles dont le front s'éteint s'estompent
-function updateEntries(fronts, cache, camera, viewWidth, viewHeight) {
+// estimated : règle des effectifs estimés, l'armée d'en face ne se compte pas homme par homme
+function updateEntries(fronts, cache, camera, viewWidth, viewHeight, estimated) {
   const now = performance.now();
   const halfW = Math.max(0, viewWidth * 0.5 - EDGE_MARGIN) / camera.zoom;
   const halfH = Math.max(0, viewHeight * 0.5 - EDGE_MARGIN) / camera.zoom;
@@ -77,7 +78,7 @@ function updateEntries(fronts, cache, camera, viewWidth, viewHeight) {
     entry.even = f.isBalanced || (entry.even && f.isClash && Math.abs(f.netDiff) < (f.playerWave + f.enemyWave) * BALANCE_EXIT);
     entry.color = entry.even ? COLORS.even : f.netDiff > 0 ? COLORS.ahead : COLORS.behind;
     const size = Math.abs(f.netDiff);
-    entry.label = size < 1 ? '0' : `${f.netDiff > 0 ? '+' : '-'}${formatTroops(size)}`;
+    entry.label = size < 1 ? '0' : `${f.netDiff > 0 ? '+' : '-'}${estimated && f.enemyWave > 0 ? formatEstimate(size, 0) : formatTroops(size)}`;
     entry.seen = now;
   }
 
@@ -123,7 +124,7 @@ function separateOverlappingPills(items, viewHeight) {
 // hits reçoit les zones cliquables des pastilles ; hold = { key, t0 } pendant un appui long en cours.
 export function renderFrontlineReadouts(ctx, viewWidth, viewHeight, camera, engine, cache, hits, hold) {
   hits.length = 0;
-  updateEntries(engine.getPlayerFronts().filter((f) => f.type === 'combat'), cache, camera, viewWidth, viewHeight);
+  updateEntries(engine.getPlayerFronts().filter((f) => f.type === 'combat'), cache, camera, viewWidth, viewHeight, engine.rules.intel);
   if (cache.size === 0) return;
 
   ctx.save();

@@ -1,17 +1,21 @@
 /**
- * Rôle : Transit des émissaires et de leur escorte (aller, remise de la demande, retour au pays, rappel au clic), usure du terrain, tempêtes, naufrages et interceptions.
+ * Rôle : Transit des émissaires, de leur escorte et des espions (aller, remise de la demande, retour au pays, rappel au clic), usure du terrain, tempêtes, naufrages et interceptions.
  * Exports : toggleEmissaryCourse, updateEmissaries.
- * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, sea-hazards.js, seasons.js, truces.js.
+ * Dépendances : config/diplomacy.js, config/intel.js, config/terrain.js, core/format.js, state/diplomacy-store.js, state/intel-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, espionage.js, intel.js, sea-hazards.js, seasons.js, truces.js.
  */
 
 import { EMISSARY_ESCORT_LOST, EMISSARY_MAX_AGE, EMISSARY_RISK_PER_TILE, EMISSARY_SPEED, TRUCE_FRONT_RISK } from '../config/diplomacy.js';
+import { INTEL_ERROR, SPY_RISK_PER_TILE, SPY_TRANSIT_RISK } from '../config/intel.js';
 import { getMarchFactor, getTerrainMeta } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
-import { areAllied, getTruce, hasPendingEmissary, isDiplomaticNation } from '../state/diplomacy-store.js';
+import { areAllied, findEmissary, getTruce, hasPendingEmissary, isDiplomaticNation } from '../state/diplomacy-store.js';
+import { fileReport } from '../state/intel-store.js';
 import { classifyTileHostility, isWaterTile } from './contingent-endpoints.js';
 import { findHomeTile } from './contingent-fate.js';
 import { findContingentPath } from './contingent-path.js';
 import { evaluateAllianceAcceptance, isActivelyAtWar, pushPlayerOffer, resolveAllianceProposal } from './diplomacy.js';
+import { completeSpyMission, exposeSpy, spyGoal } from './espionage.js';
+import { troopsLabel } from './intel.js';
 import { rollSeaPeril, seaSpeedAt, stormLossShare } from './sea-hazards.js';
 import { seasonalAttrition, seasonalMarchMult } from './seasons.js';
 import { resolveTruceArrival } from './truces.js';
@@ -46,11 +50,18 @@ function resolveArrival(state, e, from, to, toast) {
   else resolveAllianceProposal(state, from, to, toast, false);
 }
 
-// Alliance : caduque si signée ou si la guerre éclate. Trêve : caduque si une paix est déjà conclue.
+// Alliance : caduque si signée ou si la guerre éclate. Trêve : caduque si une paix est déjà conclue. Espion : inutile chez un allié.
 function isEmissaryObsolete(state, e, from, to) {
   if (!isDiplomaticNation(to) || areAllied(state.diplomacy, from.id, to.id)) return true;
+  if (e.kind === 'spy') return false;
   if (e.kind === 'truce') return Boolean(getTruce(state.diplomacy, from.id, to.id, state.elapsedSeconds));
   return isActivelyAtWar(from, to);
+}
+
+// Terre visée par le trajet : le pays d'origine au retour, le cœur du pays pour un espion, sinon la terre la plus proche
+function goalTile(state, e, from, to) {
+  if (e.returning) return findHomeTile(state, from, e.x, e.y);
+  return e.kind === 'spy' ? spyGoal(state, to) : findHomeTile(state, to, e.x, e.y);
 }
 
 /** Demande remise ou devenue caduque : l'émissaire et son escorte reprennent la route du pays. */
@@ -80,9 +91,13 @@ export function toggleEmissaryCourse(state, e) {
     return 'return';
   }
   const to = state.getEntity(e.toId);
-  if (!e.recalled || isEmissaryObsolete(state, e, from, to) || hasPendingEmissary(state.diplomacy, from.id, to.id, e.kind)) return null;
-  const dest = findHomeTile(state, to, e.x, e.y);
+  if (!e.recalled || isEmissaryObsolete(state, e, from, to)) return null;
+  const replaced = e.kind === 'spy'
+    ? findEmissary(state.diplomacy, from.id, to.id, 'spy')
+    : hasPendingEmissary(state.diplomacy, from.id, to.id, e.kind);
+  if (replaced) return null;
   e.returning = false;
+  const dest = goalTile(state, e, from, to);
   e.recalled = false;
   e.targetX = dest.x;
   e.targetY = dest.y;
@@ -93,29 +108,42 @@ export function toggleEmissaryCourse(state, e) {
   return 'resume';
 }
 
-function returnHome(e, from, toast) {
+// Un émissaire reçu à la cour rapporte aussi ce qu'il y a vu (sans effet si les effectifs sont connus de tous)
+function returnHome(state, e, from, to, toast) {
   const back = Math.floor(e.troops);
   from.troops = Math.min(from.maxTroops, from.troops + back);
-  logFor(from, toast, `Émissaire rentré · escorte de ${formatTroops(back)}`);
+  if (e.kind === 'spy') {
+    logFor(from, toast, `Espion rentré · ${formatTroops(back)} hommes`);
+    return;
+  }
+  let seen = '';
+  if (state.rules.intel && e.received && isDiplomaticNation(to)) {
+    fileReport(state.diplomacy.intel, from.id, to.id, INTEL_ERROR.envoy, state.elapsedSeconds);
+    seen = ` · ${to.name} : ${troopsLabel(state, to)} hommes`;
+  }
+  logFor(from, toast, `Émissaire rentré · escorte de ${formatTroops(back)}${seen}`);
 }
 
 // Risque d'interception par tuile traversée en territoire hostile (jamais en mer ni en terre amie).
-function tileRisk(state, a, b, ownerId) {
+// Un espion passe mieux inaperçu en route, mais le pays qu'il vise est surveillé.
+function tileRisk(state, e, a, b, ownerId) {
+  if (e.kind === 'spy' && ownerId === e.toId) return { rate: SPY_RISK_PER_TILE, owner: state.getEntity(ownerId) };
   if (!ownerId || ownerId === a.id || ownerId === b.id) return null;
   const rate = EMISSARY_RISK_PER_TILE[classifyTileHostility(state, a, b, ownerId).level];
-  return rate ? { rate, owner: state.getEntity(ownerId) } : null;
+  return rate ? { rate: e.kind === 'spy' ? rate * SPY_TRANSIT_RISK : rate, owner: state.getEntity(ownerId) } : null;
 }
 
 // Libellé de l'émissaire dans le journal du joueur selon le sens du trajet.
 function where(e, to) {
-  return e.returning ? 'Émissaire sur le chemin du retour' : `Émissaire vers ${to ? to.name : e.toName}`;
+  const who = e.kind === 'spy' ? 'Espion' : 'Émissaire';
+  return e.returning ? `${who} sur le chemin du retour` : `${who} vers ${to ? to.name : e.toName}`;
 }
 
 /** Périls du tick (front, mer, terrain, territoire hostile) ; renvoie true si l'émissaire est perdu. */
 function rollEmissaryPerils(state, e, from, to, idx, water, step, stepDt, toast) {
   const ownerId = state.ownerGrid[idx];
-  // La zone des combats tue les émissaires qui la traversent (trêve à l'aller, tous au retour)
-  if ((e.kind === 'truce' || e.returning) && !water && ownerId === from.id && state.clashGrid[idx] !== 0
+  // La zone des combats tue les émissaires qui la traversent (trêve et espion à l'aller, tous au retour)
+  if ((e.kind !== 'alliance' || e.returning) && !water && ownerId === from.id && state.clashGrid[idx] !== 0
     && state.rng() < 1 - Math.pow(1 - TRUCE_FRONT_RISK, step)) {
     logFor(from, toast, `${where(e, to)} tombé sur le front`, { icon: 'betrayal', tone: 'danger' });
     return true;
@@ -138,8 +166,12 @@ function rollEmissaryPerils(state, e, from, to, idx, water, step, stepDt, toast)
       return true;
     }
   }
-  const risk = e.returning ? tileRisk(state, from, from, ownerId) : tileRisk(state, from, to, ownerId);
+  const risk = tileRisk(state, e, from, e.returning ? from : to, ownerId);
   if (risk && state.rng() < 1 - Math.pow(1 - risk.rate, step)) {
+    if (e.kind === 'spy' && risk.owner) {
+      exposeSpy(state, e, from, risk.owner, toast);
+      return true;
+    }
     logFor(from, toast, `${where(e, to)} intercepté${risk.owner ? ` par ${risk.owner.name}` : ''}`, { icon: 'betrayal', tone: 'danger' });
     return true;
   }
@@ -161,8 +193,7 @@ function moveEmissary(state, e, from, to, step, stepDt) {
   e.replanTimer -= stepDt;
   if (e.replanTimer <= 0) {
     e.replanTimer = REPLAN_EVERY;
-    const dest = e.returning ? from : to;
-    const next = findHomeTile(state, dest, e.x, e.y);
+    const next = goalTile(state, e, from, to);
     if (Math.hypot(next.x - e.targetX, next.y - e.targetY) > 14) {
       e.targetX = next.x;
       e.targetY = next.y;
@@ -202,7 +233,8 @@ export function updateEmissaries(state, stepDt, toast = null) {
     if (!e.returning && isEmissaryObsolete(state, e, from, to)) {
       startEmissaryReturn(state, e, from);
       if (isDiplomaticNation(to)) {
-        logFor(from, toast, `${e.kind === 'truce' ? 'Demande de trêve' : 'Demande d’alliance'} à ${to.name} annulée : l’émissaire rentre`);
+        if (e.kind === 'spy') logFor(from, toast, `Espion chez ${to.name} rappelé : l’alliance le rend inutile`);
+        else logFor(from, toast, `${e.kind === 'truce' ? 'Demande de trêve' : 'Demande d’alliance'} à ${to.name} annulée : l’émissaire rentre`);
       }
     }
 
@@ -227,11 +259,20 @@ export function updateEmissaries(state, stepDt, toast = null) {
       // Retour : arrivé en terre natale, ou trajet trop long / bloqué (l'escorte rentre par ses propres moyens)
       if ((!water && ownerId === from.id) || toGoal <= step + 1.5 || e.age >= EMISSARY_MAX_AGE || stalled) {
         dip.emissaries.splice(i, 1);
-        returnHome(e, from, toast);
+        returnHome(state, e, from, to, toast);
         continue;
       }
+    } else if (e.kind === 'spy') {
+      // L'espion doit gagner le cœur du pays ; égaré ou bloqué, il rentre
+      if (toGoal <= step + 1.5) {
+        dip.emissaries.splice(i, 1);
+        completeSpyMission(state, from, to, toast);
+        continue;
+      }
+      if (e.age >= EMISSARY_MAX_AGE || stalled) startEmissaryReturn(state, e, from);
     } else if ((!water && ownerId === to.id) || toGoal <= step + 1.5 || e.age >= EMISSARY_MAX_AGE || stalled) {
       resolveArrival(state, e, from, to, toast);
+      e.received = true;
       startEmissaryReturn(state, e, from);
       continue;
     }

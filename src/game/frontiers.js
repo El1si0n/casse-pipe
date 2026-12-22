@@ -1,11 +1,12 @@
 /**
  * Rôle : Notation des tuiles de frontière, file d'assaut initiale d'une vague et son réassort sur son front.
  * Exports : countOwnerNeighbors, scoreFrontierTile, feedWaveFrontier, buildSharedFrontier.
- * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/min-heap.js, front-sectors.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/bit-grid.js, src/core/min-heap.js, front-sectors.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { BitGrid } from '../core/bit-grid.js';
 import { MinHeap } from '../core/min-heap.js';
 import { getCanonicalSectors } from './front-sectors.js';
 
@@ -47,8 +48,8 @@ export function feedWaveFrontier(state, wave, attackerId, targetPts) {
   for (let i = 0; i < targetPts.length; i++) {
     const { x, y } = targetPts[i];
     const idx = y * width + x;
-    if (queued[idx]) continue;
-    queued[idx] = 1;
+    if (queued.has(idx)) continue;
+    queued.add(idx);
     heap.push({
       idx,
       depth,
@@ -62,7 +63,7 @@ export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focu
   const { width, height, terrain, landComponent } = state.map;
   const owner = state.ownerGrid;
   const heap = new MinHeap();
-  const queued = new Uint8Array(width * height);
+  const queued = new BitGrid(width * height);
 
   if (targetOwnerId !== 0 && focusX >= 0) {
     const defender = state.getEntity(targetOwnerId);
@@ -91,10 +92,10 @@ export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focu
       for (let i = 0; i < pts.length; i++) {
         const { x: nx, y: ny } = pts[i];
         const nIdx = ny * width + nx;
-        if (queued[nIdx] || owner[nIdx] !== targetOwnerId) continue;
+        if (queued.has(nIdx) || owner[nIdx] !== targetOwnerId) continue;
         const tid = terrain[nIdx];
         if (!isPassableTerrain(tid)) continue;
-        queued[nIdx] = 1;
+        queued.add(nIdx);
         sectorIndices.push(nIdx);
         heap.push({
           idx: nIdx,
@@ -122,7 +123,7 @@ export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focu
         const ny = y + DY4[d];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
         const nIdx = ny * width + nx;
-        if (queued[nIdx] || owner[nIdx] !== targetOwnerId) continue;
+        if (queued.has(nIdx) || owner[nIdx] !== targetOwnerId) continue;
         if (targetOwnerId === 0 && onlyComp > 0 && landComponent && landComponent[nIdx] !== onlyComp) {
           continue;
         }
@@ -130,7 +131,7 @@ export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focu
         if (!isPassableTerrain(tid)) continue;
         if (targetOwnerId === 0 && tid === TERRAIN.SEA_ICE && !overIce) continue;
 
-        queued[nIdx] = 1;
+        queued.add(nIdx);
         sumFX += nx;
         sumFY += ny;
         count++;

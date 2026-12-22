@@ -62,10 +62,14 @@ export function createNoise2D(seed) {
   }
 
   const perm = new Uint8Array(512);
-  const permMod12 = new Uint8Array(512);
+  // Gradient de chaque entrée de la permutation, rangé d'avance : une seule lecture par sommet du simplexe
+  const gradX = new Float64Array(512);
+  const gradY = new Float64Array(512);
   for (let i = 0; i < 512; i++) {
     perm[i] = p[i & 255];
-    permMod12[i] = perm[i] % 12;
+    const g = (perm[i] % 12) * 2;
+    gradX[i] = GRAD2[g];
+    gradY[i] = GRAD2[g + 1];
   }
 
   return function noise2D(xin, yin) {
@@ -90,26 +94,25 @@ export function createNoise2D(seed) {
 
     const ii = i & 255;
     const jj = j & 255;
-    const gi0 = permMod12[ii + perm[jj]] * 2;
-    const gi1 = permMod12[ii + i1 + perm[jj + j1]] * 2;
-    const gi2 = permMod12[ii + 1 + perm[jj + 1]] * 2;
-
     let t0 = 0.5 - x0 * x0 - y0 * y0;
     if (t0 > 0) {
       t0 *= t0;
-      n0 = t0 * t0 * (GRAD2[gi0] * x0 + GRAD2[gi0 + 1] * y0);
+      const g = ii + perm[jj];
+      n0 = t0 * t0 * (gradX[g] * x0 + gradY[g] * y0);
     }
 
     let t1 = 0.5 - x1 * x1 - y1 * y1;
     if (t1 > 0) {
       t1 *= t1;
-      n1 = t1 * t1 * (GRAD2[gi1] * x1 + GRAD2[gi1 + 1] * y1);
+      const g = ii + i1 + perm[jj + j1];
+      n1 = t1 * t1 * (gradX[g] * x1 + gradY[g] * y1);
     }
 
     let t2 = 0.5 - x2 * x2 - y2 * y2;
     if (t2 > 0) {
       t2 *= t2;
-      n2 = t2 * t2 * (GRAD2[gi2] * x2 + GRAD2[gi2 + 1] * y2);
+      const g = ii + 1 + perm[jj + 1];
+      n2 = t2 * t2 * (gradX[g] * x2 + gradY[g] * y2);
     }
 
     return 70 * (n0 + n1 + n2);

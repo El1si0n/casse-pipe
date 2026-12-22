@@ -98,6 +98,8 @@ export function createAppStore(initialSeed) {
     activeContextTarget: null,
     contextMarker: null,
     pillHold: null,
+    // Écran de fin affiché : HUD effacé, commandes de jeu bloquées, caméra en dérive comme au menu
+    outcomeOpen: false,
     keysPressed: new Set(),
     pointer: {
       down: false,

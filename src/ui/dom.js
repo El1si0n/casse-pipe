@@ -89,6 +89,8 @@ export function queryDom() {
     ctxAllyMeta: document.getElementById('ctx-ally-meta'),
     btnCtxTruce: document.getElementById('btn-ctx-truce'),
     ctxTruceMeta: document.getElementById('ctx-truce-meta'),
+    btnCtxSpy: document.getElementById('btn-ctx-spy'),
+    ctxSpyMeta: document.getElementById('ctx-spy-meta'),
     btnCtxBetray: document.getElementById('btn-ctx-betray'),
     ctxBetrayMeta: document.getElementById('ctx-betray-meta'),
     ctxDipSep: document.getElementById('ctx-dip-sep'),

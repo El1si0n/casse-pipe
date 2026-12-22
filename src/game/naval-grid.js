@@ -1,6 +1,6 @@
 /**
- * Rôle : Grille océanique grossière 3×3 (coût de traversée selon les fonds), bassins navigables et visibilité en ligne droite sur mer.
- * Exports : NavalGrid.
+ * Rôle : Grille océanique grossière 3×3 (coût selon les fonds, passages précalculés entre cellules voisines), bassins navigables et visibilité en ligne droite sur mer.
+ * Exports : NavalGrid (à remplir par buildSteps).
  * Dépendances : src/config/constants.js, src/config/terrain.js, src/game/naval-coasts.js, src/game/sea-hazards.js.
  */
 
@@ -10,6 +10,9 @@ import { findLandingCoast } from './naval-coasts.js';
 import { seaZoneAt } from './sea-hazards.js';
 
 export const CELL_STEP = 3;
+
+// Rangées de cellules traitées à chaque étape de la préparation
+const BUILD_ROWS = 8;
 
 export class NavalGrid {
   constructor(mapData) {
@@ -27,18 +30,26 @@ export class NavalGrid {
     this.anchorX = new Uint16Array(cSize);
     this.anchorY = new Uint16Array(cSize);
     this.oceanComp = new Uint16Array(cSize);
+    // Passages ouverts vers les huit voisines (un bit par direction NAVAL_*) : évite de retracer la ligne à chaque recherche de route
     this.links = new Uint8Array(cSize);
     this._queue = new Int32Array(cSize);
 
     this._landVisit = new Uint32Array(this.width * this.height);
     this._landStamp = 1;
 
-    this._buildCoarseGrid();
   }
 
-  _buildCoarseGrid() {
-    this._measureCells(0, 0, this.cw - 1, this.ch - 1);
-    this._linkCells(0, 0, this.cw - 1, this.ch - 1);
+  /** Remplit la grille par bandes de quelques millisecondes : la préparation peut s'étaler sur plusieurs images. */
+  *buildSteps() {
+    const { cw, ch } = this;
+    for (let cy = 0; cy < ch; cy += BUILD_ROWS) {
+      this._measureCells(0, cy, cw - 1, Math.min(ch, cy + BUILD_ROWS) - 1);
+      yield;
+    }
+    for (let cy = 0; cy < ch; cy += BUILD_ROWS) {
+      this._linkCells(0, cy, cw - 1, Math.min(ch, cy + BUILD_ROWS) - 1);
+      yield;
+    }
     this._floodBasins();
   }
 
@@ -107,18 +118,19 @@ export class NavalGrid {
     }
   }
 
-  // Passages ouverts en ligne droite vers les quatre cellules voisines (un bit par direction)
+  // Passages ouverts en ligne droite vers les huit cellules voisines, sans couper les coins terrestres sur les diagonales
   _linkCells(cx0, cy0, cx1, cy1) {
     const { cw, ch, nav, anchorX, anchorY, links } = this;
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const cur = cy * cw + cx;
         let bits = 0;
-        for (let d = 0; nav[cur] && d < 4; d++) {
-          const nx = cx + DX4[d];
-          const ny = cy + DY4[d];
+        for (let d = 0; nav[cur] && d < 8; d++) {
+          const nx = cx + NAVAL_DX8[d];
+          const ny = cy + NAVAL_DY8[d];
           if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
           const nIdx = ny * cw + nx;
+          if (d >= 4 && (!nav[cy * cw + nx] || !nav[ny * cw + cx])) continue;
           if (nav[nIdx] && this.lineIsOcean(anchorX[cur], anchorY[cur], anchorX[nIdx], anchorY[nIdx])) bits |= 1 << d;
         }
         links[cur] = bits;
@@ -126,7 +138,7 @@ export class NavalGrid {
     }
   }
 
-  // Bassins navigables : cellules reliées de proche en proche
+  // Bassins navigables : cellules reliées de proche en proche par leurs quatre côtés (premières directions de links)
   _floodBasins() {
     const { cw, ch, nav, oceanComp, links } = this;
     const queue = this._queue;
@@ -146,7 +158,7 @@ export class NavalGrid {
         const bits = links[cur];
         for (let d = 0; bits !== 0 && d < 4; d++) {
           if ((bits & (1 << d)) === 0) continue;
-          const nIdx = cur + DY4[d] * cw + DX4[d];
+          const nIdx = cur + NAVAL_DY8[d] * cw + NAVAL_DX8[d];
           if (oceanComp[nIdx] !== 0) continue;
           oceanComp[nIdx] = compId;
           queue[tail++] = nIdx;

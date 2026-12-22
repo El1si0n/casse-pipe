@@ -1,13 +1,14 @@
 /**
  * Rôle : Réactions diplomatiques en combat (dont bilan de guerre), inspection UI (cible, alliance, trêve) et mise à jour périodique.
  * Exports : getAttitudeLabel, listExpiringPlayerAlliances, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, truces.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, alliance-duty.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, intel.js, truces.js, war-fatigue.js.
  */
 
 import {
   ALLIANCE_EXPIRE_TRUCE,
   ALLIANCE_RENEW_WINDOW,
   HEGEMON_LAND_SHARE,
+  PROPOSAL_COOLDOWN,
   REL_ATTACK_ALLY_CAPTURE,
   REL_ATTACK_ALLY_DECLARE,
   REL_ATTACK_CAPTURE,
@@ -35,6 +36,7 @@ import {
   pairKey,
   setRelation,
 } from '../state/diplomacy-store.js';
+import { callAllyToDefense, judgeDefenseCalls } from './alliance-duty.js';
 import {
   hasPendingDilemma,
   registerTriangleDilemma,
@@ -42,13 +44,16 @@ import {
 } from './diplomacy-dilemma.js';
 import {
   countAliveNations,
+  drawAcceptance,
   evaluateAllianceAcceptance,
   isActivelyAtWar,
   pushPlayerOffer,
   signAlliance,
 } from './diplomacy.js';
 import { emissaryEscort } from './emissaries.js';
+import { updateIntel } from './intel.js';
 import { decayWarLedgers, inspectPlayerTruce, recordWarAction } from './truces.js';
+import { updateWarFatigue } from './war-fatigue.js';
 
 export function getAttitudeLabel(rel) {
   if (rel >= 28) return 'Amical';
@@ -151,19 +156,9 @@ export function inspectDiplomacyTarget(state, targetId) {
   };
 }
 
-function recordDefenseCall(dip, allyId, aggressorId, defenderId, now) {
-  let map = dip.defenseCalls.get(allyId);
-  if (!map) {
-    map = new Map();
-    dip.defenseCalls.set(allyId, map);
-  }
-  map.set(aggressorId, { defenderId, expiresAt: now + 35 });
-}
-
 export function onHostileAction(state, attacker, defender, mode = 'declare', toast = null) {
   if (!isDiplomaticNation(attacker) || !isDiplomaticNation(defender) || attacker.id === defender.id) return;
   const dip = state.diplomacy;
-  const now = state.elapsedSeconds;
 
   adjustRelation(dip, attacker.id, defender.id, mode === 'declare' ? REL_ATTACK_DECLARE : REL_ATTACK_CAPTURE);
   recordWarAction(state, attacker, defender, mode);
@@ -185,7 +180,9 @@ export function onHostileAction(state, attacker, defender, mode = 'declare', toa
     adjustRelation(dip, attacker.id, other.id, gain);
   }
 
-  // Réaction des alliés du défenseur (dilemme de triangle ou appel défensif)
+  // Réaction des alliés du défenseur (dilemme de triangle ou appel défensif). Une riposte n'est pas une agression :
+  // l'alliance n'oblige pas à soutenir celui qui a ouvert les hostilités
+  const isRiposte = defender.waves.some((w) => w.targetOwnerId === attacker.id);
   const defAllies = getAllyIds(dip, defender.id);
   for (let i = 0; i < defAllies.length; i++) {
     const allyId = defAllies[i];
@@ -204,9 +201,7 @@ export function onHostileAction(state, attacker, defender, mode = 'declare', toa
           mode === 'declare' ? REL_ATTACK_ALLY_DECLARE : REL_ATTACK_ALLY_CAPTURE
         );
       }
-      if (mode === 'declare') {
-        recordDefenseCall(dip, allyId, attacker.id, defender.id, now);
-      }
+      if (mode === 'declare' && !isRiposte) callAllyToDefense(state, ally, attacker, defender, toast);
     }
   }
 }
@@ -216,12 +211,20 @@ export function updateDiplomacy(state, _stepDt, toast) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
 
-  dip.offers = dip.offers.filter((o) => o.expiresAt > now);
+  for (let i = dip.offers.length - 1; i >= 0; i--) {
+    const o = dip.offers[i];
+    if (o.expiresAt > now) continue;
+    dip.offers.splice(i, 1);
+    // Offre d'alliance ignorée : l'IA attend comme après un refus, sans rancune
+    if (o.kind === 'alliance') dip.cooldowns.set(dirKey(o.fromId, o.toId), now + PROPOSAL_COOLDOWN);
+  }
   for (const [id, mark] of dip.playerBetrayers.entries()) {
     if (mark.until <= now) dip.playerBetrayers.delete(id);
   }
-  updateDiplomacyDilemmas(state, recordDefenseCall, toast);
+  updateIntel(state);
+  updateDiplomacyDilemmas(state, toast);
   decayWarLedgers(state);
+  updateWarFatigue(state, toast);
   for (const [k, t] of dip.truces.entries()) {
     if (t.until > now) continue;
     dip.truces.delete(k);
@@ -234,12 +237,7 @@ export function updateDiplomacy(state, _stepDt, toast) {
   for (const [id, until] of dip.traitorUntil.entries()) {
     if (until <= now) dip.traitorUntil.delete(id);
   }
-  for (const [allyId, calls] of dip.defenseCalls.entries()) {
-    for (const [aggId, info] of calls.entries()) {
-      if (info.expiresAt <= now) calls.delete(aggId);
-    }
-    if (calls.size === 0) dip.defenseCalls.delete(allyId);
-  }
+  judgeDefenseCalls(state, toast);
 
   const finalDuel = countAliveNations(state) <= 2;
   for (const [key, alliance] of Array.from(dip.alliances.entries())) {
@@ -276,11 +274,15 @@ export function updateDiplomacy(state, _stepDt, toast) {
         if (evaluateAllianceAcceptance(state, player, aiEnt, true).accept) {
           pushPlayerOffer(state, aiEnt, 'renewal', toast);
         }
-      } else if (
-        evaluateAllianceAcceptance(state, entA, entB, true).accept &&
-        evaluateAllianceAcceptance(state, entB, entA, true).accept
-      ) {
-        signAlliance(state, entA, entB, null, true);
+      } else {
+        // Comme entre une IA et le joueur : l'un des deux doit le vouloir, l'autre répond selon ses chances
+        const evalB = evaluateAllianceAcceptance(state, entA, entB, true);
+        const evalA = evaluateAllianceAcceptance(state, entB, entA, true);
+        const agreed =
+          (evalA.accept && evalB.accept) ||
+          (evalA.accept && drawAcceptance(state, evalB.chance)) ||
+          (evalB.accept && drawAcceptance(state, evalA.chance));
+        if (agreed) signAlliance(state, entA, entB, null, true);
       }
     }
   }

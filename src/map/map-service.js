@@ -1,5 +1,5 @@
 /**
- * Rôle : Pont client vers le Web Worker de génération (annulation des jobs obsolètes, calque Politique reçu après la carte) avec repli synchrone.
+ * Rôle : Pont client vers le Web Worker de génération (annulation des jobs obsolètes, calque Politique reçu après la carte) avec repli synchrone, même si le Worker tombe en cours de demande.
  * Exports : MapService.
  * Dépendances : src/config/map-presets.js, src/state/match-rules.js (réglages du monde), src/map/generator.js.
  */
@@ -9,8 +9,11 @@ import { pickMapRules } from '../state/match-rules.js';
 import { generateMap } from './generator.js';
 
 export class MapService {
-  constructor() {
+  /** onWorkerLost : appelé si le Worker échoue pendant une demande ; renvoie true si la page va être relancée. */
+  constructor({ onWorkerLost = () => false } = {}) {
     this.worker = null;
+    this.onWorkerLost = onWorkerLost;
+    this.pendingParams = null;
     this.pendingJobId = 0;
     this.pendingCallback = null;
     // Dernière carte livrée : le calque Politique la rejoint dès qu'il arrive en second message
@@ -36,12 +39,19 @@ export class MapService {
           cb(mapData);
         }
       };
-      this.worker.onerror = () => {
-        this.worker = null;
-      };
+      this.worker.onerror = () => this._loseWorker();
     } catch {
       this.worker = null;
     }
+  }
+
+  // Sans cette reprise, la carte attendue n'arriverait jamais et la brume resterait à l'écran
+  _loseWorker() {
+    this.worker = null;
+    const callback = this.pendingCallback;
+    if (!callback || this.onWorkerLost()) return;
+    this.pendingCallback = null;
+    callback(generateMap(this.pendingParams));
   }
 
   requestMap(config, onReady, syncImmediate = false, isPolitical = false) {
@@ -63,6 +73,7 @@ export class MapService {
 
     const jobId = ++this.pendingJobId;
     this.pendingCallback = onReady;
+    this.pendingParams = params;
     this.worker.postMessage({ jobId, params, isPolitical });
   }
 }

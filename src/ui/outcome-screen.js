@@ -1,5 +1,5 @@
 /**
- * Rôle : Écran de fin sobre (titre, résumé, actions, graine copiable) et fenêtre de statistiques sur données figées, actualisables à la demande.
+ * Rôle : Écran de fin sobre (titre, résumé, actions, graine copiable), état app.outcomeOpen et fenêtre de statistiques sur données figées, actualisables à la demande.
  * Exports : createOutcomeScreen.
  * Dépendances : src/core/format.js, src/ui/floating-window.js, src/ui/sliding-pill.js, src/ui/outcome-chart.js, src/ui/outcome-summary.js.
  */
@@ -34,7 +34,7 @@ function describeCause(report, isWin) {
   return isWin ? 'Temps écoulé · ' : `Temps écoulé, ${report.leaderName} en tête · `;
 }
 
-export function createOutcomeScreen({ dom, engine, matchLog, showToast, onNewGame, onReplaySeed, onHome, onShown }) {
+export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, onReplaySeed, onHome, onShown, onContinue }) {
   const chart = createOutcomeChart({
     host: dom.statsChartHost,
     svg: dom.statsChart,
@@ -106,13 +106,13 @@ export function createOutcomeScreen({ dom, engine, matchLog, showToast, onNewGam
     setPane('chart', true);
     statsWindow.close();
 
-    dom.hudDock.classList.add('is-hidden');
-    if (matchLog) matchLog.setVisible(false);
+    app.outcomeOpen = true;
     dom.outcomeOverlay.classList.remove('is-hidden');
-    if (onShown) onShown(outcome);
+    onShown();
   }
 
   function hide() {
+    app.outcomeOpen = false;
     statsWindow.close();
     dom.outcomeOverlay.classList.add('is-hidden');
   }
@@ -145,10 +145,7 @@ export function createOutcomeScreen({ dom, engine, matchLog, showToast, onNewGam
   dom.btnOutcomeContinue.addEventListener('click', () => {
     engine.outcomeDismissed = true;
     hide();
-    if (engine.state === 'PLAYING') {
-      dom.hudDock.classList.remove('is-hidden');
-      if (matchLog) matchLog.setVisible(true);
-    }
+    onContinue();
   });
 
   dom.btnOutcomeHome.addEventListener('click', () => {

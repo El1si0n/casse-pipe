@@ -22,6 +22,8 @@ const MONSOON_ALPHA = { landscape: 0.62, political: 0.34, climate: 0.3 };
 const SNOW_STEPS = 48;
 // Avancée du gel entre deux repeintes de la banquise : assez petite pour que le fondu paraisse continu
 const ICE_REPAINT_STEP = 0.004;
+// Lignes de carte traitées à chaque étape de la préparation
+const BUILD_ROWS = 24;
 
 function makeLayer(width, height) {
   const canvas = document.createElement('canvas');
@@ -50,6 +52,7 @@ function snowDepth(tid, grain) {
 export class SeasonOverlay {
   constructor() {
     this.map = null;
+    this.builtRows = 0;
     this.snow = null;
     this.iceLayers = [];
     this.monsoon = null;
@@ -59,10 +62,10 @@ export class SeasonOverlay {
     this.iceSource = null;
   }
 
-  // Seuil d'enneigement et couleur de chaque tuile, préparés une fois par carte
-  _build(map) {
+  _begin(map) {
     this.map = map;
-    const { width, height, terrain, shade, landscapePixels } = map;
+    this.builtRows = 0;
+    const { width, height } = map;
     this.snow = makeLayer(width, height);
     this.monsoon = makeLayer(width, height);
     this.snowThreshold = new Uint8Array(width * height);
@@ -70,8 +73,27 @@ export class SeasonOverlay {
     this.snowStep = -1;
     this.iceSource = null;
     this.drift = createNoise2D(7411);
+  }
 
-    for (let y = 0; y < height; y++) {
+  /**
+   * Prépare la neige et la mousson pendant les temps morts, par bandes de lignes ; true une fois la carte prête.
+   * Sans cela, tout serait calculé d'un bloc au premier hiver.
+   */
+  prepare(map, budgetMs) {
+    if (this.map !== map) this._begin(map);
+    const end = performance.now() + budgetMs;
+    while (this.builtRows < map.height) {
+      this._buildRows(this.builtRows, Math.min(map.height, this.builtRows + BUILD_ROWS));
+      if (performance.now() >= end) break;
+    }
+    return this.builtRows >= map.height;
+  }
+
+  // Seuil d'enneigement et couleur de chaque tuile, préparés une fois par carte
+  _buildRows(y0, y1) {
+    const { map } = this;
+    const { width, height, terrain, shade, landscapePixels } = map;
+    for (let y = y0; y < y1; y++) {
       for (let x = 0; x < width; x++) {
         const idx = y * width + x;
         const tid = terrain[idx];
@@ -96,7 +118,8 @@ export class SeasonOverlay {
         this.snowColor[idx] = packRGBA(mix(p & 255, SNOW[0]), mix((p >> 8) & 255, SNOW[1]), mix((p >> 16) & 255, SNOW[2]), 255);
       }
     }
-    this.monsoon.ctx.putImageData(this.monsoon.img, 0, 0);
+    this.builtRows = y1;
+    if (y1 >= height) this.monsoon.ctx.putImageData(this.monsoon.img, 0, 0);
   }
 
   _paintSnow(step) {
@@ -170,7 +193,7 @@ export class SeasonOverlay {
     const season = engine.season;
     const iceFront = map && map.ice ? map.ice.front : 0;
     if (!map || !season || (season.winter <= 0.02 && season.monsoon <= 0.02 && iceFront === 0)) return;
-    if (this.map !== map) this._build(map);
+    if (this.map !== map || this.builtRows < map.height) this.prepare(map, Infinity);
     const view = engine.viewMode in SNOW_ALPHA ? engine.viewMode : 'landscape';
     const prevAlpha = ctx.globalAlpha;
 

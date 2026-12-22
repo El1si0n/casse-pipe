@@ -3,8 +3,8 @@
 .dockerignore
 Dockerfile
 README.md
-GEMINI.md
 start.bat
+serveur.py
 *.log
 .DS_Store
 Thumbs.db

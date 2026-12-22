@@ -33,7 +33,8 @@ const app = createAppStore(randomSeedString());
 const renderer = new MapRenderer();
 const camera = new Camera();
 const engine = new GameEngine();
-const mapService = new MapService();
+// Un Worker qui échoue lit sans doute d'anciens fichiers : src/rescue.js les recharge et relance la page
+const mapService = new MapService({ onWorkerLost: () => Boolean(window.rescueStaleFiles?.()) });
 const matchStart = createMatchStart({ app, engine, renderer, camera });
 const matchLog = createMatchLog(dom.matchLog);
 const linker = createEntityLinker({ app, camera, engine });
@@ -152,6 +153,26 @@ function returnToMenu() {
   hud.syncUIState();
 }
 
+// Cadrage du joueur au moment de la fin, rendu quand il continue ou observe
+let viewBeforeOutcome = null;
+
+function enterOutcomeView() {
+  viewBeforeOutcome = { x: camera.targetX, y: camera.targetY, zoom: camera.targetZoom };
+  app.pointer.down = false;
+  app.pointer.moved = false;
+  popovers.closeSidePopovers();
+  contextMenu.closeMapContextMenu();
+  hud.updateTerrainInspector(null, null);
+  camera.fitMap(engine.map.width, engine.map.height, app.viewport.width, app.viewport.height, false, true);
+  hud.syncUIState();
+}
+
+function leaveOutcomeView() {
+  const { x, y, zoom } = viewBeforeOutcome;
+  camera.flyTo(x, y, zoom, 0.95);
+  hud.syncUIState();
+}
+
 const holdConfirm = createHoldToConfirm({
   isRisky: () => engine.isMatchInProgress(),
   onTap: (host) => {
@@ -208,12 +229,14 @@ hud = createHudController({
 
 const outcomeScreen = createOutcomeScreen({
   dom,
+  app,
   engine,
-  matchLog,
   showToast,
   onNewGame: startNewSpawnMap,
   onReplaySeed: replaySeed,
   onHome: returnToMenu,
+  onShown: enterOutcomeView,
+  onContinue: leaveOutcomeView,
 });
 
 engine.setOutcomeHandler(outcomeScreen.show);
@@ -243,6 +266,9 @@ bindInputs({
   newMapKey,
 });
 
+// Temps accordé par image aux préparations de la partie : invisible, et réparti sur une à deux secondes
+const PREPARE_BUDGET_MS = 3;
+
 let lastTime = performance.now();
 let hudAccum = 0;
 
@@ -257,7 +283,7 @@ function frame(now) {
     engine.clearTerritoryDirty();
   }
 
-  camera.update(dt, engine.state === 'MENU', now * 0.001);
+  camera.update(dt, engine.state === 'MENU' || app.outcomeOpen, now * 0.001);
   if (contextMenu.isOpen()) contextMenu.syncPosition();
   renderer.render(
     dom.ctx,
@@ -280,6 +306,7 @@ function frame(now) {
     // Les décisions visibles réduisent la place des dépêches (3 cartes au total)
     dispatches.setCapacity(3 - diplomacyUI.getVisibleCount());
   }
+  if (engine.prepareAhead(PREPARE_BUDGET_MS)) renderer.prepareAhead(engine, PREPARE_BUDGET_MS);
   dispatches.update(dt * 1000, engine.paused || engine.state !== 'PLAYING');
 
   requestAnimationFrame(frame);

@@ -1,18 +1,20 @@
 /**
  * Rôle : Évaluation, signature, proposition, trahison et gestion des offres d'alliances.
- * Exports : countAliveNations, isActivelyAtWar, cancelResidualHostilities, evaluateAllianceAcceptance, signAlliance, resolveAllianceProposal, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
- * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js, src/game/match-report.js, src/game/naval-arrival.js.
+ * Exports : countAliveNations, isActivelyAtWar, cancelResidualHostilities, evaluateAllianceAcceptance, signAlliance, drawAcceptance, resolveAllianceProposal, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
+ * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js, src/game/intel.js, src/game/match-report.js, src/game/naval-arrival.js.
  */
 
 import {
   BETRAYAL_TRUCE, BETRAYAL_WEIGHT, HEGEMON_LAND_SHARE, PROPOSAL_COOLDOWN, PROPOSAL_LIFETIME,
   REL_ALLIANCE_SIGNED, REL_BETRAY_GLOBAL, REL_BETRAY_VICTIM, REL_REFUSE_PENALTY,
+  RESTLESS_ALLIANCE_FROM, RESTLESS_ALLIANCE_WEIGHT,
 } from '../config/diplomacy.js';
 import {
   adjustRelation, areAllied, dirKey, getAllyCount, getRelation,
   getTruce, isDiplomaticNation, isTraitor, pairKey, recordPlayerBetrayalMark,
 } from '../state/diplomacy-store.js';
 import { AI_ARCHETYPES } from './ai-profiles.js';
+import { knownTroops } from './intel.js';
 import { recordBetrayal } from './match-report.js';
 import { startShipReturn } from './naval-arrival.js';
 
@@ -107,7 +109,7 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
   if (sharedEnemy) score += 26;
   else if (targetUnderNationAttack) score += 16;
 
-  const troopRatio = proposer.troops / Math.max(200, target.troops);
+  const troopRatio = knownTroops(state, target, proposer) / Math.max(200, target.troops);
   if (troopRatio >= 0.65 && troopRatio <= 2.4) score += 7;
   else if (troopRatio < 0.35 && !targetUnderNationAttack) score -= 14;
 
@@ -121,6 +123,9 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
   if (target.archetype && AI_ARCHETYPES[target.archetype]) {
     score += AI_ARCHETYPES[target.archetype].diplomacyBias;
   }
+
+  // Armée pleine et plus de place : la nation préfère garder les mains libres
+  score -= Math.max(0, target.restlessness - RESTLESS_ALLIANCE_FROM) * RESTLESS_ALLIANCE_WEIGHT;
 
   const chance = Math.max(0, Math.min(1, (score + 10) / 30));
   const accept = chance >= 0.55;
@@ -169,17 +174,20 @@ export function signAlliance(state, entA, entB, toast, isRenewal = false) {
   }
 }
 
+/** Tirage d'une réponse selon ses chances (certaine à 1, exclue à 0). */
+export function drawAcceptance(state, chance) {
+  return chance >= 1 || (chance > 0 && state.rng() < chance);
+}
+
 /**
  * Verdict d'une proposition d'alliance une fois la demande parvenue à la cible (ou immédiat pour un renouvellement).
- * Le joueur tire au sort selon la probabilité ; les IA acceptent de façon déterministe au seuil d'ouverture.
+ * Même règle pour tous, joueur ou IA : la cible tire au sort selon la probabilité estimée.
  */
 export function resolveAllianceProposal(state, proposer, target, toast, isRenewal = false) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
   const evalRes = evaluateAllianceAcceptance(state, proposer, target, isRenewal);
-  const accepted = proposer.isPlayer
-    ? evalRes.chance >= 1 || (evalRes.chance > 0 && state.rng() < evalRes.chance)
-    : evalRes.accept;
+  const accepted = drawAcceptance(state, evalRes.chance);
   if (accepted) {
     signAlliance(state, proposer, target, toast, isRenewal);
     return { ok: true };
@@ -275,7 +283,7 @@ export function respondToDiplomacyOffer(state, offerId, accepted, toast) {
   if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(player)) return false;
 
   if (!accepted) {
-    dip.cooldowns.set(dirKey(fromEnt.id, player.id), state.elapsedSeconds + PROPOSAL_COOLDOWN * 2);
+    dip.cooldowns.set(dirKey(fromEnt.id, player.id), state.elapsedSeconds + PROPOSAL_COOLDOWN);
     adjustRelation(dip, fromEnt.id, player.id, REL_REFUSE_PENALTY);
     if (toast) toast(`Offre d’alliance de ${fromEnt.name} refusée`, { logOnly: true });
     return true;

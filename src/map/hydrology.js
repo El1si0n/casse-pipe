@@ -71,14 +71,11 @@ export function computeHydrology({
     const u = heap.pop();
     const uElev = hydroElev[u];
     const ux = u % width;
-    const uy = (u / width) | 0;
 
     for (let d = 0; d < 8; d++) {
       const vx = ux + HYDRO_DX8[d];
-      const vy = uy + HYDRO_DY8[d];
-      if (vx < 0 || vx >= width || vy < 0 || vy >= height) continue;
-      const v = vy * width + vx;
-      if (visited[v]) continue;
+      const v = u + HYDRO_DX8[d] + HYDRO_DY8[d] * width;
+      if (vx < 0 || vx >= width || v < 0 || v >= size || visited[v]) continue;
 
       visited[v] = 1;
       parent[v] = u;

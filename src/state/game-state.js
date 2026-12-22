@@ -1,7 +1,7 @@
 /**
  * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie, compte rendu, fronts suivis, blocs à repeindre, vue affichée).
  * Exports : GameState.
- * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, match-record.js, match-rules.js.
+ * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, heat-field.js, match-record.js, match-rules.js.
  */
 
 import { MAX_INLAND_ENCLAVE } from '../config/constants.js';
@@ -9,6 +9,7 @@ import { getPlayerPalette } from '../config/factions.js';
 import { createRng, hashSeed } from '../core/noise.js';
 import { createDiplomacyState } from './diplomacy-store.js';
 import { createEntityRecord, resetEntityState } from './entity-store.js';
+import { HeatField } from './heat-field.js';
 import { createMatchRecord } from './match-record.js';
 import { defaultRules } from './match-rules.js';
 
@@ -29,6 +30,8 @@ export class GameState {
 
     this.map = null;
     this.ownerGrid = null;
+    // Traces de combat ; frontHeat et clashGrid en sont les deux tableaux, à lire directement mais à écrire par heat
+    this.heat = null;
     this.frontHeat = null;
     this.clashGrid = null;
 
@@ -71,6 +74,8 @@ export class GameState {
 
     this.rng = createRng('FRONT');
     this.naval = null;
+    // Navigation en cours de préparation pendant les temps morts (game/match-prep.js)
+    this.navalDraft = null;
     this.ships = [];
     this._nextShipId = 1;
     this.diplomacy = createDiplomacyState();
@@ -100,13 +105,13 @@ export class GameState {
     const size = this.map.width * this.map.height;
     if (this.ownerGrid && this.ownerGrid.length === size) {
       this.ownerGrid.fill(0);
-      this.frontHeat.fill(0);
-      this.clashGrid.fill(0);
+      this.heat.clear();
       this._enclaveVisit.fill(0);
     } else {
       this.ownerGrid = new Uint16Array(size);
-      this.frontHeat = new Uint8Array(size);
-      this.clashGrid = new Uint8Array(size);
+      this.heat = new HeatField(size);
+      this.frontHeat = this.heat.front;
+      this.clashGrid = this.heat.clash;
       this._enclaveVisit = new Uint32Array(size);
     }
     this._enclaveStamp = 1;
@@ -219,8 +224,7 @@ export class GameState {
     if (!this.map) return;
     if (this.ownerGrid) {
       this.ownerGrid.fill(0);
-      this.frontHeat.fill(0);
-      this.clashGrid.fill(0);
+      this.heat.clear();
     }
     this._playBuffersDirty = true;
     this.frontTracks.clear();

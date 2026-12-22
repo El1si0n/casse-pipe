@@ -1,16 +1,18 @@
 /**
  * Rôle : Résolution des débarquements amphibies (pertes à l'accostage, tête de pont réduite, 1.35× sur côte ennemie, percée intérieure).
  * Exports : landShip.
- * Dépendances : constants.js, terrain.js, min-heap.js, diplomacy-store.js, entity-store.js, combat-clash.js, diplomacy-events.js, enclaves.js, front-sectors.js, frontiers.js, match-report.js, seasons.js.
+ * Dépendances : constants.js, terrain.js, bit-grid.js, min-heap.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, enclaves.js, front-sectors.js, frontiers.js, match-report.js, seasons.js.
  */
 
 import {
-  BEACHHEAD_MAX_ENEMY, BEACHHEAD_MAX_FREE, DX4, DY4, LANDING_LOSS_ENEMY, LANDING_LOSS_FREE,
+  BEACHHEAD_MAX_ENEMY, BEACHHEAD_MAX_FREE, DX4, DY4, LANDING_COST_MULT, LANDING_LOSS_ENEMY, LANDING_LOSS_FREE,
 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { BitGrid } from '../core/bit-grid.js';
 import { MinHeap } from '../core/min-heap.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, recordIncomingAttack } from '../state/entity-store.js';
+import { assaultTile, repelledAssaultLoss } from './assault-cost.js';
 import { computeCombatHeatLevel, packCombatHeat } from './combat-clash.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { captureAdjacentEnclaves, handleElimination } from './enclaves.js';
@@ -66,26 +68,14 @@ export function landShip(state, ship, attacker, toast) {
     if (curOwnerId === 0) {
       tileCost = 1.12 * moveCost;
     } else {
-      const terrainDef = meta.defense;
-      const densityFactor = Math.min(3.6, Math.sqrt(defender.troops / Math.max(60, defender.tileCount)));
-      const reserveRatio = defender.maxTroops > 0 ? Math.min(1, defender.troops / defender.maxTroops) : 0;
-      const garrisonFactor = 0.35 + 0.85 * reserveRatio;
-
-      tileCost = (1.45 * moveCost + densityFactor * garrisonFactor * 1.15 * terrainDef) * 1.35;
-      defenderLoss = Math.min(
-        defender.troops,
-        (0.65 + densityFactor * garrisonFactor * 0.85) / Math.max(0.85, Math.pow(terrainDef, 0.6))
-      );
+      ({ tileCost, defenderLoss } = assaultTile(state, defender, meta.defense, moveCost, LANDING_COST_MULT));
     }
 
     const landingHeat = defender ? packCombatHeat(computeCombatHeatLevel(ship.troops, maxBeachhead), 6) : 0;
     if (remaining < tileCost) {
       if (defender && remaining > 1) {
-        defender.troops = Math.max(
-          0,
-          defender.troops - Math.min(defender.troops, (remaining * 0.35) / Math.max(1, meta.defense))
-        );
-        state.clashGrid[idx] = landingHeat;
+        defender.troops -= repelledAssaultLoss(defender, remaining, meta.defense);
+        state.heat.setClash(idx, landingHeat);
         state.markDirtyIndex(idx);
       }
       remaining = 0;
@@ -96,11 +86,11 @@ export function landShip(state, ship, attacker, toast) {
     if (defender) {
       defender.troops = Math.max(0, defender.troops - defenderLoss);
       recordIncomingAttack(state, defender, attacker, ship.landX, ship.landY);
-      state.clashGrid[idx] = landingHeat;
+      state.heat.setClash(idx, landingHeat);
     }
 
     assignTile(state, idx, x, y, attacker);
-    if (!defender) state.frontHeat[idx] = 255;
+    if (!defender) state.heat.setFront(idx, 255);
     claimedTiles.push({ idx, x, y });
 
     for (let d = 0; d < 4; d++) {
@@ -134,7 +124,7 @@ export function landShip(state, ship, attacker, toast) {
 
   if (remaining >= 15) {
     const heap = new MinHeap();
-    const queued = new Uint8Array(width * height);
+    const queued = new BitGrid(width * height);
     let frontCount = 0;
 
     for (let i = 0; i < claimedTiles.length; i++) {
@@ -144,12 +134,12 @@ export function landShip(state, ship, attacker, toast) {
         const ny = y + DY4[d];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
         const nIdx = ny * width + nx;
-        if (queued[nIdx] || owner[nIdx] !== curOwnerId) continue;
+        if (queued.has(nIdx) || owner[nIdx] !== curOwnerId) continue;
         if (curOwnerId === 0 && landComp > 0 && landComponent && landComponent[nIdx] !== landComp) continue;
         const nTid = terrain[nIdx];
         if (offLimits(nTid)) continue;
 
-        queued[nIdx] = 1;
+        queued.add(nIdx);
         frontCount++;
         heap.push({
           idx: nIdx,
