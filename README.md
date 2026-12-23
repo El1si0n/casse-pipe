@@ -1,5 +1,7 @@
 <div align="center">
 
+<a href="https://cassepipe.elision.dev/"><img src="favicon.png" alt="Icône de Casse-Pipe" width="112"></a>
+
 # Casse-Pipe
 
 **Conquête territoriale en temps réel, dans le navigateur.**<br>
