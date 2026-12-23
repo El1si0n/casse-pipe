@@ -11,7 +11,7 @@ import { sendContingent } from './diplomacy-aid.js';
 import { betrayAlliance, respondToDiplomacyOffer } from './diplomacy.js';
 import { proposeAlliance, proposeTruce } from './emissaries.js';
 import { inspectSpyTarget, sendSpy } from './espionage.js';
-import { handOverToAI } from './handover.js';
+import { handBackToHuman, handOverToAI } from './handover.js';
 import { cancelWaveById, haltExpansion, launchExpansion } from './orders.js';
 import { launchNavalInvasion } from './ships.js';
 import { respondToTruceOffer } from './truces.js';
@@ -34,6 +34,7 @@ const FIELDS = {
   betray: ['targetId'],
   answer: ['offerId', 'accepted'],
   leave: [], // ajouté par le relais au départ d'un joueur
+  back: [], // de même, à son retour
 };
 
 const isCount = (v) => Number.isInteger(v) && v >= 0 && v <= 0x7fffffff;
@@ -128,7 +129,9 @@ const APPLY = {
 
 /** Applique au nom d'un humain un ordre contrôlé par cleanCommand ; renvoie { ok, reason? }. */
 export function applyCommand(state, human, command, toast) {
-  if (!state.map || !human || !human.isHuman) return { ok: false };
+  if (!state.map || !human) return { ok: false };
+  if (command.type === 'back') return { ok: handBackToHuman(state, human, toast) };
+  if (!human.isHuman) return { ok: false };
   if (command.type === 'leave') return { ok: handOverToAI(state, human, toast) };
   if (command.type !== 'capital' && (state.state !== 'PLAYING' || !human.alive)) return { ok: false };
   return APPLY[command.type](state, human, command, toast, state.getEntity(command.targetId)) || { ok: false };

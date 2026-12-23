@@ -99,7 +99,7 @@ export class GameEngine {
   /**
    * Prochaine partie à plusieurs, à rejoindre avant d'ouvrir la pose des capitales ; le retour au menu la défait.
    * table : { matchSeed, seats: [{ name, color }], seat }, la même partout sauf seat, la place de cet écran.
-   * link : { sendOrder(ordre), sendPace(rythme), isHost() }. Les ordres reviennent du relais par shared.receiveTurn.
+   * link : { sendOrder(ordre), sendPace(rythme), sendCheck(pas, empreinte), isHost() }. Les ordres reviennent du relais par shared.receiveTurn.
    */
   joinTable(table, link) {
     this.world.table = table;
@@ -128,6 +128,7 @@ export class GameEngine {
     const command = cleanCommand(raw);
     if (!command || !this.world.player) return false;
     if (!this.shared) return this.receiveCommand(this.world.player.id, command);
+    if (!this.shared.acceptsOrders) return false;
     this.shared.link.sendOrder(command);
     return true;
   }
@@ -149,7 +150,8 @@ export class GameEngine {
   }
 
   toast(msg, opts = null) {
-    if (this._onToast) this._onToast(msg, opts);
+    const options = this.shared ? this.shared.filterNotice(opts) : opts;
+    if (this._onToast && (options || !this.shared)) this._onToast(msg, options);
   }
 
   setDifficulty(difficulty) {

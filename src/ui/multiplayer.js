@@ -1,5 +1,5 @@
 /**
- * Rôle : Chef d'orchestre du jeu à plusieurs côté écran : salon du menu, réglages de l'hôte suivis par les invités, ouverture de la partie, retour au salon et coupures.
+ * Rôle : Chef d'orchestre du jeu à plusieurs côté écran : salon du menu, réglages de l'hôte suivis par les invités, ouverture de la partie, retour au salon, coupures et reprises.
  * Exports : createMultiplayer.
  * Dépendances : src/config/factions.js, src/net/*, src/state/app-store.js, src/ui/lobby-panel.js (moteur et actions d'écran reçus en paramètres).
  */
@@ -7,7 +7,9 @@
 import { getPlayerPalette, PLAYER_COLOR_PRESETS } from '../config/factions.js';
 import { RoomClient } from '../net/room-client.js';
 import { cleanPlayerName, cleanSetup, mapKey } from '../net/room-setup.js';
-import { loadPlayerName, savePlayerName } from '../state/app-store.js';
+import {
+  dropSeat, forgetTabSeat, loadPlayerName, loadSeat, savePlayerName, saveSeat,
+} from '../state/app-store.js';
 import { createLobbyPanel } from './lobby-panel.js';
 
 const REASONS = {
@@ -18,7 +20,10 @@ const REASONS = {
   unreachable: 'Relais injoignable, réessayez dans un instant',
   idle: 'Salon fermé après une trop longue attente',
   interrupted: 'Le relais a redémarré, la partie est perdue',
+  replaced: 'La partie continue dans un autre onglet',
 };
+// Fins après lesquelles la partie peut encore être retrouvée
+const REPAIRABLE = ['lost', 'unreachable', 'version', 'replaced'];
 const LOST = 'Connexion au salon perdue';
 
 /**
@@ -31,6 +36,10 @@ export function createMultiplayer({ dom, app, engine, screen }) {
   let loadedKey = '';
   let sentSetup = '';
   let wasHost = false;
+  let seatKey = ''; // preuve de notre place, remise par le relais
+  let isComingBack = false; // retour demandé dans une partie en cours
+  let away = new Set(); // noms des joueurs coupés, au dernier état du salon
+  let repair = { seed: -1, isPending: false }; // dernière partie recalculée après un écart
   let ownConfig = null; // réglages de l'invité, rendus quand il quitte le salon
 
   const client = new RoomClient({
@@ -40,8 +49,19 @@ export function createMultiplayer({ dom, app, engine, screen }) {
       if (engine.shared) engine.shared.receiveTurn(ticks, orders);
     },
     pace: onPace,
+    past(tick, orders) {
+      if (engine.shared) engine.shared.receivePast(tick, orders);
+    },
+    position: () => (engine.shared ? engine.shared.received : null),
+    desync: onDesync,
+    cut() {
+      if (engine.shared) engine.shared.trouble = 'cut';
+      screen.syncHud();
+    },
     lost(reason) {
-      message = REASONS[reason] || LOST;
+      message = isComingBack && (reason === 'unknown' || reason === 'started') ? 'Cette partie est terminée' : REASONS[reason] || LOST;
+      if (reason === 'replaced') forgetTabSeat();
+      else if (!REPAIRABLE.includes(reason)) dropSeat(seatKey);
       exitRoom();
     },
   });
@@ -55,6 +75,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
         playerName = raw.trim() ? cleanPlayerName(raw) : '';
         savePlayerName(playerName);
       },
+      comeBack,
       create: () => enter(() => client.create(profile())),
       join: (code) => enter(() => client.join(code, profile())),
       leave,
@@ -67,14 +88,27 @@ export function createMultiplayer({ dom, app, engine, screen }) {
 
   function enter(connect) {
     message = 'Connexion au salon…';
+    isComingBack = false;
     sentSetup = '';
     connect();
+    render();
+  }
+
+  function comeBack() {
+    const seat = loadSeat();
+    if (!seat) return;
+    seatKey = seat.key;
+    enter(() => client.comeBack(seat, profile()));
+    isComingBack = true;
+    message = 'Retour dans la partie…';
+    panel.open();
     render();
   }
 
   function leave() {
     if (!client.isConnected) return;
     message = '';
+    dropSeat(seatKey);
     client.leave();
     exitRoom();
   }
@@ -121,6 +155,10 @@ export function createMultiplayer({ dom, app, engine, screen }) {
   }
 
   function onRoom(room) {
+    announceAbsences(room);
+    seatKey = room.key;
+    if (room.phase === 'match') saveSeat({ code: room.code, key: seatKey });
+    else dropSeat(seatKey);
     if (room.phase === 'lobby') {
       if (engine.isMultiplayer) screen.backToMenu();
       message = '';
@@ -132,12 +170,25 @@ export function createMultiplayer({ dom, app, engine, screen }) {
       pickFreeColor(room);
       reportReady();
     } else if (engine.shared) {
+      if (engine.shared.trouble === 'cut') engine.shared.trouble = '';
       // L'hôte est parti : la pause et la vitesse passent au suivant
       if (client.isHost && !wasHost) screen.notify('Vous réglez maintenant la pause et la vitesse', { skipLog: true });
       screen.syncHud();
     }
     wasHost = client.isHost;
     render();
+  }
+
+  // Un joueur coupé garde son pays un moment ; passé ce délai, la simulation annonce elle-même que l'IA le remplace
+  function announceAbsences(room) {
+    const next = new Set(room.players.filter((p) => p.away).map((p) => p.name));
+    if (engine.shared && room.phase === 'match') {
+      for (const { name } of room.players) {
+        if (next.has(name) && !away.has(name)) screen.notify(`${name} a perdu la connexion`, { icon: 'warning', skipLog: true });
+        else if (!next.has(name) && away.has(name)) screen.notify(`${name} est de nouveau connecté`, { skipLog: true });
+      }
+    }
+    away = next;
   }
 
   // Une couleur par joueur : le dernier arrivé en prend une libre, sans toucher à sa préférence mémorisée
@@ -178,9 +229,13 @@ export function createMultiplayer({ dom, app, engine, screen }) {
     else borrowConfig(setup);
     message = '';
     wasHost = client.isHost;
+    repair.isPending = false;
+    saveSeat({ code: client.room.code, key: seatKey });
+    if (engine.isMultiplayer) screen.backToMenu(); // partie recalculée depuis son ouverture
     engine.joinTable(table, {
       sendOrder: (command) => client.sendOrder(command),
       sendPace: (pace) => client.sendPace(pace),
+      sendCheck: (tick, hash) => client.sendCheck(tick, hash),
       isHost: () => client.isHost,
     });
     if (mapKey(setup) === loadedKey) screen.openMatch();
@@ -188,11 +243,27 @@ export function createMultiplayer({ dom, app, engine, screen }) {
     render();
   }
 
+  // Notre calcul s'est écarté de celui des autres : on le refait une fois ; s'il s'écarte encore, on le dit
+  function onDesync(tick) {
+    const { shared, world } = engine;
+    if (!shared || shared.isReplaying || repair.isPending) return;
+    const seed = world.table.matchSeed;
+    console.warn(`Partie ${seed} : calcul différent des autres joueurs au pas ${tick}`);
+    if (repair.seed === seed) {
+      shared.trouble = 'astray';
+      return;
+    }
+    repair = { seed, isPending: true };
+    screen.notify('Écart avec les autres joueurs, la partie est recalculée', { icon: 'warning', skipLog: true });
+    client.askReplay();
+  }
+
   function onPace(pace) {
     if (!engine.shared) return;
     const { paused, speed } = engine;
     engine.applyPace(pace);
-    if (!client.isHost) {
+    // Au retour dans une partie, le rythme en cours n'est pas une nouvelle
+    if (!client.isHost && engine.shared.received.ticks > 0) {
       if (pace.paused !== paused) screen.notify(pace.paused ? 'L’hôte a mis la partie en pause' : 'La partie reprend', { skipLog: true });
       else if (pace.speed !== speed) screen.notify(`Vitesse réglée sur ${pace.speed}× par l’hôte`, { skipLog: true });
     }
@@ -207,7 +278,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
 
   function render() {
     const { room } = client;
-    panel.render({ room, isBusy: client.isConnected && !room, message });
+    panel.render({ room, isBusy: client.isConnected && !room, message, canComeBack: !client.isConnected && loadSeat() !== null });
     dom.btnPlay.textContent = room ? playLabel(room) : 'Jouer';
     dom.btnPlay.disabled = room !== null && !(client.isHost && room.players.length >= 2 && room.players.every((p) => p.ready));
     lockSettings(isGuest());
@@ -226,6 +297,12 @@ export function createMultiplayer({ dom, app, engine, screen }) {
 
   return {
     leave,
+    /** Au chargement de la page : une partie en cours dans cet onglet est retrouvée d'elle-même, sinon proposée. */
+    resume() {
+      const seat = loadSeat();
+      if (seat?.isSameTab) comeBack();
+      else if (seat) panel.open();
+    },
     shareSetup,
     /** Carte affichée, de clé connue : le salon peut compter sur ce joueur. */
     onMapLoaded(key) {

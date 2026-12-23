@@ -1,25 +1,19 @@
 /**
- * Rôle : Logique d'un salon privé, sans rien de propre à Cloudflare : joueurs, hôte, réglages partagés, tours d'ordres numérotés par leur rang d'envoi, pause et départs.
+ * Rôle : Logique d'un salon privé, sans rien de propre à Cloudflare : joueurs, hôte, réglages partagés, coupures, retours et départs.
  * Exports : Salon, drawCode, readCode.
- * Dépendances : aucune ; l'hôte technique (index.js en ligne, local.js en local) fournit l'envoi, la sauvegarde et l'horloge.
+ * Dépendances : partie.js ; l'hôte technique (index.js en ligne, local.js en local) fournit l'envoi, la sauvegarde et l'horloge.
  */
+
+import { Partie } from './partie.js';
 
 const MAX_PLAYERS = 8;
 const MAX_MESSAGE = 4096;
 const MAX_MESSAGES_PER_SECOND = 40;
-const MAX_ORDERS_PER_TURN = 16;
 
-// Un tour porte 2 pas de simulation (1/15 s chacun) : les ordres partent toutes les 133 ms à vitesse normale
-const TURN_TICKS = 2;
-const TURN_MS = (TURN_TICKS * 1000) / 15;
-const SPEEDS = [0.5, 1, 2];
-// Retard rattrapé au plus après un blocage du relais : au-delà, la partie reprend simplement plus tard
-const MAX_LATE_MS = 1000;
-
-const PAUSE_BEAT_MS = 5000;
 const SILENCE_MS = 90000; // joueur muet : sa connexion est tenue pour morte
-const MAX_PAUSE_MS = 30 * 60000;
-const MAX_MATCH_MS = 6 * 3600000;
+// Coupure en pleine partie : délai avant que l'IA ne gouverne à la place du joueur. Court, car son pays reste sans défense
+// en attendant, et qu'il lui revient de toute façon à son retour
+const RETURN_MS = 20000;
 
 // Sans 0, O, 1, I ni L, faciles à confondre à la lecture
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -54,6 +48,7 @@ export class Salon {
     this.state = null;
     this.match = null;
     this.traffic = new Map();
+    this.seen = new Map(); // dernier message de chaque connexion
   }
 
   get isOpen() {
@@ -64,7 +59,7 @@ export class Salon {
     this.state = { code, version: '', hostId: '', setup: null, rev: 0, phase: 'lobby', players: [] };
   }
 
-  /** Reprise après une mise en veille : seuls les joueurs encore connectés restent. Les tours d'une partie en cours, eux, sont perdus. */
+  /** Reprise après une mise en veille : seuls les joueurs encore connectés restent. Une partie en cours, elle, est perdue. */
   restore(state, connectedIds) {
     if (!state) return;
     this.state = state;
@@ -73,15 +68,14 @@ export class Salon {
       return;
     }
     for (const player of [...state.players]) {
-      if (!connectedIds.includes(player.id)) this.leave(player.id);
+      if (!connectedIds.includes(player.id)) this.part(player);
     }
   }
 
-  /** Raison de refuser un nouveau venu, ou ''. */
+  /** Raison de refuser d'emblée une connexion, ou ''. En pleine partie, seul son premier message dira si c'est un joueur qui revient. */
   refusal() {
     if (!this.state) return 'unknown';
-    if (this.state.phase === 'match') return 'started';
-    return this.state.players.length >= MAX_PLAYERS ? 'full' : '';
+    return this.state.phase === 'lobby' && this.state.players.length >= MAX_PLAYERS ? 'full' : '';
   }
 
   receive(id, text) {
@@ -101,8 +95,9 @@ export class Salon {
       if (msg.t === 'hello') this.welcome(id, msg);
       return;
     }
-    if (this.match) this.match.seen.set(id, this.host.now());
-    if (this.state.phase === 'match') this.receiveInMatch(player, msg);
+    this.seen.set(id, this.host.now());
+    if (msg.t === 'bye') this.part(player, true);
+    else if (this.match) this.receiveInMatch(player, msg);
     else this.receiveInLobby(player, msg);
   }
 
@@ -122,12 +117,48 @@ export class Salon {
       this.expel(id, refusal);
       return;
     }
+    if (this.match) {
+      this.bringBack(id, msg);
+      return;
+    }
     if (state.players.length === 0) {
       state.version = version;
       state.hostId = id;
     }
-    state.players.push({ id, name: this.freeName(id, msg.name), color: cleanWord(msg.color), ready: false });
+    // key : secret remis à ce seul joueur, qui prouve que la place est la sienne quand il revient
+    state.players.push({
+      id, key: crypto.randomUUID(), name: this.freeName(id, msg.name), color: cleanWord(msg.color), ready: false, away: 0,
+    });
     this.shareRoom();
+  }
+
+  /** Joueur de cette partie qui se reconnecte : il reprend sa place, et son pays si l'IA le gouvernait. */
+  bringBack(id, msg) {
+    const { state, match } = this;
+    const seat = match.seats.find((s) => s.key && s.key === msg.key);
+    if (!seat || !match.log) {
+      this.expel(id, 'started');
+      return;
+    }
+    const oldId = seat.id;
+    let player = state.players.find((p) => p.id === oldId);
+    const wasReplaced = !player;
+    const wasHere = Boolean(player) && !player.away;
+    if (wasReplaced) state.players.push((player = { key: seat.key, name: seat.name, color: seat.color, ready: true }));
+    player.id = seat.id = id;
+    player.away = 0;
+    if (state.hostId === oldId) state.hostId = id;
+    this.seen.set(id, this.host.now());
+    this.forget(oldId);
+    // Ancienne connexion restée ouverte (coupure pas encore constatée, ou partie reprise dans un autre onglet)
+    if (wasHere) {
+      this.post(oldId, { t: 'refuse', reason: 'replaced' });
+      this.host.kick(oldId, 'replaced');
+    }
+    this.shareRoom();
+    for (const message of match.catchUp(msg.ticks, msg.orders)) this.post(id, message);
+    if (wasReplaced) match.addOrder(match.seatOf(id), { type: 'back' });
+    match.wake();
   }
 
   freeName(id, raw) {
@@ -168,131 +199,111 @@ export class Salon {
     const { state } = this;
     const now = this.host.now();
     state.phase = 'match';
-    this.match = {
-      seats: state.players.map((p) => p.id),
-      orders: [],
-      counts: new Map(),
-      seen: new Map(state.players.map((p) => [p.id, now])),
-      paused: false,
-      speed: 1,
-      startedAt: now,
-      pausedAt: 0,
-      due: now,
-      cancel: null,
-    };
-    this.host.save(state);
-    this.broadcast({
-      t: 'start',
-      matchSeed: crypto.getRandomValues(new Uint32Array(1))[0],
+    for (const { id } of state.players) this.seen.set(id, now);
+    this.match = new Partie({
+      seats: state.players.map(({ id, key, name, color }) => ({ id, key, name, color })),
       setup: state.setup,
-      seats: state.players.map(({ id, name, color }) => ({ id, name, color })),
+      now: this.host.now,
+      after: this.host.after,
+      on: {
+        send: (msg) => this.broadcast(msg),
+        sweep: (at) => this.sweep(at),
+        isEmpty: () => this.present.length === 0,
+        isHere: (id) => this.present.some((p) => p.id === id),
+        isHost: (id) => id === state.hostId,
+        expire: () => this.dissolve('idle'),
+      },
     });
-    this.beat();
+    this.host.save(state);
+    this.match.start();
   }
 
   receiveInMatch(player, msg) {
     const { match, state } = this;
+    const isHost = player.id === state.hostId;
     if (msg.t === 'order' && isObject(msg.c)) {
-      const count = match.counts.get(player.id) || 0;
-      if (count >= MAX_ORDERS_PER_TURN) return;
-      match.counts.set(player.id, count + 1);
-      this.addOrder(player.id, msg.c);
-    } else if (msg.t === 'pace' && player.id === state.hostId) {
-      this.setPace(msg.paused === true, SPEEDS.includes(msg.speed) ? msg.speed : match.speed);
-    } else if (msg.t === 'lobby' && player.id === state.hostId) {
+      match.receiveOrder(player.id, msg.c);
+    } else if (msg.t === 'pace' && isHost) {
+      match.setPace(msg.paused === true, msg.speed);
+    } else if (msg.t === 'check') {
+      for (const seat of match.check(player.id, msg.k, msg.h)) this.post(match.seats[seat].id, { t: 'desync', k: msg.k });
+    } else if (msg.t === 'replay') {
+      for (const message of match.replayFor(player.id)) this.post(player.id, message);
+    } else if (msg.t === 'lobby' && isHost) {
       this.stopMatch();
       state.phase = 'lobby';
+      state.players = this.present;
       for (const p of state.players) p.ready = false;
       this.shareRoom();
     }
   }
 
-  addOrder(playerId, command) {
-    this.match.orders.push([this.match.seats.indexOf(playerId), command]);
-    // En pause, l'ordre s'applique quand même tout de suite, comme en solo : un tour sans aucun pas
-    if (this.match.paused) this.sendTurn(0);
+  get present() {
+    return this.state.players.filter((p) => !p.away);
   }
 
-  sendTurn(ticks) {
-    const { match } = this;
-    const turn = { t: 'turn', k: ticks };
-    if (match.orders.length > 0) turn.o = match.orders;
-    match.orders = [];
-    match.counts.clear();
-    this.broadcast(turn);
-  }
-
-  setPace(paused, speed) {
-    const { match } = this;
-    const now = this.host.now();
-    if (paused && !match.paused) match.pausedAt = now;
-    match.paused = paused;
-    match.speed = speed;
-    this.broadcast({ t: 'pace', paused, speed });
-    // Un intervalle entier avant le tour suivant : changer de rythme n'avance jamais la partie
-    match.due = now + (paused ? PAUSE_BEAT_MS : TURN_MS / speed);
-    this.schedule(now);
-  }
-
-  schedule(now) {
-    const { match } = this;
-    match.cancel?.();
-    match.cancel = this.host.after(Math.max(0, match.due - now), () => this.beat());
-  }
-
-  // Battement de la partie. Il continue pendant une pause : un relais sans rien de programmé s'endort et oublie tout
-  beat() {
-    const { match } = this;
-    const now = this.host.now();
-    for (const [id, seen] of [...match.seen]) {
-      if (now - seen > SILENCE_MS) this.expel(id, 'silent');
+  // À chaque battement d'une partie : connexions mortes sans le dire, et joueurs coupés depuis trop longtemps
+  sweep(now) {
+    for (const player of [...this.state.players]) {
+      if (!this.state) return;
+      if (player.away) {
+        if (now - player.away > RETURN_MS) this.part(player);
+      } else if (now - this.seen.get(player.id) > SILENCE_MS) {
+        this.host.kick(player.id, 'silent');
+        this.cut(player.id);
+      }
     }
-    if (this.match !== match) return;
-    if (now - match.startedAt > MAX_MATCH_MS || (match.paused && now - match.pausedAt > MAX_PAUSE_MS)) {
-      this.dissolve('idle');
-      return;
-    }
-    if (match.paused) {
-      match.due = now + PAUSE_BEAT_MS;
-    } else {
-      this.sendTurn(TURN_TICKS);
-      match.due = Math.max(match.due, now - MAX_LATE_MS) + TURN_MS / match.speed;
-    }
-    this.schedule(now);
   }
 
   stopMatch() {
-    this.match?.cancel?.();
+    this.match?.stop();
     this.match = null;
   }
 
-  /** Départ d'un joueur, voulu ou non : son pays passe à l'IA, l'hôte est remplacé, un salon vide disparaît. */
-  leave(id) {
-    this.traffic.delete(id);
+  /** Connexion fermée sans adieu : en pleine partie, la place reste gardée un moment. */
+  cut(id) {
     const { state } = this;
-    if (!state) return;
-    const at = state.players.findIndex((p) => p.id === id);
-    if (at === -1) {
-      if (state.players.length === 0) this.close();
-      return;
+    const player = state?.players.find((p) => p.id === id);
+    if (!player) {
+      this.forget(id);
+      if (state?.players.length === 0) this.close();
+    } else if (!this.match) {
+      this.part(player);
+    } else if (!player.away) {
+      player.away = this.host.now();
+      this.shareRoom();
     }
-    state.players.splice(at, 1);
+  }
+
+  /** Départ d'un joueur : son pays passe à l'IA, l'hôte est remplacé, un salon vide disparaît. Un départ voulu (isFinal) est sans retour. */
+  part(player, isFinal = false) {
+    const { state, match } = this;
+    this.forget(player.id);
+    state.players.splice(state.players.indexOf(player), 1);
     if (state.players.length === 0) {
       this.close();
       return;
     }
-    if (state.hostId === id) state.hostId = state.players[0].id;
-    if (this.match) {
-      this.match.seen.delete(id);
-      this.addOrder(id, { type: 'leave' });
+    if (state.hostId === player.id) state.hostId = (this.present[0] || state.players[0]).id;
+    if (match) {
+      const seat = match.seatOf(player.id);
+      if (isFinal) match.seats[seat].key = '';
+      match.addOrder(seat, { type: 'leave' });
     }
     this.shareRoom();
   }
 
+  forget(id) {
+    this.traffic.delete(id);
+    this.seen.delete(id);
+  }
+
   expel(id, reason) {
-    this.host.post(id, JSON.stringify({ t: 'refuse', reason }));
+    this.post(id, { t: 'refuse', reason });
     this.host.kick(id, reason);
-    this.leave(id);
+    const player = this.state?.players.find((p) => p.id === id);
+    if (player) this.part(player, true);
+    else this.cut(id);
   }
 
   dissolve(reason) {
@@ -310,13 +321,16 @@ export class Salon {
   shareRoom() {
     const { code, hostId, setup, rev, phase, players } = this.state;
     this.host.save(this.state);
-    for (const { id } of players) {
-      this.host.post(id, JSON.stringify({ t: 'room', you: id, code, hostId, setup, rev, phase, players }));
-    }
+    const list = players.map(({ id, name, color, ready, away }) => ({ id, name, color, ready, away: away > 0 }));
+    for (const { id, key } of this.present) this.post(id, { t: 'room', you: id, key, code, hostId, setup, rev, phase, players: list });
+  }
+
+  post(id, msg) {
+    this.host.post(id, JSON.stringify(msg));
   }
 
   broadcast(msg) {
     const text = JSON.stringify(msg);
-    for (const { id } of this.state.players) this.host.post(id, text);
+    for (const { id } of this.present) this.host.post(id, text);
   }
 }

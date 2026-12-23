@@ -1,13 +1,13 @@
 /**
- * Rôle : Départ d'un joueur en cours de partie à plusieurs : son pays devient une nation tenue par l'IA, au même pas de simulation partout.
- * Exports : handOverToAI.
+ * Rôle : Départ et retour d'un joueur en cours de partie à plusieurs : son pays passe à l'IA, puis lui revient, au même pas de simulation partout.
+ * Exports : handOverToAI, handBackToHuman.
  * Dépendances : ai-profiles.js, capitals.js.
  */
 
 import { pickMixedLevel, pickTruceTemper } from './ai-profiles.js';
 import { giveUpCapital } from './capitals.js';
 
-/** Terres, troupes, alliances et offensives en cours restent en place ; seul celui qui décide change. */
+/** Joueur parti, ou coupé trop longtemps : terres, troupes, alliances et offensives restent en place ; seul celui qui décide change. */
 export function handOverToAI(state, human, toast) {
   if (human.hasLeft) return false;
   if (!human.alive) {
@@ -21,6 +21,23 @@ export function handOverToAI(state, human, toast) {
   human.type = 'nation';
   human.aiLevel = state.rules.mixedLevels ? pickMixedLevel(state.rng, state.difficulty) : null;
   human.truceTemper = pickTruceTemper(state.rng);
-  toast(`${human.name} a quitté la partie, l’IA gouverne son pays`, { scope: 'world' });
+  if (human.isPlayer) toast('L’IA gouverne votre pays en votre absence', { scope: 'world' });
+  else toast(`${human.name} n’est plus là, l’IA gouverne son pays`, { scope: 'world' });
+  return true;
+}
+
+/** Joueur revenu après une longue coupure : il reprend son pays tel que l'IA l'a laissé, s'il en reste un. */
+export function handBackToHuman(state, human, toast) {
+  if (!human.hasLeft) return false;
+  human.hasLeft = false;
+  human.isHuman = true;
+  human.type = 'player';
+  human.aiLevel = null;
+  human.truceTemper = null;
+  if (human.isPlayer) {
+    if (human.alive) toast('Vous reprenez votre pays', { tone: 'success' });
+  } else {
+    toast(human.alive ? `${human.name} est de retour et reprend son pays` : `${human.name} est de retour`, { scope: 'world' });
+  }
   return true;
 }

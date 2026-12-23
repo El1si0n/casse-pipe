@@ -94,10 +94,10 @@ export class SalonObject extends DurableObject {
   }
 
   webSocketClose(ws) {
-    this.salon.leave(this.ctx.getTags(ws)[0]);
+    this.salon.cut(this.ctx.getTags(ws)[0]);
   }
 
   webSocketError(ws) {
-    this.salon.leave(this.ctx.getTags(ws)[0]);
+    this.salon.cut(this.ctx.getTags(ws)[0]);
   }
 }

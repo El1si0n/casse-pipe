@@ -59,6 +59,17 @@ export function createHudController({
     if (label.textContent !== text) label.textContent = text;
   }
 
+  // À plusieurs : coupure, reprise en cours ou calcul différent des autres joueurs
+  function syncLinkStatus() {
+    const { shared } = engine;
+    let text = '';
+    if (shared?.trouble === 'cut') text = 'Connexion perdue, nouvel essai…';
+    else if (shared?.isReplaying) text = `Reprise de la partie · ${Math.floor(shared.replayProgress * 100)} %`;
+    else if (shared?.trouble === 'astray') text = 'Votre partie s’écarte de celle des autres joueurs';
+    dom.linkStatus.hidden = text === '';
+    if (dom.linkStatus.textContent !== text) dom.linkStatus.textContent = text;
+  }
+
   function syncUIState() {
     const inMenu = engine.state === 'MENU';
     dom.menuOverlay.classList.toggle('is-hidden', !inMenu);
@@ -269,6 +280,7 @@ export function createHudController({
 
   function updateHudMetrics() {
     if (!engine.map) return;
+    syncLinkStatus();
     popovers.updateRankingUI();
     if (diplomacyUI) diplomacyUI.sync();
     if (engine.state === 'SPAWN') syncSpawnPrompt();

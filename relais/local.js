@@ -42,7 +42,7 @@ self.onconnect = ({ ports: [port] }) => {
       if (refusal) port.postMessage({ text: JSON.stringify({ t: 'refuse', reason: refusal }) });
     } else if (data.closed) {
       ports.delete(id);
-      salon?.leave(id);
+      salon?.cut(id);
     } else if (data.text === 'ping') {
       port.postMessage({ text: 'pong' });
     } else {

@@ -372,4 +372,5 @@ function frame(now) {
 popovers.populateLegend();
 resizeCanvas();
 requestMapBuild('MENU', true, false);
+multiplayer.resume();
 frame(performance.now());

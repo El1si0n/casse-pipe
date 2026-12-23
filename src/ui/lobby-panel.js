@@ -26,7 +26,7 @@ function textInput(className, maxLength, label, placeholder) {
   return input;
 }
 
-/** on : { name(nom), create(), join(code), leave(), copy(code) } ; le panneau n'affiche que ce que render() lui donne. */
+/** on : { name(nom), comeBack(), create(), join(code), leave(), copy(code) } ; le panneau n'affiche que ce que render() lui donne. */
 export function createLobbyPanel({ panel, openBtn, name, on }) {
   const status = node('p', 'lobby-status');
   status.setAttribute('role', 'status');
@@ -35,12 +35,13 @@ export function createLobbyPanel({ panel, openBtn, name, on }) {
   const entry = node('div', 'lobby-entry');
   const nameInput = textInput('lobby-input', PLAYER_NAME_MAX, 'Votre nom', 'Votre nom');
   nameInput.value = name;
+  const backBtn = node('button', 'lobby-btn is-strong', 'Revenir dans la partie');
   const createBtn = node('button', 'lobby-btn is-strong', 'Créer un salon');
   const joinRow = node('div', 'lobby-join');
   const codeInput = textInput('lobby-input lobby-code-input', ROOM_CODE_LENGTH, 'Code du salon', 'Code');
   const joinBtn = node('button', 'lobby-btn', 'Rejoindre');
   joinRow.append(codeInput, joinBtn);
-  entry.append(nameInput, createBtn, joinRow);
+  entry.append(backBtn, nameInput, createBtn, joinRow);
 
   // Dans un salon : code, joueurs, sortie
   const room = node('div', 'lobby-room');
@@ -78,18 +79,21 @@ export function createLobbyPanel({ panel, openBtn, name, on }) {
     const notes = [];
     if (player.id === you) notes.push('vous');
     if (player.id === hostId) notes.push('hôte');
-    if (!player.ready) notes.push('carte en cours');
+    if (player.away) notes.push('déconnecté');
+    else if (!player.ready) notes.push('carte en cours');
     row.append(dot, label, node('span', 'lobby-player-note', notes.join(' · ')));
     return row;
   }
 
-  /** view : { room, isBusy, message } */
-  function render({ room: current, isBusy, message }) {
+  /** view : { room, isBusy, message, canComeBack } */
+  function render({ room: current, isBusy, message, canComeBack }) {
     isInRoom = current !== null;
     entry.classList.toggle('is-hidden', isInRoom);
     room.classList.toggle('is-hidden', !isInRoom);
     openBtn.hidden = isInRoom; // le salon reste sous les yeux tant qu'on y est
-    createBtn.disabled = nameInput.disabled = codeInput.disabled = isBusy;
+    backBtn.hidden = !canComeBack;
+    createBtn.classList.toggle('is-strong', !canComeBack);
+    backBtn.disabled = createBtn.disabled = nameInput.disabled = codeInput.disabled = isBusy;
     syncJoin();
     if (isInRoom) {
       codeBtn.textContent = current.code;
@@ -107,6 +111,7 @@ export function createLobbyPanel({ panel, openBtn, name, on }) {
     else if (e.detail > 0) openBtn.blur();
   });
   nameInput.addEventListener('change', () => on.name(nameInput.value));
+  backBtn.addEventListener('click', () => on.comeBack());
   createBtn.addEventListener('click', () => {
     on.name(nameInput.value);
     on.create();

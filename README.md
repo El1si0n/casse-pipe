@@ -5,7 +5,7 @@
 **Jeu de conquête territoriale en temps réel, dans le navigateur, sur cartes procédurales.**
 
 [![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://cassepipe.elision.dev/)
-![Version](https://img.shields.io/badge/version-0.10.48-f5f5f7?style=for-the-badge&labelColor=090c11)
+![Version](https://img.shields.io/badge/version-0.10.50-f5f5f7?style=for-the-badge&labelColor=090c11)
 ![Stack](https://img.shields.io/badge/Vanilla%20JS-sans%20build-f5f5f7?style=for-the-badge&labelColor=090c11)
 
 </div>
@@ -48,7 +48,9 @@ Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat` lance le serveur 
 - Chacun a 45 secondes pour poser sa capitale, sinon elle est placée au hasard. Il n'y a qu'un vainqueur.
 - En nombre automatique, chaque joueur en plus prend la place d'une nation.
 - L'hôte seul règle la pause et la vitesse, qui valent pour tous. S'il part, le joueur suivant le remplace.
-- Un joueur qui quitte la partie, ou perd sa connexion, laisse son pays à l'IA. Il ne peut pas encore y revenir.
+- Après une coupure ou un rechargement de la page, le joueur revient de lui-même dans la partie. Si l'absence dépasse 20 secondes, l'IA gouverne son pays jusqu'à son retour. Celui qui quitte volontairement ne peut pas revenir.
+- Après un rechargement, le navigateur recalcule la partie depuis le début : environ 30 secondes pour 10 minutes de jeu, selon l'ordinateur.
+- Toutes les 10 secondes de jeu, les machines comparent leur partie. Celle qui s'écarte des autres la recalcule.
 
 Chaque navigateur calcule toute la partie : seuls les ordres passent par le relais. En local, le salon se partage entre les onglets d'un même navigateur, sans relais en ligne.
 

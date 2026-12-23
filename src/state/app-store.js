@@ -1,6 +1,6 @@
 /**
- * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu et du son.
- * Exports : createAppStore, saveMenuSettings, loadPlayerName, savePlayerName, loadAudioSettings, saveAudioSettings.
+ * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu, du son et de la place tenue dans une partie à plusieurs.
+ * Exports : createAppStore, saveMenuSettings, loadPlayerName, savePlayerName, loadSeat, saveSeat, dropSeat, forgetTabSeat, loadAudioSettings, saveAudioSettings.
  * Dépendances : src/config/constants.js (listes de valeurs admises), match-rules.js, localStorage.
  */
 
@@ -11,6 +11,8 @@ const SETTINGS_KEY = 'casse-pipe:settings';
 const LEGACY_COLOR_KEY = 'casse-pipe:playerColor';
 const AUDIO_KEY = 'casse-pipe:audio';
 const NAME_KEY = 'casse-pipe:nom';
+const SEAT_KEY = 'casse-pipe:place';
+const SEAT_LIFE_MS = 6 * 3600000; // durée maximale d'une partie au relais
 
 function readStorage(key) {
   try {
@@ -64,6 +66,47 @@ export function loadPlayerName() {
 export function savePlayerName(name) {
   try {
     window.localStorage.setItem(NAME_KEY, name);
+  } catch {}
+}
+
+/**
+ * Place dans une partie à plusieurs, à retrouver après un rechargement : { code, key, isSameTab }, ou null.
+ * Celle de l'onglet passe avant celle du navigateur, que deux onglets peuvent se disputer.
+ */
+export function loadSeat() {
+  for (const storage of ['sessionStorage', 'localStorage']) {
+    try {
+      const seat = JSON.parse(window[storage].getItem(SEAT_KEY));
+      if (seat && seat.code && seat.key && Date.now() - seat.at < SEAT_LIFE_MS) {
+        return { code: String(seat.code), key: String(seat.key), isSameTab: storage === 'sessionStorage' };
+      }
+    } catch {}
+  }
+  return null;
+}
+
+/** seat : { code, key }. */
+export function saveSeat(seat) {
+  const text = JSON.stringify({ ...seat, at: Date.now() });
+  try {
+    window.sessionStorage.setItem(SEAT_KEY, text);
+    window.localStorage.setItem(SEAT_KEY, text);
+  } catch {}
+}
+
+/** Partie finie ou quittée : oublie cette place, sans toucher à celle qu'un autre onglet aurait mémorisée depuis. */
+export function dropSeat(key) {
+  for (const storage of ['sessionStorage', 'localStorage']) {
+    try {
+      if (JSON.parse(window[storage].getItem(SEAT_KEY))?.key === key) window[storage].removeItem(SEAT_KEY);
+    } catch {}
+  }
+}
+
+/** La partie se joue désormais dans un autre onglet : celui-ci ne doit pas la reprendre de lui-même. */
+export function forgetTabSeat() {
+  try {
+    window.sessionStorage.removeItem(SEAT_KEY);
   } catch {}
 }
 
