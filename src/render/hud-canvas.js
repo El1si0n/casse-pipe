@@ -1,6 +1,6 @@
 /**
  * Rôle : Rendu vectoriel sur carte (placement, noms avec icônes diplomatiques, réticule naval).
- * Exports : renderSpawnPreview, renderLabels, renderContextReticle.
+ * Exports : drawSpawnFlag, renderSpawnPreview, renderLabels, renderContextReticle.
  * Dépendances : src/game/intel.js, src/render/label-icons.js.
  */
 
@@ -77,14 +77,12 @@ function mixRgb(a, b, t) {
   return `rgb(${r}, ${g}, ${bl})`;
 }
 
-export function renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, hoverTile) {
-  if (!engine.isValidSpawnTile(hoverTile.x, hoverTile.y)) return;
-
-  withTileCellPainter(ctx, viewWidth, viewHeight, camera, hoverTile.x, hoverTile.y, 2.2, (paintCell) => {
+/** Drapeau animé aux couleurs d'un joueur, planté sur une case (coordonnées fractionnaires admises pendant un déplacement). */
+export function drawSpawnFlag(ctx, viewWidth, viewHeight, camera, tileX, tileY, pal) {
+  withTileCellPainter(ctx, viewWidth, viewHeight, camera, tileX, tileY, 2.2, (paintCell) => {
     const now = performance.now();
     const pulse = 0.5 + 0.5 * Math.sin(now * 0.0032);
     const frame = FLAG_FRAMES[Math.floor(now / 360) % 2];
-    const pal = engine.player ? engine.player.palette : null;
     const fill = pal ? pal.fill : [10, 132, 255];
     const border = pal ? pal.border : [108, 204, 255];
     const wave = pal ? pal.wave : [158, 224, 255];
@@ -102,6 +100,11 @@ export function renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, h
     paintCell(1, -4);
     paintCell(0, 0);
   });
+}
+
+export function renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, hoverTile) {
+  if (!engine.isValidSpawnTile(hoverTile.x, hoverTile.y)) return;
+  drawSpawnFlag(ctx, viewWidth, viewHeight, camera, hoverTile.x, hoverTile.y, engine.player ? engine.player.palette : null);
 }
 
 function tintLabelColor(rgb, whiteMix, alpha) {

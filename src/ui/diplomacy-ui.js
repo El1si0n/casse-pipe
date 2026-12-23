@@ -159,7 +159,7 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
   }
 
   function sync() {
-    if (engine.state !== 'PLAYING' || !engine.player || !engine.player.alive) {
+    if (engine.state !== 'PLAYING' || !engine.player || !engine.player.alive || !engine.player.isHuman) {
       if (cardsByKey.size > 0) clear();
       return;
     }

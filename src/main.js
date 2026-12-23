@@ -216,6 +216,7 @@ const popovers = createPopoversController({
   onNewMap: startNewSpawnMap,
   onLobby: () => multiplayer.recallAll(),
   onGoHome: goHome,
+  onOutcome: () => outcomeScreen.reopen(),
   syncUIState: () => hud.syncUIState(),
 });
 
@@ -281,6 +282,7 @@ const multiplayer = createMultiplayer({
   dom,
   app,
   engine,
+  rivalFlags: renderer.rivalFlags,
   screen: {
     buildMap: (nextState) => requestMapBuild(nextState, true),
     openMatch() {
@@ -335,6 +337,7 @@ function frame(now) {
 
   updateKeyboardPan(app, engine, camera, dt);
   engine.update(dt);
+  multiplayer.shareAim(now);
   if (engine.territoryNeedsPaint && engine.state !== 'MENU') {
     renderer.refreshTerritoryOverlay(engine);
     engine.clearTerritoryDirty();

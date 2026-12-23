@@ -59,10 +59,10 @@ export function knownTroops(state, observer, target) {
   return knownForce(state, observer, target, target.troops);
 }
 
-/** Effectif d'une faction affiché au joueur ; tout redevient visible une fois son pays tombé. */
+/** Effectif d'une faction affiché au joueur ; tout redevient visible une fois son pays tombé ou abandonné. */
 export function troopsLabel(state, ent) {
   const { player } = state;
-  if (!state.rules.intel || state.state !== 'PLAYING' || !player || !player.alive) return formatTroops(ent.troops);
+  if (!state.rules.intel || state.state !== 'PLAYING' || !player || !player.alive || !player.isHuman) return formatTroops(ent.troops);
   const error = intelError(state, player, ent);
   if (error < INTEL_EXACT) return formatTroops(ent.troops);
   return `≈ ${formatEstimate(knownTroops(state, player, ent), error)}`;

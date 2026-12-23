@@ -1,7 +1,7 @@
 /**
  * Rôle : Façade coordinatrice GameEngine : cadence de la simulation (15 pas/s en solo, tours du relais à plusieurs), passage unique des ordres de tous les humains, vue et lecture de l'Atlas affichées.
  * Exports : GameEngine.
- * Dépendances : constants, state/*, tick, capitals, world-setup, commands, match-prep, match-report, player-fronts, shared-match, ships, sea-ice, diplomacy*, emissaries, espionage, unit-recall, ai.
+ * Dépendances : constants, state/*, tick, capitals, world-setup, commands, enclaves, match-prep, match-report, player-fronts, shared-match, ships, sea-ice, diplomacy*, emissaries, espionage, unit-recall, ai.
  */
 
 import { TICK_STEP } from '../config/constants.js';
@@ -19,6 +19,7 @@ import { getContingentAt, inspectReinforceTarget } from './diplomacy-aid.js';
 import { inspectDiplomacyTarget, listExpiringPlayerAlliances } from './diplomacy-events.js';
 import { isActivelyAtWar } from './diplomacy.js';
 import { getEmissaryAt } from './emissaries.js';
+import { endMatch } from './enclaves.js';
 import { inspectSpyTarget, visibleEmissaries } from './espionage.js';
 import { ensureNaval, prepareAhead } from './match-prep.js';
 import { buildMatchReport } from './match-report.js';
@@ -140,6 +141,7 @@ export class GameEngine {
     if (!command || !human) return false;
     const before = this.world.state;
     const res = applyCommand(this.world, human, command, this._toastFn);
+    if (command.type === 'surrender' && res.ok && human.isPlayer) endMatch(this.world, 'defeat', this._onOutcome, 'surrender');
     if (this._onCommand && human.isPlayer) this._onCommand(command, res);
     this._announceStart(before);
     return res.ok;
@@ -150,6 +152,8 @@ export class GameEngine {
   }
 
   toast(msg, opts = null) {
+    // Après un abandon, le pays n'est plus le nôtre : seules les nouvelles du monde nous parviennent
+    if (this.world.player?.hasResigned && opts?.scope !== 'world') return;
     const options = this.shared ? this.shared.filterNotice(opts) : opts;
     if (this._onToast && (options || !this.shared)) this._onToast(msg, options);
   }

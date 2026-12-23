@@ -225,6 +225,9 @@ export class Salon {
       match.receiveOrder(player.id, msg.c);
     } else if (msg.t === 'pace' && isHost) {
       match.setPace(msg.paused === true, msg.speed);
+    } else if (msg.t === 'aim' && Number.isInteger(msg.x) && Number.isInteger(msg.y)) {
+      // Case visée pendant le choix des capitales : simple affichage chez les autres, hors des tours et de l'historique
+      this.broadcast({ t: 'aim', s: match.seatOf(player.id), x: msg.x, y: msg.y }, player.id);
     } else if (msg.t === 'check') {
       for (const seat of match.check(player.id, msg.k, msg.h)) this.post(match.seats[seat].id, { t: 'desync', k: msg.k });
     } else if (msg.t === 'replay') {
@@ -329,8 +332,10 @@ export class Salon {
     this.host.post(id, JSON.stringify(msg));
   }
 
-  broadcast(msg) {
+  broadcast(msg, exceptId = '') {
     const text = JSON.stringify(msg);
-    for (const { id } of this.present) this.host.post(id, text);
+    for (const { id } of this.present) {
+      if (id !== exceptId) this.host.post(id, text);
+    }
   }
 }

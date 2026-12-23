@@ -1,5 +1,5 @@
 /**
- * Rôle : Écran de fin sobre (titre, résumé, actions, graine copiable), état app.outcomeOpen et fenêtre de statistiques sur données figées, actualisables à la demande.
+ * Rôle : Écran de fin sobre (titre, résumé, actions, graine copiable), état app.outcomeOpen et fenêtre de statistiques sur données figées, actualisables à la demande. Rouvert depuis le menu en partie.
  * Exports : createOutcomeScreen.
  * Dépendances : src/core/format.js, src/ui/floating-window.js, src/ui/sliding-pill.js, src/ui/outcome-chart.js, src/ui/outcome-summary.js.
  */
@@ -27,9 +27,10 @@ function snapshotReport(r) {
   };
 }
 
-// Cause de la fin quand elle ne va pas de soi : temps écoulé ou seuil atteint par une rivale
+// Cause de la fin quand elle ne va pas de soi : abandon, temps écoulé ou seuil atteint par une rivale
 function describeCause(report, isWin) {
   if (report.endReason === 'rival') return `${report.leaderName} contrôle ${Math.floor(report.leaderPct)}% des terres · `;
+  if (report.endReason === 'surrender') return 'Abandon · ';
   if (report.endReason !== 'time') return '';
   return isWin ? 'Temps écoulé · ' : `Temps écoulé, ${report.leaderName} en tête · `;
 }
@@ -96,20 +97,29 @@ export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, on
     const report = loadReport(false);
     const isWin = outcome === 'victory';
     dom.outcomeTitle.textContent = isWin ? 'Victoire' : 'Défaite';
-    dom.btnOutcomeContinue.textContent = report.playerAlive ? 'Continuer' : 'Observer';
 
     const elim = report.nationsEliminated.length + report.tribesAnnexed;
     dom.outcomeSummary.textContent = `${describeCause(report, isWin)}${formatClock(report.elapsed)} · ${report.territoryPct.toFixed(1)}% du territoire · ${plural(elim, 'annexion', 'annexions')}`;
     currentSeed = report.seed;
     dom.outcomeSeedValue.textContent = currentSeed;
 
+    setPane('chart', true);
+    open();
+  }
+
+  // Retour depuis l'observation : verdict et photo des statistiques restent ceux laissés en partant
+  function reopen() {
+    if (engine.matchOutcome === null || app.outcomeOpen) return;
+    open();
+  }
+
+  function open() {
+    dom.btnOutcomeContinue.textContent = engine.player?.alive && !engine.player.hasResigned ? 'Continuer' : 'Observer';
     // À plusieurs, une nouvelle partie se décide au salon, où l'hôte ramène tout le monde
     dom.btnOutcomeNew.hidden = dom.btnOutcomeReplay.hidden = engine.isMultiplayer;
     dom.btnOutcomeLobby.hidden = !engine.isMultiplayer || !engine.canSetPace;
 
-    setPane('chart', true);
     statsWindow.close();
-
     app.outcomeOpen = true;
     dom.outcomeOverlay.classList.remove('is-hidden');
     onShown();
@@ -170,5 +180,5 @@ export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, on
     true
   );
 
-  return { show, hide };
+  return { show, reopen, hide };
 }

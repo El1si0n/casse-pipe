@@ -1,10 +1,11 @@
 /**
- * Rôle : Chef d'orchestre du jeu à plusieurs côté écran : salon du menu, réglages de l'hôte suivis par les invités, ouverture de la partie, retour au salon, coupures et reprises.
+ * Rôle : Chef d'orchestre du jeu à plusieurs côté écran : salon du menu, réglages de l'hôte suivis par les invités, ouverture de la partie, case visée partagée au choix des capitales, retour au salon, coupures et reprises.
  * Exports : createMultiplayer.
- * Dépendances : src/config/factions.js, src/net/*, src/state/app-store.js, src/ui/lobby-panel.js (moteur et actions d'écran reçus en paramètres).
+ * Dépendances : src/config/factions.js, network.js, src/net/*, src/state/app-store.js, src/ui/lobby-panel.js (moteur et actions d'écran reçus en paramètres).
  */
 
 import { getPlayerPalette, PLAYER_COLOR_PRESETS } from '../config/factions.js';
+import { AIM_MS, AIM_REPEAT_MS } from '../config/network.js';
 import { RoomClient } from '../net/room-client.js';
 import { cleanPlayerName, cleanSetup, mapKey } from '../net/room-setup.js';
 import {
@@ -28,9 +29,9 @@ const LOST = 'Connexion au salon perdue';
 
 /**
  * screen : actions de l'écran dont ce module a besoin (buildMap(étatSuivant), openMatch(), backToMenu(), syncMenu(),
- * syncHud(), notify(message, options)).
+ * syncHud(), notify(message, options)) ; rivalFlags : drapeaux des autres joueurs (moveTo, clear).
  */
-export function createMultiplayer({ dom, app, engine, screen }) {
+export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
   let playerName = loadPlayerName();
   let message = '';
   let loadedKey = '';
@@ -40,6 +41,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
   let isComingBack = false; // retour demandé dans une partie en cours
   let away = new Set(); // noms des joueurs coupés, au dernier état du salon
   let repair = { seed: -1, isPending: false }; // dernière partie recalculée après un écart
+  let aim = null; // dernière case visée envoyée aux autres : { x, y, at }
   let ownConfig = null; // réglages de l'invité, rendus quand il quitte le salon
 
   const client = new RoomClient({
@@ -54,6 +56,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
     },
     position: () => (engine.shared ? engine.shared.received : null),
     desync: onDesync,
+    aim: (seat, x, y) => rivalFlags.moveTo(seat, x, y),
     cut() {
       if (engine.shared) engine.shared.trouble = 'cut';
       screen.syncHud();
@@ -127,7 +130,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
   async function copyCode(code) {
     try {
       await navigator.clipboard.writeText(code);
-      message = 'Code copié';
+      return true;
     } catch {
       message = 'Copie refusée par le navigateur';
     }
@@ -136,6 +139,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
       message = '';
       render();
     }, 2000);
+    return false;
   }
 
   // Prend des réglages venus d'ailleurs ; la carte n'est recalculée que si elle change
@@ -229,6 +233,8 @@ export function createMultiplayer({ dom, app, engine, screen }) {
     message = '';
     wasHost = client.isHost;
     repair.isPending = false;
+    aim = null;
+    rivalFlags.clear();
     saveSeat({ code: client.room.code, key: seatKey });
     if (engine.isMultiplayer) screen.backToMenu(); // partie recalculée depuis son ouverture
     engine.joinTable(table, {
@@ -269,6 +275,21 @@ export function createMultiplayer({ dom, app, engine, screen }) {
     screen.syncHud();
   }
 
+  /**
+   * À chaque image du choix des capitales : les autres voient notre drapeau se déplacer. Hors d'une terre valable, il reste
+   * sur la dernière ; immobile, il est rappelé de temps en temps pour ceux qui viennent d'arriver.
+   */
+  function shareAim(now) {
+    if (!engine.shared || engine.state !== 'SPAWN' || engine.player.alive) return;
+    if (aim && now - aim.at < AIM_MS) return;
+    const tile = app.hoverTile;
+    const hasMoved = tile && (!aim || tile.x !== aim.x || tile.y !== aim.y) && engine.isValidSpawnTile(tile.x, tile.y);
+    if (hasMoved) aim = { x: tile.x, y: tile.y, at: now };
+    else if (aim && now - aim.at >= AIM_REPEAT_MS) aim.at = now;
+    else return;
+    client.sendAim(aim.x, aim.y);
+  }
+
   function playLabel(room) {
     if (!client.isHost) return 'En attente de l’hôte';
     if (room.players.length < 2) return 'En attente de joueurs';
@@ -296,6 +317,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
 
   return {
     leave,
+    shareAim,
     /** Au chargement de la page : une partie en cours dans cet onglet est retrouvée d'elle-même, sinon proposée. */
     resume() {
       const seat = loadSeat();

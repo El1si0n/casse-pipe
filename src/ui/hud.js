@@ -106,6 +106,9 @@ export function createHudController({
     dom.btnSpeed.textContent = `${engine.speed}×`;
     dom.btnSpeed.classList.toggle('is-active', engine.speed !== 1);
     dom.btnSpeed.title = 'Vitesse : 0.5× / 1× / 2× (touches 1, 2, 3)';
+    // Partie finie mais encore observée : le menu ramène à l'écran de fin
+    dom.btnMenuOutcome.hidden = engine.matchOutcome === null;
+    dom.btnMenuSurrender.hidden = !engine.isMatchInProgress();
     // À plusieurs, la pause et la vitesse valent pour tous : l'hôte du salon les règle
     dom.btnMenuNewmap.hidden = engine.isMultiplayer;
     dom.btnMenuLobby.hidden = !engine.isMultiplayer || !engine.canSetPace;

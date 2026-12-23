@@ -67,7 +67,7 @@ export function getAttitudeLabel(rel) {
 // Alliances du joueur entrées dans la fenêtre de renouvellement sans offre IA en attente
 export function listExpiringPlayerAlliances(state) {
   const player = state.player;
-  if (!player || !player.alive || countAliveNations(state) <= 2) return [];
+  if (!player || !player.alive || !player.isHuman || countAliveNations(state) <= 2) return [];
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
   const out = [];
@@ -94,7 +94,7 @@ export function listExpiringPlayerAlliances(state) {
 export function inspectDiplomacyTarget(state, targetId) {
   const player = state.player;
   const target = state.getEntity(targetId);
-  if (!player || !player.alive || !isDiplomaticNation(target) || target === player) {
+  if (!player || !player.alive || !player.isHuman || !isDiplomaticNation(target) || target === player) {
     return { eligible: false };
   }
 

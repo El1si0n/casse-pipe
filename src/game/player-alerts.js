@@ -30,7 +30,7 @@ function describeFront(player, x, y) {
 
 export function updatePlayerAlerts(state, toast) {
   const player = state.player;
-  if (!toast || !player || !player.alive || state._simTick % 5 !== 0) return;
+  if (!toast || !player || !player.alive || !player.isHuman || state._simTick % 5 !== 0) return;
 
   const announced = player.announcedAttacks;
   for (const [attackerId, alert] of player.incomingFrom) {

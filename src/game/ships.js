@@ -48,7 +48,7 @@ export function getShipAt(state, wx, wy, maxDist = 3.2) {
 }
 
 export function inspectNavalTarget(state, rawX, rawY) {
-  if (!state.map || !state.naval || state.state !== 'PLAYING' || !state.player || !state.player.alive) {
+  if (!state.map || !state.naval || state.state !== 'PLAYING' || !state.player || !state.player.alive || !state.player.isHuman) {
     return { ok: false, shortReason: 'Indisponible' };
   }
   const { width, height, terrain } = state.map;

@@ -1,6 +1,6 @@
 /**
  * Rôle : Constantes du jeu à plusieurs : adresse du relais, taille d'un salon, longueurs du nom et du code, délais de surveillance de la connexion.
- * Exports : RELAY_URL, MAX_PLAYERS, PLAYER_NAME_MAX, ROOM_CODE_LENGTH, SEED_MAX, HEARTBEAT_MS, WATCH_MS, MATCH_SILENCE_MS, IDLE_SILENCE_MS, RETRY_MS, RETRY_FOR_MS, CHECK_TICKS.
+ * Exports : RELAY_URL, MAX_PLAYERS, PLAYER_NAME_MAX, ROOM_CODE_LENGTH, SEED_MAX, HEARTBEAT_MS, WATCH_MS, MATCH_SILENCE_MS, IDLE_SILENCE_MS, RETRY_MS, RETRY_FOR_MS, CHECK_TICKS, AIM_MS, AIM_REPEAT_MS.
  * Dépendances : aucune.
  */
 
@@ -25,3 +25,7 @@ export const RETRY_FOR_MS = 180000;
 
 // Pas de simulation entre deux empreintes de la partie comparées entre les machines (10 s)
 export const CHECK_TICKS = 150;
+
+// Choix des capitales : case visée envoyée aux autres joueurs au plus toutes les 100 ms, et rappelée toutes les 2 s sans mouvement
+export const AIM_MS = 100;
+export const AIM_REPEAT_MS = 2000;

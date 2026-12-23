@@ -21,6 +21,7 @@ export class RoomClient {
   /**
    * on.room(salon), on.start(table, réglages), on.turn(pas, ordres), on.pace(rythme) suivent le relais ;
    * on.past(pas, ordres) apporte l'historique manqué, on.desync(pas) signale une partie qui s'écarte des autres.
+   * on.aim(rang, x, y) donne la case visée par un autre joueur pendant le choix des capitales.
    * on.cut() annonce une coupure en pleine partie, que ce client tente de réparer ; on.lost(raison) une fin que le joueur n'a pas demandée.
    * on.position() donne { ticks, orders } déjà reçus si la partie est toujours là, sinon null.
    */
@@ -156,6 +157,7 @@ export class RoomClient {
   sendPace({ paused, speed }) { this.send({ t: 'pace', paused, speed }); }
   sendLobby() { this.send({ t: 'lobby' }); }
   sendCheck(tick, hash) { this.send({ t: 'check', k: tick, h: hash }); }
+  sendAim(x, y) { this.send({ t: 'aim', x, y }); }
   askReplay() { this.send({ t: 'replay' }); }
 
   receive(data) {
@@ -169,6 +171,8 @@ export class RoomClient {
 
     if (msg.t === 'turn') {
       this.on.turn(msg.k === 0 ? 0 : 2, Array.isArray(msg.o) ? msg.o : []);
+    } else if (msg.t === 'aim') {
+      if ([msg.s, msg.x, msg.y].every(Number.isInteger)) this.on.aim(msg.s, msg.x, msg.y);
     } else if (msg.t === 'past') {
       this.on.past(msg.k >>> 0, Array.isArray(msg.o) ? msg.o : []);
     } else if (msg.t === 'desync') {

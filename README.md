@@ -5,7 +5,7 @@
 **Jeu de conquête territoriale en temps réel, dans le navigateur, sur cartes procédurales.**
 
 [![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://cassepipe.elision.dev/)
-![Version](https://img.shields.io/badge/version-0.10.55-f5f5f7?style=for-the-badge&labelColor=090c11)
+![Version](https://img.shields.io/badge/version-0.10.60-f5f5f7?style=for-the-badge&labelColor=090c11)
 ![Stack](https://img.shields.io/badge/Vanilla%20JS-sans%20build-f5f5f7?style=for-the-badge&labelColor=090c11)
 
 </div>
@@ -27,7 +27,8 @@ Placez votre capitale, gérez votre croissance, exploitez le relief, lancez des 
 - **Diplomatie** : émissaires escortés (3 % des troupes, de 40 à 600 hommes, rendus s'ils rentrent vivants), alliances, trêves, trahisons, contingents de renfort, devoir d'assistance entre alliés, relations dynamiques. L'émissaire remet sa demande puis revient au pays (un clic dessus le rappelle avant la remise, un second clic le renvoie), exposé à l'aller comme au retour aux interceptions, à l'usure du terrain, au front et à la mer.
 - **IA** à 3 difficultés et 4 tempéraments, qui lit le terrain : elle attaque par le secteur le plus praticable, contourne montagnes et grands fleuves (au besoin par la mer), s'étend vers les terres riches et riposte avec moins de troupes derrière une barrière naturelle. Comme un humain, elle se trompe parfois : environ 13 % des lectures en Calme, 7 % en Équilibrée et 3 % en Impitoyable (davantage chez les impulsifs, moins chez les prudents). En Calme, les nations attendent environ 6 minutes avant de s'attaquer entre elles, joueur compris, exigent un plus gros avantage et évitent de s'acharner à plusieurs sur la même cible.
 - **À plusieurs** : salons privés de 2 à 8 joueurs, ouverts et rejoints par un code de 5 caractères, avec nations et tribus de l'IA sur la même carte.
-- **Statistiques de fin de partie** : évolution, frise d'événements, bilan, rejeu de la graine.
+- **Statistiques de fin de partie** : évolution, frise d'événements, bilan, rejeu de la graine. L'écran de fin se rouvre depuis le menu quand on continue ou observe.
+- **Abandon** : « Abandonner » dans le menu en partie (appui long) mène à l'écran de fin. L'IA gouverne alors le pays, et l'on peut observer la suite ; à plusieurs, la partie continue pour les autres et l'abandon est définitif.
 
 ## Jouer
 
@@ -45,7 +46,7 @@ Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat` lance le serveur 
 
 « À plusieurs » sur l'écran titre ouvre un salon et donne son code à partager. L'hôte règle la carte et lance la partie ; les invités voient ses réglages.
 
-- Chacun a 45 secondes pour poser sa capitale, sinon elle est placée au hasard. Il n'y a qu'un vainqueur.
+- Chacun a 45 secondes pour poser sa capitale, sinon elle est placée au hasard. En attendant, le drapeau de chaque joueur, à sa couleur et avec son nom, se déplace en direct sur la carte des autres. Il n'y a qu'un vainqueur.
 - En nombre automatique, chaque joueur en plus prend la place d'une nation.
 - L'hôte seul règle la pause et la vitesse, qui valent pour tous. S'il part, le joueur suivant le remplace.
 - Après une coupure ou un rechargement de la page, le joueur revient de lui-même dans la partie. Si l'absence dépasse 20 secondes, l'IA gouverne son pays jusqu'à son retour. Celui qui quitte volontairement ne peut pas revenir.

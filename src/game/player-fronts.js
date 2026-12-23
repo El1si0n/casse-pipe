@@ -25,7 +25,7 @@ function resolveSectors(state, player, enemy, playerWaves, enemyWaves) {
 }
 
 export function getPlayerFronts(state) {
-  if (!state.player || !state.player.alive || !state.map) return [];
+  if (!state.player || !state.player.alive || !state.player.isHuman || !state.map) return [];
   const player = state.player;
   const results = [];
   const combatByEnemy = new Map();

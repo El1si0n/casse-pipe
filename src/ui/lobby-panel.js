@@ -34,7 +34,7 @@ function field(key, ...content) {
   return line;
 }
 
-/** on : { name(nom), comeBack(), create(), join(code), leave(), copy(code) } ; la fenêtre n'affiche que ce que render() lui donne. */
+/** on : { name(nom), comeBack(), create(), join(code), leave(), copy(code) → promesse, vraie si copié } ; la fenêtre n'affiche que ce que render() lui donne. */
 export function createLobbyPanel({ dom, name, on }) {
   const openBtn = dom.btnMultiplayer;
   const status = node('p', 'lobby-status');
@@ -52,19 +52,27 @@ export function createLobbyPanel({ dom, name, on }) {
 
   // Dans un salon : code, joueurs, sortie
   const room = node('div');
+  const codeRow = node('div', 'lobby-code');
+  const codeHead = node('div', 'lobby-code-head');
   const codeText = node('span', 'lobby-code-text');
-  const codeBtn = node('button', 'lobby-btn', 'Copier');
+  const codeBtn = node('button', 'lobby-btn lobby-copy', 'Copier');
   codeBtn.title = 'Copier le code';
+  codeHead.append(node('span', 'lobby-code-key', 'Code du salon'), codeText);
+  codeRow.append(codeHead, codeBtn);
+  const title = node('h3', 'rule-section-title lobby-players-title', 'Joueurs');
+  const count = node('span', 'tabular');
+  title.append(count);
   const list = node('ul', 'lobby-players');
-  room.append(field('Code', codeText, codeBtn), list);
+  room.append(codeRow, title, list);
 
   const foot = node('div', 'lobby-foot');
-  const leaveBtn = node('button', 'win-action', 'Quitter le salon');
+  const leaveBtn = node('button', 'lobby-btn is-wide lobby-leave', 'Quitter le salon');
   foot.append(status, leaveBtn);
 
   dom.lobbyBody.append(entry, room, foot);
 
   let isInRoom = false;
+  let copiedTimer = 0;
   let isCreateFirst = true; // créer est l'action attendue, faute de partie à retrouver
 
   const lobbyWindow = createFloatingWindow({
@@ -96,16 +104,37 @@ export function createLobbyPanel({ dom, name, on }) {
 
   function playerRow(player, { hostId, you }) {
     const line = node('li', 'lobby-player');
+    line.classList.toggle('is-away', Boolean(player.away));
     const dot = node('span', 'lobby-dot');
     dot.style.background = getPlayerPalette(player.color).hex;
-    const label = node('span', 'lobby-player-name', player.name);
-    const notes = [];
-    if (player.id === you) notes.push('vous');
-    if (player.id === hostId) notes.push('hôte');
-    if (player.away) notes.push('déconnecté');
-    else if (!player.ready) notes.push('carte en cours');
-    line.append(dot, label, node('span', 'lobby-player-note', notes.join(' · ')));
+    line.append(dot, node('span', 'lobby-player-name', player.name));
+    if (player.id === you) line.append(node('span', 'lobby-player-note', 'vous'));
+    const side = node('span', 'lobby-player-side');
+    if (player.away) side.append(node('span', 'lobby-player-note', 'Déconnecté'));
+    else if (!player.ready) side.append(node('span', 'lobby-player-note', 'Carte en cours'));
+    if (player.id === hostId) side.append(node('span', 'lobby-tag', 'Hôte'));
+    line.append(side);
     return line;
+  }
+
+  // Seul dans le salon : la place suivante attend son joueur
+  function emptyRow() {
+    const line = node('li', 'lobby-player is-empty');
+    line.append(node('span', 'lobby-dot'), node('span', 'lobby-player-name', 'En attente d’autres joueurs'));
+    return line;
+  }
+
+  function resetCopy() {
+    clearTimeout(copiedTimer);
+    codeBtn.textContent = 'Copier';
+  }
+
+  async function copy() {
+    const isCopied = await on.copy(codeText.textContent);
+    resetCopy();
+    if (!isCopied) return;
+    codeBtn.textContent = 'Copié';
+    copiedTimer = setTimeout(resetCopy, 2000);
   }
 
   /** view : { room, isBusy, message, canComeBack } */
@@ -123,11 +152,14 @@ export function createLobbyPanel({ dom, name, on }) {
       codeText.textContent = current.code;
       const filled = `${current.players.length} / ${MAX_PLAYERS}`;
       openBtn.textContent = `Salon ${filled}`; // fenêtre fermée, le salon reste sous les yeux
+      count.textContent = filled;
       list.replaceChildren(...current.players.map((p) => playerRow(p, current)));
+      if (current.players.length === 1) list.append(emptyRow());
     } else {
       openBtn.textContent = 'À plusieurs';
     }
-    status.textContent = message || (isInRoom ? `${current.players.length} / ${MAX_PLAYERS} joueurs` : '');
+    status.textContent = message;
+    status.classList.toggle('is-hidden', !message);
     foot.classList.toggle('is-hidden', !message && !isInRoom);
     if (isEntering) open();
   }
@@ -154,7 +186,7 @@ export function createLobbyPanel({ dom, name, on }) {
     on.join(codeInput.value);
   }
   joinBtn.addEventListener('click', join);
-  codeBtn.addEventListener('click', () => on.copy(codeText.textContent));
+  codeBtn.addEventListener('click', copy);
   leaveBtn.addEventListener('click', () => on.leave());
   codeInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') join();

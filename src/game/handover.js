@@ -1,6 +1,6 @@
 /**
- * Rôle : Départ et retour d'un joueur en cours de partie à plusieurs : son pays passe à l'IA, puis lui revient, au même pas de simulation partout.
- * Exports : handOverToAI, handBackToHuman.
+ * Rôle : Départ, retour et abandon d'un joueur en cours de partie : son pays passe à l'IA, puis lui revient sauf abandon, au même pas de simulation partout.
+ * Exports : handOverToAI, handBackToHuman, resign.
  * Dépendances : ai-profiles.js, capitals.js.
  */
 
@@ -21,14 +21,21 @@ export function handOverToAI(state, human, toast) {
   human.type = 'nation';
   human.aiLevel = state.rules.mixedLevels ? pickMixedLevel(state.rng, state.difficulty) : null;
   human.truceTemper = pickTruceTemper(state.rng);
-  if (human.isPlayer) toast('L’IA gouverne votre pays en votre absence', { scope: 'world' });
+  if (human.hasResigned) toast(human.isPlayer ? 'Vous abandonnez, l’IA gouverne votre pays' : `${human.name} abandonne, l’IA gouverne son pays`, { scope: 'world', logOnly: human.isPlayer });
+  else if (human.isPlayer) toast('L’IA gouverne votre pays en votre absence', { scope: 'world' });
   else toast(`${human.name} n’est plus là, l’IA gouverne son pays`, { scope: 'world' });
   return true;
 }
 
+/** Abandon volontaire et définitif : le pays reste sur la carte, gouverné par l'IA, et le joueur devient spectateur. */
+export function resign(state, human, toast) {
+  human.hasResigned = true;
+  return handOverToAI(state, human, toast);
+}
+
 /** Joueur revenu après une longue coupure : il reprend son pays tel que l'IA l'a laissé, s'il en reste un. */
 export function handBackToHuman(state, human, toast) {
-  if (!human.hasLeft) return false;
+  if (!human.hasLeft || human.hasResigned) return false;
   human.hasLeft = false;
   human.isHuman = true;
   human.type = 'player';

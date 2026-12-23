@@ -30,6 +30,7 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     isHuman: type === 'player',
     isPlayer,
     hasLeft: false, // humain qui a quitté la partie (son pays, s'il en a un, passe à l'IA)
+    hasResigned: false, // humain qui a abandonné : l'IA garde son pays, même s'il se reconnecte
     alive: false,
     palette: {
       fill: palette.fill,

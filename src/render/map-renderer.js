@@ -1,7 +1,7 @@
 /**
  * Rôle : Orchestrateur Canvas 2D gérant les calques hors écran, transition de brume, spawn organique et rendu principal.
  * Exports : MapRenderer.
- * Dépendances : map/atlas-service.js, terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, hud-canvas.js, frontline-pills.js, climate-overlay.js.
+ * Dépendances : map/atlas-service.js, terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, hud-canvas.js, rival-flags.js, frontline-pills.js, climate-overlay.js.
  */
 
 import { AtlasService } from '../map/atlas-service.js';
@@ -10,6 +10,7 @@ import { FogTransitionFX } from './fog-transition.js';
 import { renderFrontlineReadouts } from './frontline-pills.js';
 import { renderContextReticle, renderLabels, renderSpawnPreview } from './hud-canvas.js';
 import { createUnitTrace, paintTerritoryOverlay, paintUnitOverlay } from './pixel-overlays.js';
+import { RivalFlags } from './rival-flags.js';
 import { SeasonOverlay } from './season-overlay.js';
 import { SpawnRevealFX } from './spawn-reveal.js';
 import { ClimateOverlay } from './climate-overlay.js';
@@ -42,6 +43,7 @@ export class MapRenderer {
     this.frontPillHits = [];
     this.allyHighlight = new AllyHighlightLayer();
     this.spawnReveal = new SpawnRevealFX();
+    this.rivalFlags = new RivalFlags();
     this.seasonOverlay = new SeasonOverlay();
     this.climateOverlay = new ClimateOverlay();
     this.atlas = new AtlasService();
@@ -320,8 +322,9 @@ export class MapRenderer {
           ctx.clip();
         }
         renderLabels(ctx, viewWidth, viewHeight, camera, engine, revealAlphas);
-        if (engine.state === 'SPAWN' && hoverTile) {
-          renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, hoverTile);
+        if (engine.state === 'SPAWN') {
+          if (engine.isMultiplayer) this.rivalFlags.draw(ctx, viewWidth, viewHeight, camera, engine);
+          if (hoverTile) renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, hoverTile);
         } else if (engine.state === 'PLAYING') {
           if (contextMarker) {
             renderContextReticle(ctx, viewWidth, viewHeight, camera, contextMarker);

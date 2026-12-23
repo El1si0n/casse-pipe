@@ -1,7 +1,7 @@
 /**
  * Rôle : Bouton « À plusieurs » de l'écran titre, contenu de la fenêtre du salon et état de la connexion pendant la partie.
  * Portée : .hero-ghost-btn, .lobby-*, .link-status, états inertes des réglages chez un invité.
- * Dépendances : styles/tokens.css, styles/title.css, styles/window.css (.win*).
+ * Dépendances : styles/tokens.css, styles/title.css, styles/window.css (.win*), styles/match-settings.css (.rule-section-title).
  */
 
 .hero-ghost-btn {
@@ -121,13 +121,6 @@
   letter-spacing: 0.12em;
 }
 
-.lobby-code-text {
-  flex: 1;
-  font-size: 17px;
-  line-height: 1;
-  user-select: text;
-}
-
 .lobby-btn {
   flex: 0 0 auto;
   height: 32px;
@@ -173,28 +166,71 @@
   cursor: default;
 }
 
+/* Dans le salon : code à partager, puis joueurs */
+.lobby-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lobby-code-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lobby-code-key {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.lobby-code-text {
+  font-size: 22px;
+  line-height: 1.1;
+  user-select: text;
+}
+
+/* Largeur fixe : « Copié » remplace « Copier » sans bouger */
+.lobby-copy {
+  width: 76px;
+  padding: 0;
+}
+
+.lobby-window .lobby-players-title {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 18px;
+}
+
 .lobby-players {
   list-style: none;
-  padding: 10px 0 8px;
+  padding-top: 6px;
 }
 
 .lobby-player {
-  height: 28px;
+  height: 32px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   font-size: 13px;
+  font-weight: 500;
 }
 
+/* Couleur du pays */
 .lobby-dot {
-  flex-shrink: 0;
-  width: 9px;
-  height: 9px;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
   border-radius: 50%;
 }
 
+/* Remonté d'un pixel : centré sur la pastille en minuscules comme en capitales */
 .lobby-player-name {
-  flex: 1;
+  position: relative;
+  top: -1px;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -203,24 +239,57 @@
 .lobby-player-note {
   flex-shrink: 0;
   font-size: 11.5px;
+  font-weight: 400;
   color: var(--text-secondary);
 }
 
-/* Pied : nombre de joueurs ou message à gauche, sortie à droite */
-.lobby-foot {
+.lobby-player-side {
+  flex-shrink: 0;
+  margin-left: auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
-.lobby-entry:not(.is-hidden) ~ .lobby-foot {
+.lobby-tag {
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-active);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.lobby-player.is-away .lobby-dot,
+.lobby-player.is-away .lobby-player-name {
+  opacity: 0.4;
+}
+
+.lobby-player.is-empty {
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.lobby-player.is-empty .lobby-dot {
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+}
+
+/* Pied : message éventuel, puis sortie du salon */
+.lobby-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding-top: 10px;
 }
 
-.lobby-foot .win-action {
-  flex: 0 0 auto;
-  margin: 0;
+.lobby-leave {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.lobby-leave:hover {
+  color: #ff7a73;
 }
 
 .lobby-status {

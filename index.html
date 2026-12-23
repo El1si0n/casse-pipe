@@ -45,7 +45,7 @@
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
         <div class="title-version-wrap">
-          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.55</button>
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.60</button>
         </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
@@ -227,6 +227,9 @@
           <span>Reprendre</span>
           <span class="menu-shortcut">Échap</span>
         </button>
+        <button id="btn-menu-outcome" type="button" class="menu-action-item" hidden>
+          <span>Écran de fin</span>
+        </button>
         <button id="btn-menu-newmap" type="button" class="menu-action-item">
           <span>Nouvelle carte</span>
           <span class="menu-shortcut">R</span>
@@ -252,6 +255,9 @@
           </button>
         </div>
         <div class="menu-action-sep" aria-hidden="true"></div>
+        <button id="btn-menu-surrender" type="button" class="menu-action-item is-danger" hidden>
+          <span>Abandonner</span>
+        </button>
         <button id="btn-menu-home" type="button" class="menu-action-item is-danger">
           <span>Quitter vers l’accueil</span>
         </button>

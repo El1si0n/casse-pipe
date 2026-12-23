@@ -6,6 +6,26 @@
 
 export const PATCH_NOTES = Object.freeze([
   {
+    version: '0.10.60',
+    date: '23 déc. 2026',
+    sections: [
+      {
+        title: 'À plusieurs',
+        items: [
+          'Choix du départ : les drapeaux des autres joueurs se déplacent en direct sur la carte.',
+          'Fenêtre du salon revue : code bien visible, joueurs, hôte et déconnectés mieux distingués.',
+        ],
+      },
+      {
+        title: 'Partie',
+        items: [
+          'Abandonner depuis le menu : l\'IA gouverne votre pays et vous pouvez observer la suite.',
+          'L\'écran de fin se rouvre depuis le menu quand on continue ou observe.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.10.55',
     date: '23 déc. 2026',
     sections: [

@@ -11,7 +11,7 @@ import { sendContingent } from './diplomacy-aid.js';
 import { betrayAlliance, respondToDiplomacyOffer } from './diplomacy.js';
 import { proposeAlliance, proposeTruce } from './emissaries.js';
 import { inspectSpyTarget, sendSpy } from './espionage.js';
-import { handBackToHuman, handOverToAI } from './handover.js';
+import { handBackToHuman, handOverToAI, resign } from './handover.js';
 import { cancelWaveById, haltExpansion, launchExpansion } from './orders.js';
 import { launchNavalInvasion } from './ships.js';
 import { respondToTruceOffer } from './truces.js';
@@ -33,6 +33,7 @@ const FIELDS = {
   spy: ['targetId'],
   betray: ['targetId'],
   answer: ['offerId', 'accepted'],
+  surrender: [],
   leave: [], // ajouté par le relais au départ d'un joueur
   back: [], // de même, à son retour
 };
@@ -67,7 +68,7 @@ export function cleanCommand(raw) {
  * il peut changer avant que l'ordre ne s'applique.
  */
 export function readMapClick(state, x, y, ratio, toast) {
-  if (!state.map || state.state !== 'PLAYING' || !state.player || !state.player.alive) return null;
+  if (!state.map || state.state !== 'PLAYING' || !state.player || !state.player.alive || !state.player.isHuman) return null;
   const { width, height, terrain } = state.map;
   if (x < 0 || x >= width || y < 0 || y >= height) return null;
   const idx = y * width + x;
@@ -118,6 +119,8 @@ const APPLY = {
   spy: (state, human, c, toast, target) => ({
     ok: inspectSpyTarget(state, human, target).ok && sendSpy(state, human, target, toast),
   }),
+
+  surrender: (state, human, c, toast) => ({ ok: resign(state, human, toast) }),
 
   answer(state, human, c, toast) {
     const offer = state.diplomacy.offers.find((o) => o.id === c.offerId && o.toId === human.id);

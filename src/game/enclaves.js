@@ -1,6 +1,6 @@
 /**
  * Rôle : Absorption d'enclaves intérieures mal défendues, éliminations et fin de partie (part des terres, dernière faction, limite de temps).
- * Exports : handleElimination, captureAdjacentEnclaves, checkMatchOutcome.
+ * Exports : handleElimination, captureAdjacentEnclaves, endMatch, checkMatchOutcome.
  * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, match-report.js, siege.js.
  */
 
@@ -177,8 +177,8 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
   }
 }
 
-// reason : 'time' (temps écoulé), 'rival' (seuil atteint par une autre faction) ou null
-function endMatch(state, outcome, onOutcome, reason = null) {
+/** Verdict du joueur de cet écran. reason : 'time' (temps écoulé), 'rival' (seuil atteint par une autre faction), 'surrender' (abandon) ou null. */
+export function endMatch(state, outcome, onOutcome, reason = null) {
   state.matchOutcome = outcome;
   state.endReason = reason;
   if (onOutcome) onOutcome(outcome);
