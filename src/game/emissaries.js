@@ -1,18 +1,19 @@
 /**
  * Rôle : Émissaires d'alliance et de trêve (et envoi des espions) : propositions, coût de l'escorte prélevée sur les troupes, envoi et repérage sur la carte.
  * Exports : proposeAlliance, proposeTruce, sendEmissary, emissaryEscort, getEmissaryAt.
- * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, espionage.js, truces.js.
+ * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, espionage.js, truces.js, det-math.js.
  */
 
 import {
   ALLIANCE_RENEW_WINDOW, EMISSARY_ESCORT_MAX, EMISSARY_ESCORT_MIN, EMISSARY_ESCORT_SHARE, TRUCE_COOLDOWN,
 } from '../config/diplomacy.js';
+import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { dirKey, getAlliance, hasPendingEmissary, isDiplomaticNation } from '../state/diplomacy-store.js';
 import { isWaterTile } from './contingent-endpoints.js';
 import { findHomeTile } from './contingent-fate.js';
 import { findContingentOrigin, findContingentPath } from './contingent-path.js';
-import { evaluateAllianceAcceptance, resolveAllianceProposal } from './diplomacy.js';
+import { evaluateAllianceAcceptance, pushHumanOffer, resolveAllianceProposal } from './diplomacy.js';
 import { isHiddenSpy } from './espionage.js';
 import { evaluateTruceAcceptance, isTruceContext } from './truces.js';
 
@@ -30,20 +31,17 @@ export function emissaryEscort(nation) {
   return nation.troops >= escort * 2 ? escort : 0;
 }
 
-/**
- * Envoi d'un émissaire escorté ; renvoie l'effectif de l'escorte, ou 0 si le pays n'a pas de quoi la former.
- * goal : destination imposée (espion), sinon la terre de la cible la plus proche du départ.
- */
-export function sendEmissary(state, proposer, target, kind = 'alliance', { escort = emissaryEscort(proposer), goal = null } = {}) {
+/** Envoi d'un émissaire escorté ou d'un espion ; renvoie l'effectif parti, ou 0 si le pays n'a pas de quoi le former. */
+export function sendEmissary(state, proposer, target, kind = 'alliance', escort = emissaryEscort(proposer)) {
   const dip = state.diplomacy;
   if (escort <= 0) return 0;
   proposer.troops -= escort;
-  const rough = goal || findHomeTile(state, target, proposer.labelX || proposer.centerX, proposer.labelY || proposer.centerY);
+  const rough = findHomeTile(state, target, proposer.labelX || proposer.centerX, proposer.labelY || proposer.centerY);
   const start = findContingentOrigin(state, proposer, target, rough.x, rough.y);
-  const dest = goal || findHomeTile(state, target, start.x, start.y);
+  const dest = findHomeTile(state, target, start.x, start.y);
   const path = findContingentPath(state, proposer, target, start.x, start.y, dest.x, dest.y);
   const nextPt = path[1] || dest;
-  const dist = Math.max(1, Math.hypot(nextPt.x - start.x, nextPt.y - start.y));
+  const dist = Math.max(1, DMath.hypot(nextPt.x - start.x, nextPt.y - start.y));
 
   dip.emissaries.push({
     id: dip._nextEmissaryId++, kind, badFaith: false, fromId: proposer.id, toId: target.id, fromName: proposer.name,
@@ -57,7 +55,7 @@ export function sendEmissary(state, proposer, target, kind = 'alliance', { escor
 }
 
 /**
- * Proposition d'alliance. Un renouvellement entre alliés se règle aussitôt ; une première alliance
+ * Proposition d'alliance. Un renouvellement entre alliés se règle aussitôt (un allié humain répond quand il veut) ; une première alliance
  * part en émissaire et ne se décide qu'à son arrivée chez la cible.
  */
 export function proposeAlliance(state, proposer, target, toast) {
@@ -74,6 +72,11 @@ export function proposeAlliance(state, proposer, target, toast) {
   // Le délai s'applique aussi aux renouvellements : un refus ne peut pas être relancé en boucle
   if ((dip.cooldowns.get(dirKey(proposer.id, target.id)) || 0) > now) {
     return { ok: false, reason: 'Patientez avant de relancer une proposition' };
+  }
+  if (existing && target.isHuman) {
+    if (!pushHumanOffer(state, proposer, target, 'renewal', toast)) return { ok: false, reason: 'Proposition déjà remise' };
+    if (proposer.isPlayer && toast) toast(`Renouvellement proposé à ${target.name}`, { logOnly: true });
+    return { ok: true, sent: true };
   }
   if (existing) return resolveAllianceProposal(state, proposer, target, toast, true);
 
@@ -124,7 +127,7 @@ export function getEmissaryAt(state, wx, wy, maxDist = 3.6) {
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
     if (isHiddenSpy(state, e)) continue;
-    const d2 = (e.x - wx) ** 2 + (e.y - wy) ** 2;
+    const d2 = DMath.sq(e.x - wx) + DMath.sq(e.y - wy);
     if (d2 <= bestD2) { bestD2 = d2; best = e; }
   }
   return best;

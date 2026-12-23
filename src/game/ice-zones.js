@@ -1,12 +1,13 @@
 /**
  * Rôle : Choix, une fois par carte, des petites zones de mer qui gèleront (détroits, fjords et baies des eaux froides) et de l'ordre de gel de leurs cases.
  * Exports : iceZoneSteps.
- * Dépendances : config/constants.js, config/seasons.js, config/terrain.js, core/min-heap.js, core/noise.js.
+ * Dépendances : config/constants.js, config/seasons.js, config/terrain.js, core/min-heap.js, core/noise.js, det-math.js.
  */
 
 import { DX4, DY4, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
 import { SEA_ICE } from '../config/seasons.js';
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { TypedMinHeap } from '../core/min-heap.js';
 import { createNoise2D, hashSeed } from '../core/noise.js';
 
@@ -128,7 +129,7 @@ function growZone(map, seed, id, size, zoneAt, queued, stamp, shelter, noise) {
       if (mild >= 1) continue;
       queued[n] = stamp;
       const cost =
-        Math.hypot(nx - seed.x, ny - seed.y) / radius + (1 - shelter(nx, ny)) * 2.4 + mild * 0.3 +
+        DMath.hypot(nx - seed.x, ny - seed.y) / radius + (1 - shelter(nx, ny)) * 2.4 + mild * 0.3 +
         noise(nx * 0.045 + 300, ny * 0.045) * 0.4 + noise(nx * 0.13, ny * 0.13 + 300) * 0.09;
       heap.push(n, Math.max(floor, cost));
     }
@@ -208,7 +209,7 @@ export function* iceZoneSteps(map) {
   for (const seed of seeds) {
     if (zones.length >= SEA_ICE.maxZones || budget < size * 0.3) break;
     if (zoneAt[seed.y * width + seed.x] !== 0) continue;
-    if (picked.some((p) => Math.hypot(p.x - seed.x, p.y - seed.y) < p.keepOff)) continue;
+    if (picked.some((p) => DMath.hypot(p.x - seed.x, p.y - seed.y) < p.keepOff)) continue;
     picked.push(seed);
     const id = zones.length + 1;
     const varied = size * (1 + noise(seed.x * 0.37, seed.y * 0.37) * 0.4);

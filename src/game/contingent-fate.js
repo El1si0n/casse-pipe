@@ -1,10 +1,11 @@
 /**
  * Rôle : Cycle de vie des contingents (livraison, demi-tour visible, nation disparue, alliance rompue, blocage, rappel).
  * Exports : resolveContingentActors, startContingentReturn, trackContingentStall, findHomeTile, toggleContingentCourse, deliverContingent, deliverHome.
- * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, match-report.js.
+ * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, match-report.js, det-math.js.
  */
 
 import { REINFORCE_EFFICIENCY } from '../config/diplomacy.js';
+import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { adjustRelation, areAllied, isDiplomaticNation } from '../state/diplomacy-store.js';
 import { findContingentDestination, isWaterTile } from './contingent-endpoints.js';
@@ -53,7 +54,7 @@ export function findHomeTile(state, ent, x, y) {
     for (let tx = minX; tx <= maxX; tx += step) {
       const idx = ty * width + tx;
       if (owner[idx] !== ent.id || isWaterTile(terrain[idx])) continue;
-      const d2 = (tx - x) ** 2 + (ty - y) ** 2;
+      const d2 = DMath.sq(tx - x) + DMath.sq(ty - y);
       if (d2 < bestD2) { bestD2 = d2; best = { x: tx, y: ty }; }
     }
   }
@@ -118,7 +119,7 @@ export function trackContingentStall(c, stepDt) {
   if (c.stallT === undefined) { c.stallT = 0; c.stallX = c.x; c.stallY = c.y; c.stallCount = 0; }
   c.stallT += stepDt;
   if (c.stallT < STALL_WINDOW) return 'ok';
-  const moved = Math.hypot(c.x - c.stallX, c.y - c.stallY);
+  const moved = DMath.hypot(c.x - c.stallX, c.y - c.stallY);
   c.stallT = 0;
   c.stallX = c.x;
   c.stallY = c.y;

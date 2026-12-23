@@ -1,10 +1,11 @@
 /**
  * Rôle : Matrice d'hostilité territoriale, départ heuristique de repli (frontière/côte) et point d'arrivée des contingents.
  * Exports : isWaterTile, classifyTileHostility, buildOwnerCostLUT, findContingentDeparture, findContingentDestination.
- * Dépendances : config/terrain.js, state/diplomacy-store.js, game/diplomacy.js.
+ * Dépendances : config/terrain.js, state/diplomacy-store.js, game/diplomacy.js, det-math.js.
  */
 
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { areAllied, getAllyIds, getRelation } from '../state/diplomacy-store.js';
 import { isActivelyAtWar } from './diplomacy.js';
 
@@ -104,13 +105,13 @@ export function findContingentDestination(state, receiver, refX, refY) {
   let bestD2 = Infinity;
 
   for (const alert of receiver.incomingFrom.values()) {
-    const d2 = (alert.x - refX) ** 2 + (alert.y - refY) ** 2;
+    const d2 = DMath.sq(alert.x - refX) + DMath.sq(alert.y - refY);
     if (d2 < bestD2) { bestD2 = d2; bestX = alert.x; bestY = alert.y; }
   }
   for (let i = 0; i < receiver.waves.length; i++) {
     const w = receiver.waves[i];
     if (w.targetOwnerId === 0) continue;
-    const d2 = (w.frontX - refX) ** 2 + (w.frontY - refY) ** 2;
+    const d2 = DMath.sq(w.frontX - refX) + DMath.sq(w.frontY - refY);
     if (d2 < bestD2) { bestD2 = d2; bestX = w.frontX; bestY = w.frontY; }
   }
   if (bestD2 < Infinity) return snapToEntityTile(state, receiver.id, bestX, bestY);
@@ -134,7 +135,7 @@ export function findContingentDestination(state, receiver, refX, refY) {
         y > 0 ? owner[idx - width] : 0, y < height - 1 ? owner[idx + width] : 0,
       ];
       if (nb[0] === receiver.id && nb[1] === receiver.id && nb[2] === receiver.id && nb[3] === receiver.id) continue;
-      const d2 = (x - refX) ** 2 + (y - refY) ** 2;
+      const d2 = DMath.sq(x - refX) + DMath.sq(y - refY);
       if (d2 < anyD2) { anyD2 = d2; ax = x; ay = y; }
       if (nb.some((n) => n !== 0 && n !== receiver.id && !areAllied(state.diplomacy, receiver.id, n)) && d2 < enemyD2) {
         enemyD2 = d2; ex = x; ey = y;
@@ -188,7 +189,7 @@ export function findContingentDeparture(state, sender, receiver, destX, destY) {
       }
       if (!isBorder) continue;
 
-      const dist = Math.hypot(x - destX, y - destY);
+      const dist = DMath.hypot(x - destX, y - destY);
       if (touchesAlly) {
         const score = dist + (maxNbCost >= 8 ? 10 : 0);
         if (score < sharedScore) { sharedScore = score; shX = x; shY = y; shNx = inDx; shNy = inDy; }
@@ -211,7 +212,7 @@ export function findContingentDeparture(state, sender, receiver, destX, destY) {
     nx = fallback.x - bx;
     ny = fallback.y - by;
   }
-  const mag = Math.hypot(nx, ny);
+  const mag = DMath.hypot(nx, ny);
   if ((useShared || bdX !== -1) && mag > 0.001) {
     const ux = nx / mag, uy = ny / mag;
     const depth = useShared ? 5 : 4;

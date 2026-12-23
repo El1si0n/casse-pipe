@@ -1,10 +1,11 @@
 /**
  * Rôle : Mise en forme des cours d'eau : largeur selon le débit (1 à 3 px), grands fleuves de 3 px convertis en eau navigable, et deltas.
  * Exports : DELTA_LIMITS, shapeRiverCourses.
- * Dépendances : src/config/constants.js.
+ * Dépendances : src/config/constants.js, det-math.js.
  */
 
 import { HYDRO_DX8, HYDRO_DY8, SEA_LEVEL } from '../config/constants.js';
+import * as DMath from '../core/det-math.js';
 
 // Nombre maximal de deltas par archétype (côtes basses et grands fleuves seulement)
 export const DELTA_LIMITS = { continents: 3, pangea: 4, archipelago: 1, fjords: 1 };
@@ -85,9 +86,9 @@ function buildDelta(ctx, mouth, f) {
   const ay = (apex / width) | 0;
   const mx = mouth % width;
   const my = (mouth / width) | 0;
-  const span = Math.hypot(mx - ax, my - ay);
+  const span = DMath.hypot(mx - ax, my - ay);
   if (span < 6) return;
-  const dir = Math.atan2(my - ay, mx - ax);
+  const dir = DMath.atan2(my - ay, mx - ax);
 
   // Bras divergents qui serpentent jusqu'à la mer
   const arms = f >= riverThresh * MAJOR_FLOW ? [-0.46, 0.4] : [0.38];
@@ -97,8 +98,8 @@ function buildDelta(ctx, mouth, f) {
     for (let s = 0; s < span * 1.8; s++) {
       const wobble = detailNoise(px * 0.21 + off * 9, py * 0.21) * 0.5;
       const ang = dir + off * Math.min(1, s / 6) + wobble;
-      px += Math.cos(ang);
-      py += Math.sin(ang);
+      px += DMath.cos(ang);
+      py += DMath.sin(ang);
       const ix = px | 0;
       const iy = py | 0;
       if (ix < 0 || ix >= width || iy < 0 || iy >= height) break;
@@ -117,10 +118,10 @@ function buildDelta(ctx, mouth, f) {
     for (let ox = -r; ox <= r; ox++) {
       const x = ax + ox;
       if (x < 0 || x >= width) continue;
-      const dist = Math.hypot(ox, oy);
+      const dist = DMath.hypot(ox, oy);
       if (dist > reach || dist < 2) continue;
-      let da = Math.atan2(oy, ox) - dir;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
+      let da = DMath.atan2(oy, ox) - dir;
+      da = DMath.atan2(DMath.sin(da), DMath.cos(da));
       if (Math.abs(da) > 0.62) continue;
       const idx = y * width + x;
       if (isLand(elevation, idx) && elevation[idx] < SEA_LEVEL + 0.045) deltaMask[idx] = 1;
@@ -149,7 +150,7 @@ export function shapeRiverCourses(ctx) {
     if (placed.length >= maxDeltas) break;
     const x = m % width;
     const y = (m / width) | 0;
-    if (placed.some((q) => Math.hypot(q.x - x, q.y - y) < minGap)) continue;
+    if (placed.some((q) => DMath.hypot(q.x - x, q.y - y) < minGap)) continue;
     placed.push({ x, y });
     buildDelta(ctx, m, flow[m]);
   }

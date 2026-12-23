@@ -5,38 +5,23 @@
  */
 
 export const PATCH_NOTES = Object.freeze({
-  previous: '0.10.30',
+  previous: '0.10.43',
   sections: Object.freeze([
     {
-      title: 'Gameplay',
+      title: 'À plusieurs',
       items: [
-        'Siège : une poche encerclée ne reçoit plus de renforts, s\'épuise puis capitule.',
-        'Lassitude de guerre : un long conflit freine la croissance et affaiblit les défenses.',
-        'Offensives réglables de 5 à 95 % des troupes.',
+        'Salons privés de 2 à 8 joueurs, à rejoindre avec un code de 5 caractères.',
+        'Nations et tribus de l\'IA partagent la carte avec les joueurs.',
+        'L\'hôte choisit la carte, la pause et la vitesse pour tous.',
+        'Le pays d\'un joueur qui part, ou perd sa connexion, passe à l\'IA.',
       ],
     },
     {
-      title: 'Renseignement (option)',
+      title: 'Espions (option)',
       items: [
-        'Effectifs étrangers estimés : seuls ceux des alliés restent exacts.',
-        'Espions à envoyer au cœur d\'un pays pour connaître ses forces.',
-      ],
-    },
-    {
-      title: 'Diplomatie et IA',
-      items: [
-        'Appel à l\'aide : un allié agressé compte sur vous et retient votre inaction.',
-        'Alliances : mêmes chances et mêmes délais pour le joueur et les IA.',
-        'En Calme, les nations attendent environ 6 minutes avant de s\'attaquer entre elles.',
-        'Chaque IA garde un avis durable, parfois faux, sur les forces de ses adversaires.',
-      ],
-    },
-    {
-      title: 'Technique et interface',
-      items: [
-        'Génération des cartes partagée entre les cœurs du processeur.',
-        'Préparation de la partie et vues Géographie calculées à l\'avance.',
-        'Écran de fin épuré : l\'interface s\'efface devant la carte.',
+        'L\'effectif relevé n\'est connu qu\'au retour de l\'espion.',
+        'Risque d\'être démasqué à la frontière : 30 à 70\u00a0% selon la relation.',
+        'Les hommes engagés sont rendus si l\'espion rentre vivant.',
       ],
     },
   ]),

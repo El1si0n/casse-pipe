@@ -1,12 +1,13 @@
 /**
  * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime (aller et retour, vitesse selon les fonds, tempêtes et naufrages).
  * Exports : computeShipSpeed, countActiveShips, canLaunchShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
- * Dépendances : constants.js, seasons.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js.
+ * Dépendances : constants.js, seasons.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js, det-math.js.
  */
 
 import { MIN_NAVAL_TROOPS, SHIP_SPEED } from '../config/constants.js';
 import { SEA_ICE } from '../config/seasons.js';
 import { isPassableTerrain } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { completeShipReturn, resolveShipArrival } from './naval-arrival.js';
@@ -14,7 +15,7 @@ import { estimateRouteRisk, rollSeaPeril, seaSpeedAt, stormLossShare } from './s
 
 export function computeShipSpeed(troops) {
   const t = Math.max(MIN_NAVAL_TROOPS, troops || MIN_NAVAL_TROOPS);
-  const load = Math.log10(t / MIN_NAVAL_TROOPS);
+  const load = DMath.log10(t / MIN_NAVAL_TROOPS);
   return Math.max(6.2, SHIP_SPEED * (1.28 - load * 0.2));
 }
 
@@ -37,7 +38,7 @@ export function getShipAt(state, wx, wy, maxDist = 3.2) {
   let bestD2 = maxDist * maxDist;
   for (let i = 0; i < state.ships.length; i++) {
     const s = state.ships[i];
-    const d2 = (s.x - wx) ** 2 + (s.y - wy) ** 2;
+    const d2 = DMath.sq(s.x - wx) + DMath.sq(s.y - wy);
     if (d2 <= bestD2) {
       bestD2 = d2;
       best = s;
@@ -173,7 +174,7 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
     if (risk.wreck + risk.storm * 0.2 > maxRisk) return { ok: false, reason: null, risky: true };
   }
 
-  if (path.length === 2 && Math.hypot(path[1].x - path[0].x, path[1].y - path[0].y) < 0.01) {
+  if (path.length === 2 && DMath.hypot(path[1].x - path[0].x, path[1].y - path[0].y) < 0.01) {
     path[0] = {
       x: (departure.landX + departure.seaX + 1) * 0.5,
       y: (departure.landY + departure.seaY + 1) * 0.5,
@@ -199,7 +200,7 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
     segIdx: 0,
     x: p0.x,
     y: p0.y,
-    heading: Math.atan2(p1.y - p0.y, p1.x - p0.x),
+    heading: DMath.atan2(p1.y - p0.y, p1.x - p0.x),
     landX: landing.landX,
     landY: landing.landY,
     speed: computeShipSpeed(budget),
@@ -268,8 +269,8 @@ export function updateShips(state, stepDt, toast) {
       if (!nextPt) { arrived = true; break; }
       const dx = nextPt.x - ship.x;
       const dy = nextPt.y - ship.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 0.001) ship.heading = Math.atan2(dy, dx);
+      const dist = DMath.hypot(dx, dy);
+      if (dist > 0.001) ship.heading = DMath.atan2(dy, dx);
 
       if (dist <= moveLeft) {
         ship.x = nextPt.x;

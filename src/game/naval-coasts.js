@@ -1,11 +1,12 @@
 /**
  * Rôle : Recherche des côtes d'embarquement et de débarquement accessibles via un bassin océanique donné.
  * Exports : collectDepartureCoasts, findLandingCoast.
- * Dépendances : src/config/constants.js, src/config/terrain.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 
 /**
  * Côtes d'embarquement candidates de l'attaquant, regroupées par cellule navale 3×3 de leur mer.
@@ -40,7 +41,7 @@ export function collectDepartureCoasts(navGrid, attacker, targetX, targetY, owne
 
       const cell = navGrid.nearestNavCell(seaX, seaY);
       if (cell === -1) continue;
-      const d2 = (x - targetX) ** 2 + (y - targetY) ** 2;
+      const d2 = DMath.sq(x - targetX) + DMath.sq(y - targetY);
       const prev = byCell.get(cell);
       if (!prev || d2 < prev.d2) byCell.set(cell, { landX: x, landY: y, seaX, seaY, d2 });
     }
@@ -84,7 +85,7 @@ export function findLandingCoast(
     const cur = queue[head++];
     const x = cur % width;
     const y = (cur / width) | 0;
-    const distToClick = Math.hypot(x - targetX, y - targetY);
+    const distToClick = DMath.hypot(x - targetX, y - targetY);
     if (best && distToClick > firstCoastDist + 14) break;
 
     if (ownerGrid[cur] === targetOwnerId) {
@@ -97,7 +98,7 @@ export function findLandingCoast(
         if (!allowedOceanComps.has(comp)) continue;
 
         if (distToClick < firstCoastDist) firstCoastDist = distToClick;
-        const score = distToClick + Math.hypot(x - fromX, y - fromY) * 0.05;
+        const score = distToClick + DMath.hypot(x - fromX, y - fromY) * 0.05;
         if (score < bestScore) {
           bestScore = score;
           best = { landX: x, landY: y, seaX: nx, seaY: ny, oceanComp: comp };
@@ -140,7 +141,7 @@ export function findLandingCoast(
           const comp = navGrid.getOceanComponentAt(nx, ny);
           if (!allowedOceanComps.has(comp)) continue;
 
-          const score = Math.hypot(x - targetX, y - targetY) + Math.hypot(x - fromX, y - fromY) * 0.08;
+          const score = DMath.hypot(x - targetX, y - targetY) + DMath.hypot(x - fromX, y - fromY) * 0.08;
           if (score < bestScore) {
             bestScore = score;
             best = { landX: x, landY: y, seaX: nx, seaY: ny, oceanComp: comp };

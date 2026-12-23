@@ -40,12 +40,12 @@ export function createMatchRecord() {
   };
 }
 
-// Appelé à chaque changement de propriétaire de tuile : l'identifiant 1 est toujours le joueur.
-export function noteTileTransfer(record, prevId, newOwner) {
+// Appelé à chaque changement de propriétaire de tuile ; playerId est le joueur de cet écran.
+export function noteTileTransfer(record, prevId, newOwner, playerId) {
   if (newOwner.isPlayer) {
     if (prevId === 0) record.tilesExpanded++;
     else record.tilesConquered++;
-  } else if (prevId === 1) {
+  } else if (prevId === playerId) {
     record.tilesLost++;
     record.lostTo.set(newOwner.id, (record.lostTo.get(newOwner.id) || 0) + 1);
   }

@@ -4,7 +4,7 @@
  * Dépendances : aucune.
  */
 
-export const GAME_VERSION = '0.10.43';
+export const GAME_VERSION = '0.10.48';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;
@@ -26,6 +26,8 @@ export const BEACHHEAD_MAX_FREE = 18;
 // Appui long sur une pastille de front pour arrêter l'offensive (ms)
 export const FRONT_STOP_HOLD_MS = 420;
 export const SPEED_STEPS = [0.5, 1, 2];
+// Partie à plusieurs : temps laissé à chacun pour choisir sa capitale, avant un site tiré au hasard (secondes)
+export const PLACEMENT_SECONDS = 45;
 
 export const MAX_INLAND_ENCLAVE = 260;
 export const MAX_ENCIRCLED_POCKET = 360;

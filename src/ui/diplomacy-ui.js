@@ -77,7 +77,7 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
     const d = entry.decision;
     linker.clearHovered(d.entityId);
     if (d.kind === 'expiring') {
-      if (d.cooldownRemaining > 0) return;
+      if (d.cooldownRemaining > 0 || d.offered) return;
       engine.proposePlayerAlliance(d.entityId);
     } else {
       engine.respondToDiplomacyOffer(d.offerId, true);
@@ -117,8 +117,9 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
       entry.desc.textContent = `Votre alliance prend fin dans ${secs} s`;
       entry.hint.textContent = '';
       const waiting = d.cooldownRemaining > 0;
-      entry.primary.disabled = waiting;
-      entry.primary.textContent = waiting ? `Refusé · ${Math.ceil(d.cooldownRemaining)} s` : 'Renouveler';
+      entry.primary.disabled = waiting || d.offered;
+      if (d.offered) entry.primary.textContent = 'Proposé';
+      else entry.primary.textContent = waiting ? `Refusé · ${Math.ceil(d.cooldownRemaining)} s` : 'Renouveler';
       entry.secondary.textContent = 'Ignorer';
       ratio = d.remaining / ALLIANCE_RENEW_WINDOW;
     }
@@ -151,6 +152,7 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
         entityId: a.allyId,
         remaining: a.remaining,
         cooldownRemaining: a.cooldownRemaining,
+        offered: a.offered,
       });
     }
     return list;

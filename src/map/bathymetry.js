@@ -1,11 +1,12 @@
 /**
  * Rôle : Bathymétrie : profondeur en mètres de chaque case de mer (plateau, rebord, talus, glacis, plaine abyssale), fosses, dorsales, monts et canyons, effacés près des bords de la carte.
  * Exports : sampleSeaNoises, profileSeabed (sur un choix de lignes), finishSeabed (carte entière).
- * Dépendances : src/config/constants.js, src/config/ocean.js, src/core/noise.js. Aucun tirage rng().
+ * Dépendances : src/config/constants.js, src/config/ocean.js, src/core/noise.js, det-math.js. Aucun tirage rng().
  */
 
 import { SEA_LEVEL } from '../config/constants.js';
 import { ABYSS_DEPTH, BATHY, SEA_FEATURE, SHELF_BREAK_DEPTH } from '../config/ocean.js';
+import * as DMath from '../core/det-math.js';
 import { smoothstep } from '../core/noise.js';
 
 // Hachage de position : monts et embouchures retenues, déterministes sans consommer le PRNG de la carte
@@ -19,7 +20,7 @@ function hash01(ix, iy, salt) {
 function profileDepth(d, S, L, bank, plain) {
   if (d <= S) {
     const u = d / S;
-    return BATHY.shelfNear + (BATHY.shelfEdge - BATHY.shelfNear) * Math.pow(u, 1.3) + BATHY.bankAmplitude * bank * u * (1 - u) * 4;
+    return BATHY.shelfNear + (BATHY.shelfEdge - BATHY.shelfNear) * DMath.pow(u, 1.3) + BATHY.bankAmplitude * bank * u * (1 - u) * 4;
   }
   if (d <= S + L) {
     // Talus : la pente est la plus raide juste après le rebord, puis s'adoucit vers le glacis
@@ -27,7 +28,7 @@ function profileDepth(d, S, L, bank, plain) {
     return BATHY.shelfEdge + (ABYSS_DEPTH - BATHY.shelfEdge) * v * (2 - v);
   }
   const w = d - S - L;
-  const rise = 1 - Math.exp(-w / BATHY.plainReach);
+  const rise = 1 - DMath.exp(-w / BATHY.plainReach);
   return ABYSS_DEPTH + (BATHY.plainDepth - ABYSS_DEPTH) * rise + BATHY.plainAmplitude * plain * rise;
 }
 
@@ -49,7 +50,7 @@ function addSeamounts(ctx, depth, feature, salt) {
         for (let x = Math.max(0, mx - r); x <= Math.min(width - 1, mx + r); x++) {
           const idx = y * width + x;
           if (depth[idx] <= 0) continue;
-          const q = 1 - ((x - mx) ** 2 + (y - my) ** 2) / (R * R);
+          const q = 1 - (DMath.sq(x - mx) + DMath.sq(y - my)) / (R * R);
           if (q <= 0) continue;
           depth[idx] = Math.max(25, depth[idx] - H * q * q);
           if (q > 0.3) feature[idx] = SEA_FEATURE.SEAMOUNT;
@@ -78,7 +79,7 @@ function carveCanyons(ctx, depth, feature, dist, site, shelfAt, salt) {
       else if (elevation[idx - width] <= SEA_LEVEL) { sx = x; sy = y - 1; }
       if (sx < 0) continue;
       let near = false;
-      for (let k = 0; k < heads.length && !near; k++) near = (heads[k].x - sx) ** 2 + (heads[k].y - sy) ** 2 < spacing2;
+      for (let k = 0; k < heads.length && !near; k++) near = DMath.sq(heads[k].x - sx) + DMath.sq(heads[k].y - sy) < spacing2;
       if (!near) heads.push({ x: sx, y: sy });
     }
   }
@@ -104,7 +105,7 @@ function carveCanyons(ctx, depth, feature, dist, site, shelfAt, salt) {
         for (let oy = -2; oy <= 2; oy++) {
           for (let ox = -2; ox <= 2; ox++) {
             const j = idx + oy * width + ox;
-            const fall = strength * Math.max(0, 1 - Math.hypot(ox, oy) / 2.2);
+            const fall = strength * Math.max(0, 1 - DMath.hypot(ox, oy) / 2.2);
             if (fall > cut[j]) cut[j] = fall;
           }
         }
@@ -113,10 +114,10 @@ function carveCanyons(ctx, depth, feature, dist, site, shelfAt, salt) {
       const s = site[idx];
       let dx = px - ((s % width) + 0.5);
       let dy = py - (((s / width) | 0) + 0.5);
-      const len = Math.hypot(dx, dy) || 1;
+      const len = DMath.hypot(dx, dy) || 1;
       const turn = 0.55 * detailNoise(px * 0.07 + h * 3.1, py * 0.07 - h * 1.7);
-      const c = Math.cos(turn);
-      const sn = Math.sin(turn);
+      const c = DMath.cos(turn);
+      const sn = DMath.sin(turn);
       const ux = dx / len;
       const uy = dy / len;
       dx = ux * c - uy * sn;

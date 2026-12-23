@@ -1,12 +1,13 @@
 /**
  * Rôle : Climat : bande de latitudes, vents dominants, courants côtiers et température (latitude, altitude, courants) sur un choix de lignes.
  * Exports : buildLatitudeBand, latitudeOf, prevailingWind, coastalCurrentAt, bump, shoreEffect, prepareLatitudes, computeTemperature.
- * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Climat), src/config/terrain.js, src/core/noise.js. N'appelle jamais rng().
+ * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Climat), src/config/terrain.js, src/core/noise.js, det-math.js. N'appelle jamais rng().
  */
 
 import { SEA_LEVEL } from '../config/constants.js';
 import { CLIMATE_SHIFTS } from '../config/map-presets.js';
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { fbm } from '../core/noise.js';
 
 // Bande de latitudes couverte par archétype : [centre min, centre max, étendue], 0 = équateur, 1 = pôle
@@ -44,7 +45,7 @@ export function prevailingWind(y, height, band) {
   const strength = Math.min(1, edge / 0.07) * (cell === 2 ? 0.75 : 1);
   const dx = cell === 1 ? 1 : -1;
   const dy = (cell === 1 ? 0.32 : -0.32) * poleward;
-  const n = Math.hypot(dx, dy);
+  const n = DMath.hypot(dx, dy);
   return { dx: dx / n, dy: dy / n, strength, cell, lat, poleward };
 }
 
@@ -97,7 +98,7 @@ export function prepareLatitudes({ width, height, aspect, seedNum, archetype, ro
       const wobble = fbm(climateNoise, (x / width) * aspect * 2.4, ny * 2.4, 3) * 0.08;
       const lat = Math.min(1, Math.max(0, lat0 + wobble));
       latitude[row + x] = lat;
-      zonal[row + x] = 1 - Math.pow(lat, 1.35);
+      zonal[row + x] = 1 - DMath.pow(lat, 1.35);
       // Façade ouest froide aux tropiques (Atacama, Namib), douce aux latitudes moyennes (Europe)
       coastShift[row + x] = bump(lat, 0.55, 0.14) * 0.06 - bump(lat, 0.27, 0.14) * 0.05;
     }

@@ -1,10 +1,11 @@
 /**
  * Rôle : Lecture imparfaite du terrain par l'IA : secteur d'attaque praticable, terres riches, bouclier des barrières, erreurs humaines rares.
  * Exports : terrainJudgment, isTerrainMisread, pickAttackSector, scoreExpansionTile, findLandAcrossIce, terrainShield, terrainFactorFor.
- * Dépendances : src/config/terrain.js, src/state/entity-store.js, seasons.js, front-sectors.js.
+ * Dépendances : src/config/terrain.js, src/state/entity-store.js, seasons.js, front-sectors.js, det-math.js.
  */
 
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { getTileCapWeight } from '../state/entity-store.js';
 import { seasonalMoveMult } from './seasons.js';
 import { getCanonicalSectors } from './front-sectors.js';
@@ -93,12 +94,12 @@ export function pickAttackSector(state, attacker, target, judgment = TRIBE_JUDGM
     }
     let dx = ex - ox;
     let dy = ey - oy;
-    const len = Math.hypot(dx, dy);
+    const len = DMath.hypot(dx, dy);
     if (len < 0.5) {
       dx = ex - attacker.labelX;
       dy = ey - attacker.labelY;
     }
-    const norm = Math.hypot(dx, dy) || 1;
+    const norm = DMath.hypot(dx, dy) || 1;
     dx /= norm;
     dy /= norm;
 
@@ -119,7 +120,7 @@ export function pickAttackSector(state, attacker, target, judgment = TRIBE_JUDGM
     const noise = judgment.noise > 0 ? (state.rng() - 0.5) * 2 * judgment.noise : 0;
     const score = blunder
       ? sec.count
-      : -avgDef * 1.6 + rich * 0.8 + Math.log(1 + sec.count) * 0.35 + noise;
+      : -avgDef * 1.6 + rich * 0.8 + DMath.log(1 + sec.count) * 0.35 + noise;
     if (!best || score > best.score) {
       const anchor = enemyPts[Math.floor(enemyPts.length / 2)];
       // Une bévue fait croire le terrain praticable : l'attaque part quand même

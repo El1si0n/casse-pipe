@@ -1,11 +1,12 @@
 /**
  * Rôle : Avancée tactique des vagues actives (terrain, densité locale, multi-fronts, chaleur combat).
  * Exports : advanceAllWaves.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, recordIncomingAttack } from '../state/entity-store.js';
 import { assaultTile, repelledAssaultLoss } from './assault-cost.js';
@@ -104,8 +105,8 @@ export function advanceAllWaves(state, toast) {
           );
           const ratioCurve =
             powerRatio < 1
-              ? Math.max(0.08, Math.pow(powerRatio, 1.25))
-              : Math.min(4.2, Math.pow(powerRatio, 0.92));
+              ? Math.max(0.08, DMath.pow(powerRatio, 1.25))
+              : Math.min(4.2, DMath.pow(powerRatio, 0.92));
           const rawRate = frontFactor * ratioCurve * surplusBoost * overextSpeedMult;
           wave.captureAccum += rawRate;
           tilesAllowance = Math.min(48, Math.floor(wave.captureAccum));

@@ -1,9 +1,10 @@
 /**
  * Rôle : Synthèse du champ terrestre de base (déformation multi-échelle, lobes, tranchées et côtes fractales) sur un choix de lignes.
  * Exports : synthesizeBaseLand, locateRaisedTiles.
- * Dépendances : src/core/noise.js.
+ * Dépendances : src/core/noise.js, det-math.js.
  */
 
+import * as DMath from '../core/det-math.js';
 import { clamp01, fbm, ridgedFbm, smoothstep } from '../core/noise.js';
 
 const COAST_PROFILES = {
@@ -171,7 +172,7 @@ function warpPoint(out, profile, noises, aspect, inX, inY, wx, wy) {
 function createOpenSeaTest(lobes, profile) {
   // Bruit compris entre -1 et 1, marge de sécurité de 10 %
   const reach = (profile.mesoAmp + profile.fineAmp) * 1.1;
-  const limits = lobes.map((l) => (Math.sqrt(1.35) + reach * Math.SQRT2 * Math.max(l.invRx, l.invRy)) ** 2);
+  const limits = lobes.map((l) => DMath.sq(Math.sqrt(1.35) + reach * Math.SQRT2 * Math.max(l.invRx, l.invRy)));
   return (px, py) => {
     for (let i = 0; i < lobes.length; i++) {
       const l = lobes[i];

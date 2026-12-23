@@ -1,9 +1,10 @@
 /**
  * Rôle : Primitives de forme par archétype : lobes continentaux, golfes/fjords et arcs (vieux massifs érodés, la tectonique active vient de plates.js).
  * Exports : buildTectonicPrimitives.
- * Dépendances : src/map/tectonics-rugged.js.
+ * Dépendances : src/map/tectonics-rugged.js, det-math.js.
  */
 
+import * as DMath from '../core/det-math.js';
 import { buildArchipelagoPrimitives, buildFjordsPrimitives } from './tectonics-rugged.js';
 
 function pushBentRidge(pushMountainArc, x1, y1, x2, y2, bendAmt, w, h) {
@@ -21,8 +22,8 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
   for (let c = 0; c < numCont; c++) {
     const ang = baseAngle + (c / numCont) * Math.PI * 2 + (rng() - 0.5) * 0.3;
     const rad = numCont === 2 ? 0.22 : 0.255;
-    const cx = 0.5 + Math.cos(ang) * rad * 1.12;
-    const cy = 0.5 + Math.sin(ang) * rad * 0.86;
+    const cx = 0.5 + DMath.cos(ang) * rad * 1.12;
+    const cy = 0.5 + DMath.sin(ang) * rad * 0.86;
     const scale = numCont === 2 ? 1.0 : 0.79;
     const spineAng = ang + Math.PI * 0.5 + (rng() - 0.5) * 0.95;
     const bend = (rng() < 0.5 ? -1 : 1) * (0.38 + rng() * 0.55);
@@ -30,10 +31,10 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
 
     // Asymmetrical bent continental craton (2 angled elongated plates)
     const off = 0.085 * scale;
-    const xA = cx - Math.cos(spineAng) * off * 0.7;
-    const yA = cy - Math.sin(spineAng) * off * 0.7;
-    const xB = cx + Math.cos(spineAng + bend * 0.45) * off * 0.85;
-    const yB = cy + Math.sin(spineAng + bend * 0.45) * off * 0.85;
+    const xA = cx - DMath.cos(spineAng) * off * 0.7;
+    const yA = cy - DMath.sin(spineAng) * off * 0.7;
+    const xB = cx + DMath.cos(spineAng + bend * 0.45) * off * 0.85;
+    const yB = cy + DMath.sin(spineAng + bend * 0.45) * off * 0.85;
     pushLobe(xA, yA, (0.2 + rng() * 0.045) * scale, (0.145 + rng() * 0.035) * scale, spineAng, 1.0);
     pushLobe(xB, yB, (0.18 + rng() * 0.045) * scale, (0.13 + rng() * 0.035) * scale, spineAng + bend, 0.94);
 
@@ -43,8 +44,8 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
       const pAng = spineAng + pSide * (0.7 + rng() * 0.75);
       const pDist = (0.12 + rng() * 0.05) * scale;
       pushLobe(
-        cx + Math.cos(pAng) * pDist,
-        cy + Math.sin(pAng) * pDist,
+        cx + DMath.cos(pAng) * pDist,
+        cy + DMath.sin(pAng) * pDist,
         (0.11 + rng() * 0.04) * scale,
         (0.055 + rng() * 0.025) * scale,
         pAng + (rng() - 0.5) * 0.45,
@@ -56,9 +57,9 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
     const gulfCount = numCont === 2 ? 3 : 2;
     for (let g = 0; g < gulfCount; g++) {
       const gAng = spineAng + (g % 2 === 0 ? 1 : -1) * (Math.PI * 0.5 + (rng() - 0.5) * 0.7) + g * 0.55;
-      const gx1 = cx + Math.cos(gAng) * 0.25 * scale;
-      const gy1 = cy + Math.sin(gAng) * 0.22 * scale;
-      const dir = Math.atan2(cy - gy1, cx - gx1) + (rng() - 0.5) * 0.4;
+      const gx1 = cx + DMath.cos(gAng) * 0.25 * scale;
+      const gy1 = cy + DMath.sin(gAng) * 0.22 * scale;
+      const dir = DMath.atan2(cy - gy1, cx - gx1) + (rng() - 0.5) * 0.4;
       pushKinked({
         x: gx1,
         y: gy1,
@@ -75,10 +76,10 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
     const mLen = (0.14 + rng() * 0.06) * scale;
     pushBentRidge(
       pushMountainArc,
-      xA - Math.cos(spineAng) * mLen * 0.45,
-      yA - Math.sin(spineAng) * mLen * 0.45,
-      xB + Math.cos(spineAng + bend) * mLen * 0.55,
-      yB + Math.sin(spineAng + bend) * mLen * 0.55,
+      xA - DMath.cos(spineAng) * mLen * 0.45,
+      yA - DMath.sin(spineAng) * mLen * 0.45,
+      xB + DMath.cos(spineAng + bend) * mLen * 0.55,
+      yB + DMath.sin(spineAng + bend) * mLen * 0.55,
       (rng() < 0.5 ? -1 : 1) * (0.14 + rng() * 0.16),
       (0.038 + rng() * 0.016) * scale,
       0.38 + rng() * 0.1
@@ -88,8 +89,8 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
     for (let s = 0; s < 2; s++) {
       const sAng = spineAng + (s === 0 ? 0.3 : Math.PI + 0.3) + (rng() - 0.5) * 0.9;
       const sDist = (0.25 + rng() * 0.07) * scale;
-      const sx = Math.max(0.16, Math.min(0.84, cx + Math.cos(sAng) * sDist));
-      const sy = Math.max(0.17, Math.min(0.83, cy + Math.sin(sAng) * sDist));
+      const sx = Math.max(0.16, Math.min(0.84, cx + DMath.cos(sAng) * sDist));
+      const sy = Math.max(0.17, Math.min(0.83, cy + DMath.sin(sAng) * sDist));
       const sr = (0.036 + rng() * 0.024) * scale;
       pushLobe(sx, sy, sr * (1.45 + rng() * 0.5), sr * (0.5 + rng() * 0.22), sAng + Math.PI * 0.45, 0.84);
     }
@@ -99,10 +100,10 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
   if (numCont === 2) {
     const midX = (centers[0].x + centers[1].x) * 0.5;
     const midY = (centers[0].y + centers[1].y) * 0.5;
-    const perp = Math.atan2(centers[1].y - centers[0].y, centers[1].x - centers[0].x) + Math.PI * 0.5;
+    const perp = DMath.atan2(centers[1].y - centers[0].y, centers[1].x - centers[0].x) + Math.PI * 0.5;
     pushKinked({
-      x: midX - Math.cos(perp) * 0.34,
-      y: midY - Math.sin(perp) * 0.3,
+      x: midX - DMath.cos(perp) * 0.34,
+      y: midY - DMath.sin(perp) * 0.3,
       angle: perp + (rng() - 0.5) * 0.25,
       length: 0.66,
       segments: 3,
@@ -114,7 +115,7 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
     for (let c = 0; c < 3; c++) {
       const a = centers[c];
       const b = centers[(c + 1) % 3];
-      const dir = Math.atan2((a.y + b.y) * 0.5 - 0.5, (a.x + b.x) * 0.5 - 0.5);
+      const dir = DMath.atan2((a.y + b.y) * 0.5 - 0.5, (a.x + b.x) * 0.5 - 0.5);
       pushKinked({
         x: 0.5,
         y: 0.5,
@@ -131,8 +132,8 @@ function buildContinentsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushT
 
 function buildPangeaPrimitives(aspect, rng, pushLobe, pushMountainArc, pushTrench, pushKinked) {
   const tilt = (rng() - 0.5) * 0.55;
-  const cosT = Math.cos(tilt);
-  const sinT = Math.sin(tilt);
+  const cosT = DMath.cos(tilt);
+  const sinT = DMath.sin(tilt);
   const rot = (u, v) => [0.5 + u * cosT - v * sinT, 0.5 + u * sinT + v * cosT];
 
   // Sweeping asymmetrical supercontinent craton + regional sub-plates
@@ -159,12 +160,12 @@ function buildPangeaPrimitives(aspect, rng, pushLobe, pushMountainArc, pushTrenc
   // Grand signature Tethys / Mediterranean gulf carving deeply into one side of Pangaea
   const tethysSide = rng() < 0.5 ? 1 : -1;
   const tethysAng = tilt + (tethysSide > 0 ? 0.12 : Math.PI + 0.12) + (rng() - 0.5) * 0.45;
-  const tx = 0.5 + Math.cos(tethysAng) * 0.41;
-  const ty = 0.5 + Math.sin(tethysAng) * 0.34;
+  const tx = 0.5 + DMath.cos(tethysAng) * 0.41;
+  const ty = 0.5 + DMath.sin(tethysAng) * 0.34;
   pushKinked({
     x: tx,
     y: ty,
-    angle: Math.atan2(0.5 - ty, 0.5 - tx) + (rng() - 0.5) * 0.28,
+    angle: DMath.atan2(0.5 - ty, 0.5 - tx) + (rng() - 0.5) * 0.28,
     length: 0.32 + rng() * 0.07,
     segments: 3,
     width: 0.048 + rng() * 0.014,
@@ -175,12 +176,12 @@ function buildPangeaPrimitives(aspect, rng, pushLobe, pushMountainArc, pushTrenc
   // 4 secondary coastal bays and estuaries around the supercontinent rim
   for (let g = 0; g < 4; g++) {
     const gAng = tethysAng + 1.1 + (g / 4) * (Math.PI * 2 - 1.6) + (rng() - 0.5) * 0.32;
-    const gx = 0.5 + Math.cos(gAng) * (0.37 + rng() * 0.05);
-    const gy = 0.5 + Math.sin(gAng) * (0.31 + rng() * 0.05);
+    const gx = 0.5 + DMath.cos(gAng) * (0.37 + rng() * 0.05);
+    const gy = 0.5 + DMath.sin(gAng) * (0.31 + rng() * 0.05);
     pushKinked({
       x: gx,
       y: gy,
-      angle: Math.atan2(0.5 - gy, 0.5 - gx) + (rng() - 0.5) * 0.42,
+      angle: DMath.atan2(0.5 - gy, 0.5 - gx) + (rng() - 0.5) * 0.42,
       length: 0.14 + rng() * 0.08,
       segments: 2,
       width: 0.026 + rng() * 0.013,
@@ -193,8 +194,8 @@ function buildPangeaPrimitives(aspect, rng, pushLobe, pushMountainArc, pushTrenc
   for (let s = 0; s < 5; s++) {
     const ang = (s / 5) * Math.PI * 2 + rng() * 0.55;
     const dist = 0.34 + rng() * 0.06;
-    const sx = Math.max(0.15, Math.min(0.85, 0.5 + Math.cos(ang) * dist * 1.05));
-    const sy = Math.max(0.16, Math.min(0.84, 0.5 + Math.sin(ang) * dist * 0.83));
+    const sx = Math.max(0.15, Math.min(0.85, 0.5 + DMath.cos(ang) * dist * 1.05));
+    const sy = Math.max(0.16, Math.min(0.84, 0.5 + DMath.sin(ang) * dist * 0.83));
     const sr = 0.028 + rng() * 0.022;
     pushLobe(sx, sy, sr * (1.55 + rng() * 0.55), sr * (0.45 + rng() * 0.22), ang + Math.PI * 0.5 + (rng() - 0.5) * 0.4, 0.84);
   }
@@ -222,8 +223,8 @@ export function buildTectonicPrimitives(archetype, aspect, rng, spread = 1) {
   const pushLobe = (x, y, baseRx, baseRy, angle, strength) => {
     const rx = baseRx * spread;
     const ry = baseRy * spread;
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
+    const cosA = DMath.cos(angle);
+    const sinA = DMath.sin(angle);
     const rBound = Math.max(rx, ry) * 1.18;
     lobes.push({
       x, y, invRx: 1 / rx, invRy: 1 / ry, cosA, sinA, strength,
@@ -264,8 +265,8 @@ export function buildTectonicPrimitives(archetype, aspect, rng, spread = 1) {
       const t1 = (s + 1) / cfg.segments;
       const w0 = cfg.width * (1.0 - t0 * 0.56);
       const w1 = cfg.width * (1.0 - t1 * 0.56);
-      const nx = cx + Math.cos(dir) * segLen;
-      const ny = cy + Math.sin(dir) * segLen;
+      const nx = cx + DMath.cos(dir) * segLen;
+      const ny = cy + DMath.sin(dir) * segLen;
       pushTrench(cx, cy, nx, ny, w0 * 0.3, w0 * 1.15, w1 * 0.24, w1 * 1.04, cfg.depth * (1 - t0 * 0.14));
       if (branches > 0 && s < cfg.segments - 1 && (s > 0 || rng() < 0.72)) {
         const bAng = dir + (rng() < 0.5 ? -1 : 1) * (0.58 + rng() * 0.55);
@@ -274,7 +275,7 @@ export function buildTectonicPrimitives(archetype, aspect, rng, spread = 1) {
         const bx1 = cx + (nx - cx) * frac;
         const by1 = cy + (ny - cy) * frac;
         const bw = w1 * (0.72 + rng() * 0.2);
-        pushTrench(bx1, by1, bx1 + Math.cos(bAng) * bLen, by1 + Math.sin(bAng) * bLen, bw * 0.28, bw * 1.08, bw * 0.2, bw * 0.85, cfg.depth * 0.9);
+        pushTrench(bx1, by1, bx1 + DMath.cos(bAng) * bLen, by1 + DMath.sin(bAng) * bLen, bw * 0.28, bw * 1.08, bw * 0.2, bw * 0.85, cfg.depth * 0.9);
         branches--;
       }
       cx = nx;

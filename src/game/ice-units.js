@@ -1,11 +1,12 @@
 /**
  * Rôle : Sort des unités quand la mer gèle ou dégèle : navires pris ou déroutés, colonnes et vagues surprises par la débâcle, nations sans terre.
  * Exports : settleUnitsOnIceChange.
- * Dépendances : config/seasons.js, config/terrain.js, core/format.js, enclaves.js, contingent-endpoints.js, naval-arrival.js.
+ * Dépendances : config/seasons.js, config/terrain.js, core/format.js, enclaves.js, contingent-endpoints.js, naval-arrival.js, det-math.js.
  */
 
 import { SEA_ICE } from '../config/seasons.js';
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { isWaterTile } from './contingent-endpoints.js';
 import { handleElimination } from './enclaves.js';
@@ -26,7 +27,7 @@ function routeHitsIce(map, ship) {
   let ay = ship.y;
   for (let i = ship.segIdx + 1; i < ship.path.length; i++) {
     const b = ship.path[i];
-    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - ax, b.y - ay)));
+    const steps = Math.max(1, Math.ceil(DMath.hypot(b.x - ax, b.y - ay)));
     for (let s = 1; s <= steps; s++) {
       const idx = tileAt(map, ax + ((b.x - ax) * s) / steps, ay + ((b.y - ay) * s) / steps);
       if (map.terrain[idx] === TERRAIN.SEA_ICE) return true;
@@ -162,7 +163,7 @@ function dropLandlessEntities(state, toast) {
     handleElimination(state, ent, null);
     if (!toast) continue;
     if (ent.isPlayer) toast('Vos dernières terres ont sombré avec la banquise', { icon: 'danger', tone: 'danger' });
-    else if (ent.type === 'nation') toast(`${ent.name} a disparu avec la banquise`, { logOnly: true, scope: 'world' });
+    else if (ent.type !== 'bot') toast(`${ent.name} a disparu avec la banquise`, { logOnly: true, scope: 'world' });
   }
 }
 

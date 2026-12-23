@@ -39,13 +39,13 @@ function drift(state, observerId, targetId) {
 function intelError(state, observer, target) {
   if (observer.id === target.id || areAllied(state.diplomacy, observer.id, target.id)) return 0;
   if (!state.rules.intel) {
-    if (observer.isPlayer) return 0;
+    if (observer.isHuman) return 0;
     return observer.type === 'bot' ? TRIBE_ESTIMATE_ERROR : getAIProfile(state, observer).estimateError;
   }
   const { intel } = state.diplomacy;
   const base = areBordering(intel, observer.id, target.id) ? INTEL_ERROR.neighbor : INTEL_ERROR.far;
   const error = Math.min(base, reportedError(intel, observer.id, target.id, state.elapsedSeconds));
-  return observer.isPlayer ? error : error * INTEL_AI_SKILL[getAIProfile(state, observer).id];
+  return observer.isHuman ? error : error * INTEL_AI_SKILL[getAIProfile(state, observer).id];
 }
 
 /** Force de la cible (armée ou vague en marche) telle que l'observateur la juge : la même opinion sert à toutes ses décisions. */

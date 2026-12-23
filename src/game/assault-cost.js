@@ -1,11 +1,12 @@
 /**
  * Rôle : Coût de prise d'une case ennemie et pertes de son défenseur, communs aux offensives terrestres et aux débarquements.
  * Exports : assaultTile, repelledAssaultLoss.
- * Dépendances : src/config/diplomacy.js, src/config/factions.js.
+ * Dépendances : src/config/diplomacy.js, src/config/factions.js, det-math.js.
  */
 
 import { WAR_FATIGUE_DEFENSE } from '../config/diplomacy.js';
 import { TRIBE_VIGOR } from '../config/factions.js';
+import * as DMath from '../core/det-math.js';
 
 // Densité de garnison au-delà de laquelle une case n'est plus mieux défendue
 const DENSITY_FACTOR_MAX = 3.8;
@@ -25,7 +26,7 @@ export function assaultTile(state, defender, terrainDef, moveCost, costMult) {
     tileCost: (1.45 * moveCost + densityFactor * garrisonFactor * 1.15 * terrainDef * resolve) * costMult,
     defenderLoss: Math.min(
       defender.troops,
-      (0.65 + densityFactor * garrisonFactor * 0.85) / Math.max(0.85, Math.pow(terrainDef, 0.6))
+      (0.65 + densityFactor * garrisonFactor * 0.85) / Math.max(0.85, DMath.pow(terrainDef, 0.6))
     ),
   };
 }

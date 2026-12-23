@@ -19,7 +19,7 @@ export function createDiplomacyState() {
     helpGainByConflict: new Map(),
     defenseCalls: new Map(),
     aidCooldowns: new Map(),
-    playerBetrayers: new Map(),
+    playerBetrayers: new Map(), // affichage : ceux qui ont trahi le joueur de cet écran
     contingents: [],
     emissaries: [], // dont les espions (kind 'spy')
     intel: createIntelState(),
@@ -173,9 +173,11 @@ export function getActiveBetrayalTruceIds(state) {
   return out;
 }
 
+/** Offres adressées au joueur de cet écran : celles des autres humains ne le regardent pas. */
 export function getPendingDiplomacyOffers(state) {
   const now = state.elapsedSeconds;
-  return state.diplomacy.offers.map((o) => {
+  const playerId = state.player ? state.player.id : 0;
+  return state.diplomacy.offers.filter((o) => o.toId === playerId).map((o) => {
     const from = state.getEntity(o.fromId);
     const alliance = getAlliance(state.diplomacy, o.fromId, o.toId);
     return {

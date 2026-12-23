@@ -24,13 +24,18 @@ export function initTitleScreen({
   dom,
   app,
   engine,
-  matchStart,
+  openMatch,
   requestMapBuild,
   playPendingMap,
-  syncUIState,
-  updateHudMetrics,
+  multiplayer,
 }) {
   let lastSeedWidthCh = 0;
+
+  // Après chaque réglage : mémorisé pour la prochaine visite, partagé si l'on tient un salon
+  function persist() {
+    if (!app.isConfigBorrowed) saveMenuSettings(app.config);
+    multiplayer.shareSetup();
+  }
 
   function syncSeedInputWidth() {
     const len = Math.max(3, Math.min(18, dom.seedInput.value.length || 3));
@@ -65,6 +70,7 @@ export function initTitleScreen({
     dom.seedInput.value = next;
     syncSeedInputWidth();
     app.config.seed = next;
+    multiplayer.shareSetup();
     requestMapBuild('MENU', true);
   }
 
@@ -117,8 +123,9 @@ export function initTitleScreen({
       btn.title = preset.label;
       btn.addEventListener('click', (e) => {
         app.config.playerColor = preset.id;
-        saveMenuSettings(app.config);
+        persist();
         engine.setPlayerColor(preset.id);
+        multiplayer.onColorPicked();
         syncPlayerColorUI();
         if (e.detail > 0) btn.blur();
       });
@@ -144,17 +151,23 @@ export function initTitleScreen({
     dom,
     app,
     onChange: (previous) => {
-      saveMenuSettings(app.config);
+      persist();
       updateDifficultyHint();
       if (!shapesSameMap(previous, app.config.rules)) requestMapBuild('MENU', true);
     },
   });
 
+  let syncTabs = null;
   dom.atlasTabGroups.forEach((group) => {
-    group.querySelectorAll('.atlas-tab').forEach((b) => {
+    const markActive = () => group.querySelectorAll('.atlas-tab').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.value === app.config.archetype);
     });
+    markActive();
     const pill = attachSlidingPill(group, { itemSelector: '.atlas-tab', pillClass: 'atlas-tab-pill' });
+    syncTabs = () => {
+      markActive();
+      pill.sync();
+    };
 
     group.addEventListener('click', (e) => {
       const btn = e.target.closest('.atlas-tab');
@@ -163,7 +176,7 @@ export function initTitleScreen({
       btn.classList.add('is-active');
       pill.sync();
       app.config.archetype = btn.dataset.value;
-      saveMenuSettings(app.config);
+      persist();
       requestMapBuild('MENU', true);
     });
   });
@@ -171,7 +184,7 @@ export function initTitleScreen({
   dom.btnCycleSize.addEventListener('click', () => {
     const idx = SIZE_ORDER.indexOf(app.config.size);
     app.config.size = SIZE_ORDER[(idx + 1) % SIZE_ORDER.length];
-    saveMenuSettings(app.config);
+    persist();
     updateDifficultyHint();
     matchSettings.sync();
     requestMapBuild('MENU', true);
@@ -180,7 +193,7 @@ export function initTitleScreen({
   dom.btnCycleDiff.addEventListener('click', () => {
     const idx = DIFF_ORDER.indexOf(app.config.difficulty);
     app.config.difficulty = DIFF_ORDER[(idx + 1) % DIFF_ORDER.length];
-    saveMenuSettings(app.config);
+    persist();
     updateDifficultyHint();
     engine.setDifficulty(app.config.difficulty);
   });
@@ -198,6 +211,7 @@ export function initTitleScreen({
       dom.seedInput.blur();
       if (nextSeed !== app.config.seed) {
         app.config.seed = nextSeed;
+        multiplayer.shareSetup();
         requestMapBuild('MENU', true);
       }
     } else if (e.key === 'Escape') {
@@ -220,21 +234,28 @@ export function initTitleScreen({
   });
 
   dom.btnPlay.addEventListener('click', () => {
+    if (multiplayer.handlePlay()) {
+      matchSettings.close();
+      return;
+    }
     if (playPendingMap()) {
       matchSettings.close();
       return;
     }
     if (!engine.map) return;
     matchSettings.close();
-    engine.sizeKey = app.config.size;
-    engine.rules = app.config.rules;
-    engine.setDifficulty(app.config.difficulty);
-    engine.setPlayerColor(app.config.playerColor);
-    engine.setState('SPAWN');
-    matchStart.openSpawn();
-    syncUIState();
-    updateHudMetrics();
+    openMatch();
   });
 
-  return { syncSeedInputWidth, updateDifficultyHint };
+  /** Menu remis d'accord avec app.config, changé par quelqu'un d'autre (hôte d'un salon). */
+  function syncFromConfig() {
+    dom.seedInput.value = app.config.seed;
+    syncSeedInputWidth();
+    updateDifficultyHint();
+    syncPlayerColorUI();
+    syncTabs();
+    matchSettings.sync();
+  }
+
+  return { syncFromConfig, closeSettings: matchSettings.close, syncSeedInputWidth, updateDifficultyHint };
 }

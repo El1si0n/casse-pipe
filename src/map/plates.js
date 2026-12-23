@@ -1,9 +1,10 @@
 /**
  * Rôle : Plaques tectoniques : graines de Voronoï, vitesses, nature continentale/océanique, relief né de chaque type de frontière (fosses et dorsales comprises), sur un choix de lignes.
  * Exports : PLATE_PROFILES, buildPlates, assignPlates, markContinentalPlates, computePlateBoundaryRelief.
- * Dépendances : src/core/noise.js. PRNG propre aux plaques : le rng() de la carte n'est pas consommé.
+ * Dépendances : src/core/noise.js, det-math.js. PRNG propre aux plaques : le rng() de la carte n'est pas consommé.
  */
 
+import * as DMath from '../core/det-math.js';
 import { createRng, smoothstep } from '../core/noise.js';
 
 // count : nombre de plaques ; oldBelt : poids des vieux massifs érodés hérités des arcs de l'archétype
@@ -18,7 +19,7 @@ const CONTINENTAL_LAND_SHARE = 0.3;
 
 // Gaussienne à support borné : pas de traîne qui soulève ou abaisse de larges zones côtières
 function gauss(x, w) {
-  const g = Math.exp(-(x * x) / (w * w));
+  const g = DMath.exp(-(x * x) / (w * w));
   return g > 0.08 ? (g - 0.08) / 0.92 : 0;
 }
 
@@ -35,7 +36,7 @@ export function buildPlates(seedNum, archetype, aspect) {
       const y = (r + 0.5 + (rng() - 0.5) * 0.85) / rows;
       const ang = rng() * Math.PI * 2;
       const speed = 0.35 + rng() * 0.65;
-      plates.push({ x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, continental: false });
+      plates.push({ x, y, vx: DMath.cos(ang) * speed, vy: DMath.sin(ang) * speed, continental: false });
     }
   }
   return plates;
@@ -76,7 +77,7 @@ export function assignPlates({ hw, hh, width, height, aspect, plates, halfWarpX,
       }
       const a = plates[best];
       const b = plates[second];
-      const sep = Math.hypot(b.x - a.x, b.y - a.y) || 1e-6;
+      const sep = DMath.hypot(b.x - a.x, b.y - a.y) || 1e-6;
       plateId[idx] = best;
       otherId[idx] = second;
       boundaryDist[idx] = (d2 - d1) / (2 * sep);
@@ -126,7 +127,7 @@ export function computePlateBoundaryRelief({
       const Q = plates[q];
       const d = boundaryDist[idx];
       if (d > 0.3) continue;
-      const sep = Math.hypot(Q.x - P.x, Q.y - P.y) || 1e-6;
+      const sep = DMath.hypot(Q.x - P.x, Q.y - P.y) || 1e-6;
       const nX = (Q.x - P.x) / sep;
       const nY = (Q.y - P.y) / sep;
       const rvx = P.vx - Q.vx;

@@ -1,11 +1,12 @@
 /**
  * Rôle : Champ continu (demi-résolution) de la largeur du plateau continental et de l'activité des marges, lu par la bathymétrie.
  * Exports : buildShelfField.
- * Dépendances : src/config/constants.js, src/config/ocean.js, src/core/noise.js.
+ * Dépendances : src/config/constants.js, src/config/ocean.js, src/core/noise.js, det-math.js.
  */
 
 import { DX4, DY4, SEA_LEVEL } from '../config/constants.js';
 import { BATHY } from '../config/ocean.js';
+import * as DMath from '../core/det-math.js';
 import { smoothstep } from '../core/noise.js';
 
 // Rayon et passes du flou qui étale la largeur de chaque côte vers le large (en cases demi-résolution)
@@ -95,7 +96,7 @@ export function buildShelfField(ctx) {
       if (!land[idx] || (land[idx - 1] && land[idx + 1] && land[idx - hw] && land[idx + hw])) continue;
       const gx = landBlur[idx + 1] - landBlur[idx - 1];
       const gy = landBlur[idx + hw] - landBlur[idx - hw];
-      const len = Math.hypot(gx, gy);
+      const len = DMath.hypot(gx, gy);
       const plate = plates[ids[idx]];
       let active = 0.6;
       let shelf = BATHY.shelfOceanic;

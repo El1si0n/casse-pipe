@@ -1,18 +1,19 @@
 /**
  * Rôle : Trêves négociées : bilan de guerre par paire, évaluation réaliste d'une demande, verdict à l'arrivée de l'émissaire et signature.
  * Exports : recordWarAction, decayWarLedgers, isTruceContext, evaluateTruceAcceptance, inspectPlayerTruce, resolveTruceArrival, signTruce, respondToTruceOffer.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, ai-profiles.js, diplomacy.js, intel.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, ai-profiles.js, diplomacy.js, intel.js, det-math.js.
  */
 
 import {
   REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_DURATION, TRUCE_LEDGER_HALFLIFE, TRUCE_TEMPERS, TRUCE_WAR_MEMORY, WAR_FATIGUE_PEACE,
 } from '../config/diplomacy.js';
+import * as DMath from '../core/det-math.js';
 import {
   adjustRelation, areAllied, dirKey, findEmissary, getRelation, getTruce, getWarLedger,
   hasPendingEmissary, isDiplomaticNation, isTraitor, pairKey,
 } from '../state/diplomacy-store.js';
 import { AI_ARCHETYPES } from './ai-profiles.js';
-import { cancelResidualHostilities, isActivelyAtWar, pushPlayerOffer } from './diplomacy.js';
+import { cancelResidualHostilities, isActivelyAtWar, pushHumanOffer } from './diplomacy.js';
 import { knownTroops } from './intel.js';
 
 const LEDGER_FORGET = 90;
@@ -44,7 +45,7 @@ export function recordWarAction(state, attacker, defender, mode) {
 export function decayWarLedgers(state) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
-  const factor = Math.pow(0.5, 1 / TRUCE_LEDGER_HALFLIFE);
+  const factor = DMath.pow(0.5, 1 / TRUCE_LEDGER_HALFLIFE);
   for (const [key, ledger] of dip.warLedger.entries()) {
     if (ledger.lastAt < now - LEDGER_FORGET) {
       dip.warLedger.delete(key);
@@ -87,6 +88,9 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
   if (badFaith) {
     return { chance: 0, wish: 0, score: -999, label: 'Refus', reason: `${target.name} refuse la trêve : vous attaquez pendant les pourparlers` };
   }
+
+  // Entre humains, rien ne se calcule : l'autre joueur lira la demande et décidera
+  if (proposer.isHuman && target.isHuman) return { chance: 1, wish: 1, score: 0, label: 'À son choix', reason: '' };
 
   const factors = [];
   const add = (value, reason) => factors.push({ value, reason });
@@ -190,12 +194,12 @@ function refuseTruce(state, proposer, target, cooldown) {
 }
 
 /**
- * Verdict à l'arrivée de l'émissaire, sur la situation du moment : le joueur ciblé reçoit une carte de décision,
+ * Verdict à l'arrivée de l'émissaire, sur la situation du moment : un humain ciblé reçoit une carte de décision,
  * une IA tire au sort selon sa propre lecture de la guerre.
  */
 export function resolveTruceArrival(state, emissary, from, to, toast) {
-  if (to.isPlayer) {
-    if (isTruceContext(state, from, to)) pushPlayerOffer(state, from, 'truce', toast);
+  if (to.isHuman) {
+    if (isTruceContext(state, from, to)) pushHumanOffer(state, from, to, 'truce', toast);
     return;
   }
   const evalRes = evaluateTruceAcceptance(state, from, to, Boolean(emissary.badFaith));
@@ -207,25 +211,24 @@ export function resolveTruceArrival(state, emissary, from, to, toast) {
   if (from.isPlayer && toast) toast(evalRes.reason, { icon: 'betrayal', tone: 'danger' });
 }
 
-export function respondToTruceOffer(state, offerId, accepted, toast) {
+/** Réponse d'un humain à une demande de trêve qui lui est adressée. */
+export function respondToTruceOffer(state, offer, accepted, toast) {
   const dip = state.diplomacy;
-  const idx = dip.offers.findIndex((o) => o.id === offerId);
-  if (idx === -1) return false;
-  const offer = dip.offers[idx];
-  dip.offers.splice(idx, 1);
+  dip.offers.splice(dip.offers.indexOf(offer), 1);
   const fromEnt = state.getEntity(offer.fromId);
-  const player = state.player;
-  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(player)) return false;
+  const human = state.getEntity(offer.toId);
+  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(human)) return false;
 
   if (!accepted) {
-    refuseTruce(state, fromEnt, player, TRUCE_COOLDOWN);
-    if (toast) toast(`Demande de trêve de ${fromEnt.name} refusée`, { logOnly: true });
+    refuseTruce(state, fromEnt, human, TRUCE_COOLDOWN);
+    if (toast && human.isPlayer) toast(`Demande de trêve de ${fromEnt.name} refusée`, { logOnly: true });
+    else if (toast && fromEnt.isPlayer) toast(`${human.name} a décliné la trêve`, { icon: 'betrayal', tone: 'danger' });
     return true;
   }
-  if (!isTruceContext(state, fromEnt, player)) {
-    if (toast) toast(`Trêve avec ${fromEnt.name} sans objet`, { tone: 'warning', feedback: true });
+  if (!isTruceContext(state, fromEnt, human)) {
+    if (toast && human.isPlayer) toast(`Trêve avec ${fromEnt.name} sans objet`, { tone: 'warning', feedback: true });
     return false;
   }
-  signTruce(state, fromEnt, player, toast);
+  signTruce(state, fromEnt, human, toast);
   return true;
 }

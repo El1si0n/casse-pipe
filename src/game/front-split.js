@@ -1,8 +1,10 @@
 /**
  * Rôle : Partage d'un front continu en parts de longueur raisonnable, en conservant les parts déjà connues (hystérésis).
  * Exports : partitionFront.
- * Dépendances : aucune (fonctions pures appelées par front-sectors.js).
+ * Dépendances : src/core/det-math.js (fonctions pures appelées par front-sectors.js).
  */
+
+import * as DMath from '../core/det-math.js';
 
 // Étendue maximale (en tuiles) d'un front nouveau avant d'être scindé en deux fronts logiques
 const FRONT_MAX_SPAN = 40;
@@ -42,9 +44,9 @@ function splitLongFront(pts, maxSpan, out = [], depth = 0) {
   }
 
   // Axe principal (vecteur propre dominant de la covariance 2x2)
-  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
-  const ax = Math.cos(theta);
-  const ay = Math.sin(theta);
+  const theta = 0.5 * DMath.atan2(2 * sxy, sxx - syy);
+  const ax = DMath.cos(theta);
+  const ay = DMath.sin(theta);
 
   let lo = Infinity;
   let hi = -Infinity;
@@ -77,7 +79,7 @@ function splitLongFront(pts, maxSpan, out = [], depth = 0) {
 function nearestDistSq(pts, x, y) {
   let best = Infinity;
   for (let i = 0; i < pts.length; i++) {
-    const d2 = (pts[i].x - x) ** 2 + (pts[i].y - y) ** 2;
+    const d2 = DMath.sq(pts[i].x - x) + DMath.sq(pts[i].y - y);
     if (d2 < best) best = d2;
   }
   return best;
@@ -96,7 +98,7 @@ function jointSpan(a, b) {
       if (pts[i].y > y1) y1 = pts[i].y;
     }
   }
-  return Math.hypot(x1 - x0, y1 - y0);
+  return DMath.hypot(x1 - x0, y1 - y0);
 }
 
 // Chaque point rejoint le repère le plus proche ; un repère presque vide est abandonné à ses voisins
@@ -108,7 +110,7 @@ function shareByAnchors(pts, anchors) {
       let best = parts[0];
       let bestD2 = Infinity;
       for (let k = 0; k < parts.length; k++) {
-        const d2 = (pts[i].x - parts[k].x) ** 2 + (pts[i].y - parts[k].y) ** 2;
+        const d2 = DMath.sq(pts[i].x - parts[k].x) + DMath.sq(pts[i].y - parts[k].y);
         if (d2 < bestD2) { bestD2 = d2; best = parts[k]; }
       }
       best.pts.push(pts[i]);

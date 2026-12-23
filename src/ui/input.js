@@ -1,7 +1,7 @@
 /**
  * Rôle : Gestion des entrées souris (dont suivi menu et appui long sur pastille de front), molette, menu contextuel, redimensionnement et clavier (dont Maj+V).
  * Exports : bindInputs, updateKeyboardPan.
- * Dépendances : src/config/constants.js (écouteurs DOM), match-start.js (reçu en paramètre).
+ * Dépendances : src/config/constants.js (écouteurs DOM).
  */
 
 import { ATTACK_RATIO_KEY_STEP, FRONT_STOP_HOLD_MS, SPEED_STEPS } from '../config/constants.js';
@@ -22,7 +22,7 @@ function isMenuView(app, engine) {
   return engine.state === 'MENU' || app.outcomeOpen;
 }
 
-export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud, popovers, contextMenu, resizeCanvas, newMapKey, onToggleMute }) {
+export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, contextMenu, resizeCanvas, newMapKey, onToggleMute }) {
   const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   function resetMenuLook() {
@@ -75,7 +75,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
   function playClick(x, y) {
     const world = camera.screenToWorld(x, y, app.viewport.width, app.viewport.height);
     if (engine.recallPlayerUnitAt(world.x + 0.5, world.y + 0.5)) return;
-    if (engine.launchExpansion(world.x, world.y)) hud.updateHudMetrics();
+    engine.launchExpansion(world.x, world.y);
   }
 
   dom.canvas.addEventListener('pointerdown', (e) => {
@@ -94,10 +94,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
             t0,
             timer: setTimeout(() => {
               app.pillHold = null;
-              if (engine.stopPlayerFront(pill.waveIds)) {
-                engine.toast('Offensive arrêtée', { tone: 'neutral', feedback: true });
-                hud.updateHudMetrics();
-              }
+              engine.stopPlayerFront(pill.waveIds);
             }, FRONT_STOP_HOLD_MS),
           };
           try {
@@ -149,11 +146,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
 
     const world = camera.screenToWorld(e.clientX, e.clientY, app.viewport.width, app.viewport.height);
     if (engine.state === 'SPAWN') {
-      if (engine.spawnAt(world.x, world.y)) {
-        matchStart.flyToCapital();
-        hud.syncUIState();
-        hud.updateHudMetrics();
-      }
+      engine.spawnAt(world.x, world.y);
     } else if (engine.state === 'PLAYING') {
       playClick(e.clientX, e.clientY);
     }
@@ -190,7 +183,8 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
   );
 
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement === dom.seedInput) return;
+    // Saisie d'un texte (graine, nom, code de salon) : les lettres ne sont pas des raccourcis
+    if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
 
     const key = e.key.toLowerCase();
     app.keysPressed.add(key);
@@ -204,7 +198,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
     if (e.code === 'Space') {
       e.preventDefault();
       if (engine.state === 'PLAYING') {
-        engine.paused = !engine.paused;
+        engine.requestPace({ paused: !engine.paused });
         hud.syncUIState();
       }
     } else if (key === 'v' && e.shiftKey && engine.state !== 'MENU') {
@@ -228,7 +222,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
         dom.btnIngameMenu.click();
       }
     } else if (key === 'p' && engine.state === 'PLAYING') {
-      engine.paused = !engine.paused;
+      engine.requestPace({ paused: !engine.paused });
       hud.syncUIState();
     } else if (key === 'm' && !e.repeat && onToggleMute) {
       onToggleMute();
@@ -241,13 +235,13 @@ export function bindInputs({ dom, app, engine, renderer, camera, matchStart, hud
     } else if (key === 'y' && engine.state === 'PLAYING') {
       hud.setAttackRatio(engine.attackRatio + ATTACK_RATIO_KEY_STEP);
     } else if (engine.state === 'PLAYING' && (e.code === 'Digit1' || e.code === 'Numpad1')) {
-      engine.speed = SPEED_STEPS[0];
+      engine.requestPace({ speed: SPEED_STEPS[0] });
       hud.syncUIState();
     } else if (engine.state === 'PLAYING' && (e.code === 'Digit2' || e.code === 'Numpad2')) {
-      engine.speed = SPEED_STEPS[1];
+      engine.requestPace({ speed: SPEED_STEPS[1] });
       hud.syncUIState();
     } else if (engine.state === 'PLAYING' && (e.code === 'Digit3' || e.code === 'Numpad3')) {
-      engine.speed = SPEED_STEPS[2];
+      engine.requestPace({ speed: SPEED_STEPS[2] });
       hud.syncUIState();
     }
   });

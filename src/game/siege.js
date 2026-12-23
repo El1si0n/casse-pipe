@@ -64,8 +64,8 @@ function announceSiege(ent, besieger, toast) {
     toast(`${besieger.name} vous encercle : plus aucun renfort, vos troupes s’épuisent`, {
       icon: 'danger', tone: 'danger', group: `siege:${besieger.id}`, focus: { entityId: besieger.id, x: ent.labelX, y: ent.labelY },
     });
-  } else if (besieger.isPlayer && ent.type === 'nation') {
-    toast(`${ent.name} est encerclée : ses troupes s’épuisent`, { logOnly: true });
+  } else if (besieger.isPlayer && ent.type !== 'bot') {
+    toast(`${ent.name} est ${ent.isHuman ? 'encerclé' : 'encerclée'} : ses troupes s’épuisent`, { logOnly: true });
   }
 }
 

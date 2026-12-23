@@ -4,8 +4,8 @@
 
 **Jeu de conquête territoriale en temps réel, dans le navigateur, sur cartes procédurales.**
 
-[![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://el1si0n.github.io/casse-pipe/)
-![Version](https://img.shields.io/badge/version-0.10.43-f5f5f7?style=for-the-badge&labelColor=090c11)
+[![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://cassepipe.elision.dev/)
+![Version](https://img.shields.io/badge/version-0.10.48-f5f5f7?style=for-the-badge&labelColor=090c11)
 ![Stack](https://img.shields.io/badge/Vanilla%20JS-sans%20build-f5f5f7?style=for-the-badge&labelColor=090c11)
 
 </div>
@@ -26,11 +26,12 @@ Placez votre capitale, gérez votre croissance, exploitez le relief, lancez des 
 - **Guerre navale** : navires, têtes de pont, débarquements sur côte libre ou ennemie. La mer a ses périls : les fonds règlent la vitesse, et tempêtes et naufrages guettent navires, contingents et émissaires au large.
 - **Diplomatie** : émissaires escortés (3 % des troupes, de 40 à 600 hommes, rendus s'ils rentrent vivants), alliances, trêves, trahisons, contingents de renfort, devoir d'assistance entre alliés, relations dynamiques. L'émissaire remet sa demande puis revient au pays (un clic dessus le rappelle avant la remise, un second clic le renvoie), exposé à l'aller comme au retour aux interceptions, à l'usure du terrain, au front et à la mer.
 - **IA** à 3 difficultés et 4 tempéraments, qui lit le terrain : elle attaque par le secteur le plus praticable, contourne montagnes et grands fleuves (au besoin par la mer), s'étend vers les terres riches et riposte avec moins de troupes derrière une barrière naturelle. Comme un humain, elle se trompe parfois : environ 13 % des lectures en Calme, 7 % en Équilibrée et 3 % en Impitoyable (davantage chez les impulsifs, moins chez les prudents). En Calme, les nations attendent environ 6 minutes avant de s'attaquer entre elles, joueur compris, exigent un plus gros avantage et évitent de s'acharner à plusieurs sur la même cible.
+- **À plusieurs** : salons privés de 2 à 8 joueurs, ouverts et rejoints par un code de 5 caractères, avec nations et tribus de l'IA sur la même carte.
 - **Statistiques de fin de partie** : évolution, frise d'événements, bilan, rejeu de la graine.
 
 ## Jouer
 
-En ligne : **https://el1si0n.github.io/casse-pipe/**
+En ligne : **https://cassepipe.elision.dev/**
 
 En local, sans bundler ni Node.js :
 
@@ -39,6 +40,17 @@ python serveur.py
 ```
 
 Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat` lance le serveur et ouvre la page).
+
+### À plusieurs
+
+« À plusieurs » sur l'écran titre ouvre un salon et donne son code à partager. L'hôte règle la carte et lance la partie ; les invités voient ses réglages.
+
+- Chacun a 45 secondes pour poser sa capitale, sinon elle est placée au hasard. Il n'y a qu'un vainqueur.
+- En nombre automatique, chaque joueur en plus prend la place d'une nation.
+- L'hôte seul règle la pause et la vitesse, qui valent pour tous. S'il part, le joueur suivant le remplace.
+- Un joueur qui quitte la partie, ou perd sa connexion, laisse son pays à l'IA. Il ne peut pas encore y revenir.
+
+Chaque navigateur calcule toute la partie : seuls les ordres passent par le relais. En local, le salon se partage entre les onglets d'un même navigateur, sans relais en ligne.
 
 ## Règles clés
 
@@ -106,8 +118,8 @@ Avec le réglage « Effectifs étrangers : estimés », personne ne connaît les
 L'erreur des IA est multipliée par 1,3 en Calme et par 0,6 en Impitoyable.
 
 - **Émissaire** : reçu à la cour puis rentré vivant, il rapporte l'effectif du pays à ±5 %.
-- **Espion** (clic droit sur une nation) : 1 % des troupes, de 20 à 150 hommes, perdus une fois en place et rendus s'il est rappelé avant. Il doit atteindre le cœur du pays, avec 0,4 % de risque d'être démasqué par tuile traversée sur place, puis donne l'effectif exact. Démasqué par la nation visée, il coûte 14 points de relation. Un espion étranger reste invisible.
-- **Vieillissement** : un renseignement reste net 20 s, puis s'émousse et ne vaut plus rien après 90 s. Un ancien allié connaît donc encore vos forces au moment où il vous trahit.
+- **Espion** (clic droit sur une nation) : 1 % des troupes, de 20 à 150 hommes, rendus s'il rentre vivant. Il fait le même trajet qu'un émissaire, de votre frontière à celle du pays visé puis retour, avec une couleur un peu plus terne. À l'arrivée, il risque d'être démasqué et tué : 70 % en guerre (ou dans les 30 s après les derniers combats), 50 % si la relation est à -20 ou moins, 30 % sinon. L'effectif exact qu'il a relevé n'est connu qu'à son retour. Démasqué par la nation visée, il coûte 14 points de relation. Mêmes règles pour les IA. Un espion étranger reste invisible.
+- **Vieillissement** : un renseignement reste net 20 s (comptées depuis l'observation pour un espion), puis s'émousse et ne vaut plus rien après 90 s. Un ancien allié connaît donc encore vos forces au moment où il vous trahit.
 
 ### Cartes
 
@@ -216,9 +228,9 @@ Chaque IA a une seule opinion par adversaire, qui évolue lentement et sert à t
 
 Vanilla HTML, CSS et ES Modules, Canvas 2D, génération de carte dans des Web Workers, partagée entre les cœurs du processeur. Couches unidirectionnelles :
 
-`config` ← `core` ← `state` ← `map` / `game` ← `render` / `ui` ← `main.js`
+`config` ← `core` ← `state` ← `map` / `game` / `net` ← `render` / `ui` ← `main.js`
 
 ## Déploiement
 
-- **GitHub Pages** : publié depuis la branche `main` (racine), mis à jour à chaque push.
 - **Docker / Coolify** : `Dockerfile` (`nginx:alpine`) et `nginx.conf` fournis, port `80`, endpoint `/health`, `Cache-Control: no-cache` avec `ETag` sur `.html`, `.js` et `.css`. Dans Coolify, ressource de type dépôt, build pack **Dockerfile**, port exposé `80`.
+- **Relais du jeu à plusieurs (Cloudflare)** : le dossier `relais/` est un Worker avec un Durable Object par salon, déployé à part du site. Dans Cloudflare, créer un Worker nommé `relais-cassepipe` depuis ce dépôt, avec `relais` comme répertoire racine et `npx wrangler deploy` comme commande de déploiement. Le domaine et les sites autorisés sont dans `relais/wrangler.jsonc`, l'adresse utilisée par le jeu dans `src/config/network.js`.

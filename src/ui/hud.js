@@ -41,10 +41,22 @@ export function createHudController({
       dom.canvas.classList.add('is-dragging');
       return;
     }
-    if (engine.state === 'SPAWN' && app.hoverTile && engine.map) {
+    if (engine.state === 'SPAWN' && app.hoverTile && engine.map && !engine.player.alive) {
       const valid = engine.isValidSpawnTile(app.hoverTile.x, app.hoverTile.y);
       dom.canvas.classList.add(valid ? 'is-spawn-valid' : 'is-spawn-invalid');
     }
+  }
+
+  // À plusieurs, l'invite donne le temps restant, puis l'attente des autres une fois sa capitale posée
+  function syncSpawnPrompt() {
+    const p = engine.inspectPlacement();
+    let text = 'Choisissez un emplacement de départ';
+    if (p) {
+      if (p.founded) text = `En attente des autres joueurs · ${p.ready} / ${p.total}`;
+      text += ` · ${Math.ceil(p.remaining)} s`;
+    }
+    const label = dom.spawnPrompt.firstElementChild;
+    if (label.textContent !== text) label.textContent = text;
   }
 
   function syncUIState() {
@@ -57,6 +69,7 @@ export function createHudController({
     const inPlay = engine.state === 'PLAYING';
 
     dom.spawnPrompt.classList.toggle('is-hidden', !inSpawn);
+    if (inSpawn) syncSpawnPrompt();
     dom.matchControls.classList.toggle('is-hidden', !inPlay);
     dom.hudDock.classList.toggle('is-hidden', !inPlay || app.outcomeOpen);
     if (matchLog) {
@@ -82,6 +95,11 @@ export function createHudController({
     dom.btnSpeed.textContent = `${engine.speed}×`;
     dom.btnSpeed.classList.toggle('is-active', engine.speed !== 1);
     dom.btnSpeed.title = 'Vitesse : 0.5× / 1× / 2× (touches 1, 2, 3)';
+    // À plusieurs, la pause et la vitesse valent pour tous : l'hôte du salon les règle
+    dom.btnMenuNewmap.hidden = engine.isMultiplayer;
+    dom.btnMenuLobby.hidden = !engine.isMultiplayer || !engine.canSetPace;
+    dom.btnPause.disabled = dom.btnSpeed.disabled = !engine.canSetPace;
+    if (!engine.canSetPace) dom.btnPause.title = dom.btnSpeed.title = 'Réglé par l’hôte du salon';
 
     dom.viewToggleBtns.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.view === engine.viewMode);
@@ -253,6 +271,7 @@ export function createHudController({
     if (!engine.map) return;
     popovers.updateRankingUI();
     if (diplomacyUI) diplomacyUI.sync();
+    if (engine.state === 'SPAWN') syncSpawnPrompt();
     if (engine.state !== 'PLAYING' || !engine.player) return;
 
     const p = engine.player;
@@ -307,13 +326,13 @@ export function createHudController({
   }
 
   dom.btnPause.addEventListener('click', () => {
-    engine.paused = !engine.paused;
+    engine.requestPace({ paused: !engine.paused });
     syncUIState();
   });
 
   dom.btnSpeed.addEventListener('click', () => {
     const idx = SPEED_STEPS.indexOf(engine.speed);
-    engine.speed = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length];
+    engine.requestPace({ speed: SPEED_STEPS[(idx + 1) % SPEED_STEPS.length] });
     syncUIState();
   });
 

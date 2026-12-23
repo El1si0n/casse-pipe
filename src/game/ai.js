@@ -1,11 +1,12 @@
 /**
  * Rôle : Contrôleur décisionnel IA symétrique pour les nations à comportement humain (lecture du terrain, orchestration des tribus).
  * Exports : AIController.
- * Dépendances : diplomacy.js, factions.js, diplomacy-store.js, entity-store.js, ai-borders.js, ai-bot.js, ai-naval.js, ai-profiles.js, ai-terrain.js, diplomacy-ai.js, espionage.js, intel.js, orders.js, ships.js.
+ * Dépendances : diplomacy.js, factions.js, diplomacy-store.js, entity-store.js, ai-borders.js, ai-bot.js, ai-naval.js, ai-profiles.js, ai-terrain.js, diplomacy-ai.js, espionage.js, intel.js, orders.js, ships.js, det-math.js.
  */
 
 import { HEGEMON_LAND_SHARE } from '../config/diplomacy.js';
 import { AI_AGGRESSION } from '../config/factions.js';
+import * as DMath from '../core/det-math.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { getAIProfile } from '../state/entity-store.js';
 import {
@@ -46,7 +47,7 @@ export class AIController {
     const entities = state.entities;
     for (let i = 0; i < entities.length; i++) {
       const ent = entities[i];
-      if (!ent.alive || ent.isPlayer) continue;
+      if (!ent.alive || ent.isHuman) continue;
 
       if (ent.type === 'nation') {
         const profile = getAIProfile(state, ent);
@@ -108,7 +109,7 @@ export class AIController {
               const myCounter = nation.waves.find(
                 (w) =>
                   w.targetOwnerId === attacker.id &&
-                  Math.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
+                  DMath.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
               );
               // Derrière un fleuve ou une crête, le terrain fait une partie du travail : riposte plus économe
               const shield = terrainShield(state, nation.id, alert.x, alert.y, judgment);

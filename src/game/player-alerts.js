@@ -1,8 +1,10 @@
 /**
  * Rôle : Dépêches d'attaque adressées au joueur (nouvel agresseur et direction approximative du front).
  * Exports : updatePlayerAlerts.
- * Dépendances : aucune (lit GameState, player.incomingFrom et player.announcedAttacks).
+ * Dépendances : src/core/det-math.js (lit GameState, player.incomingFrom et player.announcedAttacks).
  */
+
+import * as DMath from '../core/det-math.js';
 
 const DIRECTIONS = [
   'à l’est',
@@ -21,8 +23,8 @@ function describeFront(player, x, y) {
   const spanY = Math.max(1, player.maxY - player.minY);
   const nx = (x - player.centerX) / spanX;
   const ny = (y - player.centerY) / spanY;
-  if (Math.hypot(nx, ny) < 0.12) return 'au cœur de votre territoire';
-  const sector = ((Math.round(Math.atan2(ny, nx) / (Math.PI / 4)) % 8) + 8) % 8;
+  if (DMath.hypot(nx, ny) < 0.12) return 'au cœur de votre territoire';
+  const sector = ((Math.round(DMath.atan2(ny, nx) / (Math.PI / 4)) % 8) + 8) % 8;
   return DIRECTIONS[sector];
 }
 

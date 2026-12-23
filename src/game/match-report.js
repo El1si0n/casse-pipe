@@ -64,7 +64,7 @@ export function sampleMatchRecord(state) {
 
   for (let i = 0; i < state.entities.length; i++) {
     const ent = state.entities[i];
-    if (ent.type !== 'nation') continue;
+    if (ent.type === 'bot' || ent.isPlayer) continue;
     let series = rec.nations.get(ent.id);
     if (!series) {
       series = { name: ent.name, hex: ent.palette.hex, tiles: [], troops: [], peak: 0 };
@@ -144,7 +144,7 @@ export function recordElimination(state, defender, attacker) {
     return;
   }
   rec.nationsEliminated.push(defender.name);
-  noteMatchEvent(rec, now, 'elimination', `${defender.name} vaincue`);
+  noteMatchEvent(rec, now, 'elimination', `${defender.name} ${defender.isHuman ? 'vaincu' : 'vaincue'}`);
   sampleNow(state);
 }
 

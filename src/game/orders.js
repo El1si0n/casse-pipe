@@ -1,11 +1,10 @@
 /**
  * Rôle : Lancement et annulation des ordres d'expansion pacifique et d'offensives terrestres.
- * Exports : cancelEntityWave, cancelPlayerWave, launchEntityAttack, launchPlayerExpansion.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, front-sectors.js, frontiers.js, match-report.js, sea-ice.js.
+ * Exports : cancelEntityWave, cancelWaveById, haltExpansion, launchEntityAttack, launchExpansion.
+ * Dépendances : constants.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, front-sectors.js, frontiers.js, match-report.js, sea-ice.js.
  */
 
 import { MIN_ATTACK_TROOPS } from '../config/constants.js';
-import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity, findEmissary } from '../state/diplomacy-store.js';
 import { recordIncomingAttack } from '../state/entity-store.js';
 import { onHostileAction } from './diplomacy-events.js';
@@ -26,11 +25,8 @@ export function cancelEntityWave(state, ent, waveIndex) {
   return true;
 }
 
-export function cancelPlayerWave(state, waveId) {
-  if (!state.player || !state.player.alive) return false;
-  const idx = state.player.waves.findIndex((w) => w.id === waveId);
-  if (idx === -1) return false;
-  return cancelEntityWave(state, state.player, idx);
+export function cancelWaveById(state, ent, waveId) {
+  return cancelEntityWave(state, ent, ent.waves.findIndex((w) => w.id === waveId));
 }
 
 export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focusY, ratio, onlyComp = 0, toast = null) {
@@ -40,7 +36,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     const dipCheck = canAttackEntity(state, attacker.id, targetOwnerId);
     if (!dipCheck.ok) return { ok: false, reason: dipCheck.reason, blockedBy: dipCheck.blockedBy };
     // Une IA qui attend la réponse à sa demande de trêve n'ouvre pas de nouvelle offensive, sauf pour riposter
-    if (!attacker.isPlayer && findEmissary(state.diplomacy, attacker.id, targetOwnerId, 'truce')) {
+    if (!attacker.isHuman && findEmissary(state.diplomacy, attacker.id, targetOwnerId, 'truce')) {
       const target = state.getEntity(targetOwnerId);
       if (!target || !target.waves.some((w) => w.targetOwnerId === attacker.id)) {
         return { ok: false, reason: 'Pourparlers de trêve en cours', blockedBy: 'truce' };
@@ -143,74 +139,27 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
   return { ok: true };
 }
 
-export function launchPlayerExpansion(state, targetX, targetY, toast) {
-  if (!state.map || state.state !== 'PLAYING' || !state.player || !state.player.alive) return false;
-  const { width, height, terrain, landComponent } = state.map;
-  if (targetX < 0 || targetX >= width || targetY < 0 || targetY >= height) return false;
-
-  const targetIdx = targetY * width + targetX;
-  if (!isPassableTerrain(terrain[targetIdx])) {
-    // Retour près du curseur pour les barrières terrestres (sommets alpins) ; l'eau reste silencieuse.
-    if (terrain[targetIdx] === TERRAIN.PEAK) toast('Zone infranchissable', { tone: 'neutral', feedback: true });
-    return false;
+/** Rappelle les colonnes parties coloniser des terres libres ; true si au moins une est arrêtée. */
+export function haltExpansion(state, ent, toast) {
+  let stopped = false;
+  for (let i = ent.waves.length - 1; i >= 0; i--) {
+    if (ent.waves[i].targetOwnerId === 0 && cancelEntityWave(state, ent, i)) stopped = true;
   }
+  if (stopped && ent.isPlayer) toast('Expansion arrêtée', { tone: 'neutral', feedback: true });
+  return stopped;
+}
 
-  const targetOwnerId = state.ownerGrid[targetIdx];
-  if (targetOwnerId === state.player.id) {
-    let stopped = false;
-    for (let i = state.player.waves.length - 1; i >= 0; i--) {
-      if (state.player.waves[i].targetOwnerId === 0) {
-        cancelPlayerWave(state, state.player.waves[i].id);
-        stopped = true;
-      }
-    }
-    if (stopped) {
-      toast('Expansion arrêtée', { tone: 'neutral', feedback: true });
-      return true;
-    }
-    return false;
-  }
-
-  const targetComp = landComponent ? landComponent[targetIdx] : 0;
-  const toastBlocked = (res) => {
-    toast(res.reason, { tone: 'warning', feedback: true });
-  };
-
+/** Colonisation (targetOwnerId = 0) ou offensive d'un humain vers une case, avec la part de troupes demandée. */
+export function launchExpansion(state, human, targetX, targetY, targetOwnerId, ratio, toast) {
+  let onlyComp = 0;
   if (targetOwnerId === 0) {
-    const sameLandmass = targetComp === 0 || state.player.compCounts.has(targetComp);
-    if (sameLandmass) {
-      const landRes = launchEntityAttack(
-        state,
-        state.player,
-        0,
-        targetX,
-        targetY,
-        state.attackRatio,
-        targetComp
-      );
-      if (landRes.ok) return true;
-      if (!landRes.noBorder) {
-        if (landRes.reason) toastBlocked(landRes);
-        return false;
-      }
-    }
-    return false;
+    const { width, landComponent } = state.map;
+    onlyComp = landComponent ? landComponent[targetY * width + targetX] : 0;
+    if (onlyComp !== 0 && !human.compCounts.has(onlyComp)) return false;
   }
-
-  const result = launchEntityAttack(
-    state,
-    state.player,
-    targetOwnerId,
-    targetX,
-    targetY,
-    state.attackRatio,
-    0,
-    toast
+  const res = launchEntityAttack(
+    state, human, targetOwnerId, targetX, targetY, ratio, onlyComp, targetOwnerId === 0 ? null : toast
   );
-  if (result.ok) return true;
-  if (result.noBorder) {
-    return false;
-  }
-  if (result.reason) toastBlocked(result);
-  return false;
+  if (!res.ok && !res.noBorder && res.reason && human.isPlayer) toast(res.reason, { tone: 'warning', feedback: true });
+  return res.ok;
 }

@@ -1,10 +1,11 @@
 /**
  * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion vers les bonnes terres, raids selon leur vigueur).
  * Exports : thinkBot.
- * Dépendances : src/config/factions.js, ai-borders.js, ai-profiles.js, ai-terrain.js, intel.js, orders.js.
+ * Dépendances : src/config/factions.js, ai-borders.js, ai-profiles.js, ai-terrain.js, intel.js, orders.js, det-math.js.
  */
 
 import { TRIBE_RAID_GRACE, TRIBE_VIGOR } from '../config/factions.js';
+import * as DMath from '../core/det-math.js';
 import {
   abortDistractingOffensives,
   collectActiveThreats,
@@ -41,7 +42,7 @@ export function thinkBot(state, bot) {
           const myCounter = bot.waves.find(
             (w) =>
               w.targetOwnerId === attacker.id &&
-              Math.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
+              DMath.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
           );
           const perceived = waveForce / terrainShield(state, bot.id, alert.x, alert.y, judgment);
           const needsCounter = !myCounter || myCounter.remainingTroops < perceived * 0.72;

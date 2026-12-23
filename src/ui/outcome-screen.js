@@ -34,7 +34,7 @@ function describeCause(report, isWin) {
   return isWin ? 'Temps écoulé · ' : `Temps écoulé, ${report.leaderName} en tête · `;
 }
 
-export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, onReplaySeed, onHome, onShown, onContinue }) {
+export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, onReplaySeed, onLobby, onHome, onShown, onContinue }) {
   const chart = createOutcomeChart({
     host: dom.statsChartHost,
     svg: dom.statsChart,
@@ -103,6 +103,10 @@ export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, on
     currentSeed = report.seed;
     dom.outcomeSeedValue.textContent = currentSeed;
 
+    // À plusieurs, une nouvelle partie se décide au salon, où l'hôte ramène tout le monde
+    dom.btnOutcomeNew.hidden = dom.btnOutcomeReplay.hidden = engine.isMultiplayer;
+    dom.btnOutcomeLobby.hidden = !engine.isMultiplayer || !engine.canSetPace;
+
     setPane('chart', true);
     statsWindow.close();
 
@@ -140,6 +144,7 @@ export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, on
   dom.btnStatsRefresh.addEventListener('click', () => loadReport(true));
   dom.btnOutcomeSeed.addEventListener('click', copySeed);
   dom.btnOutcomeNew.addEventListener('click', onNewGame);
+  dom.btnOutcomeLobby.addEventListener('click', onLobby);
   dom.btnOutcomeReplay.addEventListener('click', () => onReplaySeed(currentSeed));
 
   dom.btnOutcomeContinue.addEventListener('click', () => {

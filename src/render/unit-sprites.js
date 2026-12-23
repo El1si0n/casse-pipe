@@ -1,5 +1,5 @@
 /**
- * Rôle : Sprites pixel art 8 directions pour navires (sillage en ligne) et colonnes terrestres (regroupement sur terre) et émissaires isolés.
+ * Rôle : Sprites pixel art 8 directions pour navires (sillage en ligne) et colonnes terrestres (regroupement sur terre) et émissaires isolés (espions plus ternes).
  * Exports : computeUnitPixels, paintBoatSprite, paintLandContingent, paintEmissary.
  * Dépendances : src/config/terrain.js, src/core/format.js.
  */
@@ -243,12 +243,33 @@ export function paintLandContingent(paintDot, map, c) {
   }
 }
 
-// Émissaire : 1 px sur terre, 1 px en mer (+ 1 px d'écume derrière), aux couleurs de l'envoyeur.
+// Palette d'un espion : celle de son pays, un peu plus sombre et plus grise, préparée une fois
+const spyPalettes = new WeakMap();
+const SPY_LIGHT = 0.74;
+const SPY_GRAY = 0.3;
+
+function spyPalette(palette) {
+  let dull = spyPalettes.get(palette);
+  if (!dull) {
+    dull = { ...palette };
+    for (const key of ['fill', 'border', 'wave']) {
+      const c = palette[key];
+      if (!Array.isArray(c)) continue;
+      const gray = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+      dull[key] = c.map((v, i) => (i < 3 ? Math.round((v + (gray - v) * SPY_GRAY) * SPY_LIGHT) : v));
+    }
+    spyPalettes.set(palette, dull);
+  }
+  return dull;
+}
+
+// Émissaire : 1 px sur terre, 1 px en mer (+ 1 px d'écume derrière), aux couleurs de l'envoyeur (ternies pour un espion).
 export function paintEmissary(paintDot, map, e) {
+  const palette = e.kind === 'spy' ? spyPalette(e.palette) : e.palette;
   if (e.sea) {
-    paintBoatSprite(paintDot, map, e.x, e.y, e.dirX || 1, e.dirY || 0, 1, e.palette);
+    paintBoatSprite(paintDot, map, e.x, e.y, e.dirX || 1, e.dirY || 0, 1, palette);
     return;
   }
-  const f = e.palette.fill;
+  const f = palette.fill;
   paintDot(Math.floor(e.x), Math.floor(e.y), packRGBA(f[0], f[1], f[2], 255));
 }

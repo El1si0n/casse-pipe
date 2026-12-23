@@ -1,7 +1,7 @@
 /**
- * Rôle : Peuplement initial des nations/tribus sur la carte et validation/pose de la capitale du joueur.
- * Exports : seedCluster, populateWorldFactions, isValidSpawnTile, spawnPlayerAt, spawnPlayerAtRandom.
- * Dépendances : src/config/constants.js, faction-names, factions, terrain, src/core/min-heap.js, noise, src/state/entity-store.js, ai-profiles.js, seasons.js, start-sites.js.
+ * Rôle : Peuplement initial de la carte : humains assis à la table (sans terre encore), nations et tribus posées sur leurs sites.
+ * Exports : makeShuffle, seedCluster, populateWorldFactions.
+ * Dépendances : src/config/constants.js, faction-names, factions, terrain, src/core/min-heap.js, noise, src/state/entity-store.js, ai-profiles.js, seasons.js, start-sites.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
@@ -15,6 +15,7 @@ import {
   START_SPACING,
 } from '../config/factions.js';
 import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { MinHeap } from '../core/min-heap.js';
 import { createRng } from '../core/noise.js';
 import { pickMixedLevel, pickTruceTemper } from './ai-profiles.js';
@@ -26,7 +27,6 @@ import {
   assignTile,
   createEntityRecord,
   recomputeEntityStats,
-  resetEntityState,
   wipeEntityTiles,
 } from '../state/entity-store.js';
 
@@ -62,7 +62,7 @@ export function seedCluster(state, ent, startX, startY, targetCluster) {
       if (!isPassableTerrain(tid)) continue;
 
       const meta = getTerrainMeta(tid);
-      const dist = Math.hypot(nx - startX, ny - startY);
+      const dist = DMath.hypot(nx - startX, ny - startY);
       const score = dist + meta.moveCost * 0.72 + ((nIdx * 2654435761) % 100) * 0.004;
       heap.push({ idx: nIdx, score });
     }
@@ -78,7 +78,7 @@ export function seedCluster(state, ent, startX, startY, targetCluster) {
 const NATION_PASSES = { auto: [1, 0.52], chosen: [1, 0.52, 0.3, 0.16] };
 const TRIBE_PASSES = { auto: [1, 0.58], chosen: [1, 0.58, 0.34, 0.2] };
 
-function makeShuffle(state) {
+export function makeShuffle(state) {
   return (arr) => {
     for (let i = arr.length - 1; i > 0; i--) {
       const j = Math.floor(state.rng() * (i + 1));
@@ -89,47 +89,55 @@ function makeShuffle(state) {
   };
 }
 
-export function populateWorldFactions(state) {
-  if (!state.map) return;
-  openSeason(state);
+// Hasard d'une nouvelle partie : le seul tirage non reproductible, à partager entre machines pour jouer la même partie
+function drawMatchSeed() {
+  return (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+}
 
-  const freshSeed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
-  state.rng = createRng(freshSeed);
+export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
+  if (!state.map) return;
+  state.seatHumans();
+  state.matchSeed = matchSeed;
+  state.rng = createRng(matchSeed);
+  state.resetCounters();
+  openSeason(state);
 
   state.ownerGrid.fill(0);
   state.heat.clear();
   state.ships = [];
-  state.entities = [state.player];
-  state.entityById.clear();
-  state.entityById.set(1, state.player);
-  resetEntityState(state.player, state.map.width, state.map.height);
 
   const { width, height } = state.map;
-  const { nations: targetNations, bots: targetBots } = computeFactionCounts(
-    state.sizeKey,
-    state.rules
-  );
+  const { nations, bots: targetBots } = computeFactionCounts(state.sizeKey, state.rules);
+  // En nombre automatique, chaque humain de plus prend la place d'une nation : la carte garde la même densité
+  const targetNations = state.rules.nations === 'auto' ? Math.max(0, nations - (state.humans.length - 1)) : nations;
 
   const shuffle = makeShuffle(state);
   const candidates = collectStartSites(state, shuffle);
 
   const placed = [];
-  const nationNames = [...NATION_NAMES];
-  const botNames = [...BOT_NAMES];
-  const pFill = state.player.palette.fill;
-  const distSqRgb = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-  const nationPalettes = NATION_PALETTES.filter((p) => distSqRgb(p.fill, pFill) > 4900);
-  if (distSqRgb(PLAYER_PALETTE.fill, pFill) > 4900) nationPalettes.push(PLAYER_PALETTE);
+  let nationNames = [...NATION_NAMES];
+  let botNames = [...BOT_NAMES];
+  const distSqRgb = (a, b) => DMath.sq(a[0] - b[0]) + DMath.sq(a[1] - b[1]) + DMath.sq(a[2] - b[2]);
+  // Aucune nation ne porte une couleur proche de celle d'un humain
+  const isFree = (p) => state.humans.every((h) => distSqRgb(p.fill, h.palette.fill) > 4900);
+  const nationPalettes = NATION_PALETTES.filter(isFree);
+  if (isFree(PLAYER_PALETTE)) nationPalettes.push(PLAYER_PALETTE);
   const botPalettes = [...BOT_PALETTES];
   shuffle(nationNames);
   shuffle(botNames);
+  if (state.table) {
+    // Une faction ne porte jamais le nom d'un joueur (retiré après le tirage, qui reste le même qu'en solo)
+    const isUnused = (name) => state.table.seats.every((seat) => seat.name !== name);
+    nationNames = nationNames.filter(isUnused);
+    botNames = botNames.filter(isUnused);
+  }
   shuffle(nationPalettes);
   if (targetNations > nationPalettes.length) {
-    nationPalettes.push(...EXTRA_NATION_PALETTES.filter((p) => distSqRgb(p.fill, pFill) > 4900));
+    nationPalettes.push(...EXTRA_NATION_PALETTES.filter(isFree));
   }
   shuffle(botPalettes);
 
-  let nextId = 2;
+  let nextId = state.humans.length + 1;
 
   const spacing = START_SPACING[state.rules.spacing];
   const nationBase = spacingBase(state.map, state.rng());
@@ -217,78 +225,4 @@ export function populateWorldFactions(state) {
 
   state.updateLeader();
   state.territoryDirty = true;
-}
-
-function hasMinimumSpawnArea(state, tx, ty, minTiles = 16) {
-  const { width, height, terrain } = state.map;
-  const seen = [ty * width + tx];
-  for (let head = 0; head < seen.length; head++) {
-    const idx = seen[head];
-    const x = idx % width;
-    const y = (idx / width) | 0;
-    for (let d = 0; d < 4; d++) {
-      const nx = x + DX4[d];
-      const ny = y + DY4[d];
-      if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-      const nIdx = ny * width + nx;
-      if (state.ownerGrid[nIdx] !== 0 || !isPassableTerrain(terrain[nIdx])) continue;
-      if (seen.indexOf(nIdx) !== -1) continue;
-      seen.push(nIdx);
-      if (seen.length >= minTiles) return true;
-    }
-  }
-  return seen.length >= minTiles;
-}
-
-export function isValidSpawnTile(state, tx, ty) {
-  if (!state.map) return false;
-  const { width, height, terrain } = state.map;
-  if (tx < 0 || tx >= width || ty < 0 || ty >= height) return false;
-  const idx = ty * width + tx;
-  if (!isPassableTerrain(terrain[idx]) || state.ownerGrid[idx] !== 0) return false;
-  return hasMinimumSpawnArea(state, tx, ty, 16);
-}
-
-export function spawnPlayerAt(state, tx, ty, toast) {
-  if (!state.map || state.state !== 'SPAWN') return false;
-  const { width, height, terrain } = state.map;
-  if (tx < 0 || tx >= width || ty < 0 || ty >= height) return false;
-
-  const startIdx = ty * width + tx;
-  if (!isPassableTerrain(terrain[startIdx])) {
-    toast('Choisissez une terre praticable pour établir votre capitale', { tone: 'warning', feedback: true });
-    return false;
-  }
-  if (state.ownerGrid[startIdx] !== 0) {
-    const occupant = state.getEntity(state.ownerGrid[startIdx]);
-    toast(`Territoire déjà occupé par ${occupant ? occupant.name : 'une faction'}`, { tone: 'warning', feedback: true });
-    return false;
-  }
-
-  const claimed = seedCluster(state, state.player, tx, ty, 135);
-  if (claimed < 16) {
-    wipeEntityTiles(state, state.player);
-    toast('Zone trop étroite, choisissez un espace plus dégagé', { tone: 'warning', feedback: true });
-    return false;
-  }
-
-  state.player.alive = true;
-  state.player.troops = state.rules.startTroops;
-  recomputeEntityStats(state, state.player);
-  state.state = 'PLAYING';
-  state.elapsedSeconds = 0;
-  state.matchOutcome = null;
-  state.endReason = null;
-  state.outcomeDismissed = false;
-  state.updateLeader();
-  state.territoryDirty = true;
-  if (toast) toast('Capitale fondée', { logOnly: true });
-  return true;
-}
-
-/** Capitale au hasard : pose le joueur sur un site viable ; false si la carte n'en offre aucun. */
-export function spawnPlayerAtRandom(state, toast) {
-  if (!state.map || state.state !== 'SPAWN') return false;
-  const site = pickPlayerSite(state, makeShuffle(state), (x, y) => isValidSpawnTile(state, x, y));
-  return Boolean(site) && spawnPlayerAt(state, site.x, site.y, toast);
 }

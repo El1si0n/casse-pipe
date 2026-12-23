@@ -1,12 +1,13 @@
 /**
  * Rôle : Notation des tuiles de frontière, file d'assaut initiale d'une vague et son réassort sur son front.
  * Exports : countOwnerNeighbors, scoreFrontierTile, feedWaveFrontier, buildSharedFrontier.
- * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/bit-grid.js, src/core/min-heap.js, front-sectors.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, src/core/bit-grid.js, src/core/min-heap.js, front-sectors.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { BitGrid } from '../core/bit-grid.js';
+import * as DMath from '../core/det-math.js';
 import { MinHeap } from '../core/min-heap.js';
 import { getCanonicalSectors } from './front-sectors.js';
 
@@ -29,11 +30,11 @@ export function scoreFrontierTile(state, x, y, tid, attackerId, targetOwnerId, w
   if (targetOwnerId === 0) {
     // Sur la glace, une expansion file vers son but au lieu de s'étaler
     const pull = tid === TERRAIN.SEA_ICE ? 0.26 : 0.085;
-    const dirBias = focusX >= 0 ? Math.hypot(x - focusX, y - focusY) * pull : 0;
+    const dirBias = focusX >= 0 ? DMath.hypot(x - focusX, y - focusY) * pull : 0;
     return waveDepth * 0.4 + meta.moveCost * 2.1 - friendlyN * 1.15 + dirBias + jitter;
   }
 
-  const dirBias = focusX >= 0 ? Math.hypot(x - focusX, y - focusY) * 0.028 : 0;
+  const dirBias = focusX >= 0 ? DMath.hypot(x - focusX, y - focusY) * 0.028 : 0;
   return waveDepth * 0.62 + meta.defense * 2.35 - friendlyN * 1.15 + dirBias + jitter;
 }
 
@@ -78,7 +79,7 @@ export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focu
       for (let s = 0; s < sectors.length; s++) {
         const pts = aIsSideA ? sectors[s].enemyPoints : sectors[s].points;
         for (let p = 0; p < pts.length; p++) {
-          const d2 = (pts[p].x - focusX) ** 2 + (pts[p].y - focusY) ** 2;
+          const d2 = DMath.sq(pts[p].x - focusX) + DMath.sq(pts[p].y - focusY);
           if (d2 < bestDistSq) {
             bestDistSq = d2;
             chosenIdx = s;

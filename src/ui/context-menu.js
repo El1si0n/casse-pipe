@@ -12,9 +12,7 @@ export function createContextMenuController({
   app,
   camera,
   engine,
-  showToast,
   closeSidePopovers,
-  onActionCompleted,
 }) {
   let lastBudgetStr = '';
   let lastDipKey = '';
@@ -171,7 +169,6 @@ export function createContextMenuController({
     closeMapContextMenu();
     if (!targetId) return;
     engine.sendPlayerContingent(targetId);
-    if (onActionCompleted) onActionCompleted();
   });
 
   dom.btnCtxAlly.addEventListener('click', () => {
@@ -179,7 +176,6 @@ export function createContextMenuController({
     closeMapContextMenu();
     if (!targetId) return;
     engine.proposePlayerAlliance(targetId);
-    if (onActionCompleted) onActionCompleted();
   });
 
   dom.btnCtxTruce.addEventListener('click', () => {
@@ -187,7 +183,6 @@ export function createContextMenuController({
     closeMapContextMenu();
     if (!targetId) return;
     engine.requestPlayerTruce(targetId);
-    if (onActionCompleted) onActionCompleted();
   });
 
   dom.btnCtxSpy.addEventListener('click', () => {
@@ -195,7 +190,6 @@ export function createContextMenuController({
     closeMapContextMenu();
     if (!targetId) return;
     engine.sendPlayerSpy(targetId);
-    if (onActionCompleted) onActionCompleted();
   });
 
   dom.btnCtxBetray.addEventListener('click', () => {
@@ -203,7 +197,6 @@ export function createContextMenuController({
     closeMapContextMenu();
     if (!targetId) return;
     engine.betrayPlayerAlliance(targetId);
-    if (onActionCompleted) onActionCompleted();
   });
 
   dom.btnCtxBoat.addEventListener('click', () => {
@@ -213,18 +206,7 @@ export function createContextMenuController({
     }
     const target = app.activeContextTarget;
     closeMapContextMenu();
-    const res = engine.launchNavalInvasion(
-      engine.player,
-      target.targetOwnerId,
-      target.targetX,
-      target.targetY,
-      engine.attackRatio
-    );
-    if (res.ok) {
-      if (onActionCompleted) onActionCompleted();
-    } else if (res.reason) {
-      showToast(res.reason, { tone: 'warning', feedback: true });
-    }
+    engine.sendPlayerBoat(target.targetOwnerId, target.targetX, target.targetY);
   });
 
   document.addEventListener('pointerdown', (e) => {

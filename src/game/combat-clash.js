@@ -1,20 +1,21 @@
 /**
  * Rôle : Décroissance thermique, consolidation sectorielle, chaleur jaune→rouge et chocs frontaux.
  * Exports : decayFrontHeat, resolveFrontlineClashes, computeCombatHeatLevel, packCombatHeat.
- * Dépendances : src/config/terrain.js, front-sectors.js, frontiers.js.
+ * Dépendances : src/config/terrain.js, front-sectors.js, frontiers.js, det-math.js.
  */
 
 import { getTerrainMeta } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { assignWaveToSector, pruneFrontTracks, trackFrontSectors } from './front-sectors.js';
 import { feedWaveFrontier } from './frontiers.js';
 
-const LOG_DENSITY_MAX = Math.log10(1 + 650 / 28);
-const LOG_SCALE_MAX = Math.log10(1 + 20000 / 500);
+const LOG_DENSITY_MAX = DMath.log10(1 + 650 / 28);
+const LOG_SCALE_MAX = DMath.log10(1 + 20000 / 500);
 
 export function computeCombatHeatLevel(troops, frontWidth) {
   const perTile = troops / Math.max(6, frontWidth || 12);
-  const densityNorm = Math.log10(1 + perTile / 28) / LOG_DENSITY_MAX;
-  const scaleNorm = Math.log10(1 + troops / 500) / LOG_SCALE_MAX;
+  const densityNorm = DMath.log10(1 + perTile / 28) / LOG_DENSITY_MAX;
+  const scaleNorm = DMath.log10(1 + troops / 500) / LOG_SCALE_MAX;
   const norm = Math.max(0, Math.min(1, densityNorm * 0.65 + scaleNorm * 0.35));
   return Math.max(0, Math.min(15, Math.round(norm * 15)));
 }

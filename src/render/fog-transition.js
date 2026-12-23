@@ -23,6 +23,9 @@ function smoothstep(a, b, x) {
   return t * t * (3 - 2 * t);
 }
 
+// Sans aucune image pendant ce temps, l'onglet est tenu pour invisible
+const NO_FRAME_MS = 1000;
+
 export class FogTransitionFX {
   constructor() {
     this.waitingForMap = true;
@@ -88,11 +91,25 @@ export class FogTransitionFX {
       this._genPredict.set(this._genKey, prev === undefined ? took : prev * 0.4 + took * 0.6);
       this._genStart = null;
     }
-    if (!this.active) {
-      apply();
-      return;
-    }
     this._pendingApply = apply;
+    if (!this.active) this._applyNow();
+    else this._watchFrames(apply);
+  }
+
+  // Onglet en arrière-plan : aucune image ne fait avancer la brume et personne ne regarde, la carte s'applique sans l'attendre
+  _watchFrames(apply) {
+    const frame = this._lastTime;
+    setTimeout(() => {
+      if (this._pendingApply !== apply) return;
+      if (this._lastTime === frame) this._applyNow();
+      else this._watchFrames(apply);
+    }, NO_FRAME_MS);
+  }
+
+  _applyNow() {
+    const apply = this._pendingApply;
+    this._pendingApply = null;
+    if (apply) apply();
   }
 
   flushPending() {

@@ -1,13 +1,14 @@
 /**
  * Rôle : Gestion élémentaire des entités (création, reset, possession de tuiles, stats, alertes).
  * Exports : getAIProfile, createEntityRecord, resetEntityState, wipeEntityTiles, getTileCapWeight, assignTile, releaseTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
- * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/config/terrain.js, match-record.js.
+ * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/config/terrain.js, match-record.js, det-math.js.
  */
 
 import { SIEGE_ATTRITION } from '../config/constants.js';
 import { WAR_FATIGUE_GROWTH } from '../config/diplomacy.js';
 import { brightenRGB, DIFFICULTY_PRESETS, TRIBE_VIGOR } from '../config/factions.js';
 import { FERTILITY_CAP_BONUS, getTerrainMeta, TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { noteTileTransfer } from './match-record.js';
 
 /** Profil de difficulté d'une faction : son niveau propre (niveaux mélangés), sinon celui de la partie. */
@@ -24,7 +25,11 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     id,
     name,
     type,
+    // Deux notions à ne pas confondre : tenue par un humain (même valeur sur toutes les machines, seule admise dans une
+    // règle du jeu) et tenue par le joueur de cet écran (change d'une machine à l'autre, réservée aux messages et au bilan)
+    isHuman: type === 'player',
     isPlayer,
+    hasLeft: false, // humain qui a quitté la partie (son pays, s'il en a un, passe à l'IA)
     alive: false,
     palette: {
       fill: palette.fill,
@@ -151,7 +156,7 @@ export function releaseTile(state, idx, x, y) {
 export function assignTile(state, idx, x, y, newOwner) {
   const prevId = state.ownerGrid[idx];
   if (prevId === newOwner.id) return;
-  if (state.state === 'PLAYING') noteTileTransfer(state.record, prevId, newOwner);
+  if (state.state === 'PLAYING') noteTileTransfer(state.record, prevId, newOwner, state.player.id);
 
   const capW = getTileCapWeight(state.map, idx) || 1.0;
   const compId = state.map.landComponent ? state.map.landComponent[idx] : 0;
@@ -228,8 +233,8 @@ export function recomputeEntityStats(state, ent) {
   const overextensionDrag = 1 / (1 + warLoad);
 
   const baseRate = isBot
-    ? (10.6 + Math.pow(ent.tileCount, 0.67) * 1.08) * mult
-    : (15.5 + Math.pow(ent.tileCount, 0.68) * 1.58) * mult;
+    ? (10.6 + DMath.pow(ent.tileCount, 0.67) * 1.08) * mult
+    : (15.5 + DMath.pow(ent.tileCount, 0.68) * 1.58) * mult;
 
   ent.growthPerSec =
     ent.troops >= ent.maxTroops

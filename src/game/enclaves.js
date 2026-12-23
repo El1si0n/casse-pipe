@@ -59,11 +59,12 @@ export function handleElimination(state, defender, attacker, encircled = false, 
   if (!toast) return;
   if (attacker.isPlayer) {
     state.eliminatedByPlayer++;
-    const verb = encircled ? 'encerclée et annexée' : defender.type === 'bot' ? 'annexée' : 'vaincue';
+    const e = defender.isHuman ? '' : 'e'; // un joueur, une nation ou une tribu
+    const verb = encircled ? `encerclé${e} et annexé${e}` : defender.type === 'bot' ? 'annexée' : `vaincu${e}`;
     toast(`${defender.name} ${verb}`, { icon: 'conquest', tone: 'success' });
   } else if (defender.isPlayer) {
     toast(`Votre empire a été conquis par ${attacker.name}`, { icon: 'danger', tone: 'danger' });
-  } else if (defender.type === 'nation') {
+  } else if (defender.type !== 'bot') {
     toast(`${attacker.name} a vaincu ${defender.name}`, { logOnly: true, scope: 'world' });
   }
 }
@@ -183,6 +184,7 @@ function endMatch(state, outcome, onOutcome, reason = null) {
   if (onOutcome) onOutcome(outcome);
 }
 
+// Verdict pour le joueur de cet écran seulement : la simulation n'en tient pas compte et continue pour les autres humains.
 // Part des terres et dernière faction ne changent qu'avec les tuiles (tilesChanged) ; le chrono se lit à chaque tick
 export function checkMatchOutcome(state, tilesChanged, onOutcome) {
   if (state.matchOutcome !== null || state.outcomeDismissed) return;

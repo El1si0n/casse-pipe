@@ -1,10 +1,11 @@
 /**
  * Rôle : Teinte de relief par pixel selon le biome et le climat (aridité, froid, neige, canopée, dunes, mares) et des mers selon leur profondeur et leur température.
  * Exports : tintLandRelief, seaDepthColor, tintSeaRelief.
- * Dépendances : src/config/terrain.js, src/core/noise.js.
+ * Dépendances : src/config/terrain.js, src/core/noise.js, det-math.js.
  */
 
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { clamp01, smoothstep } from '../core/noise.js';
 
 const DRY = [160, 146, 98];
@@ -58,7 +59,7 @@ export function tintLandRelief(out, tid, x, y, e, t, m) {
       else scale(out, 0.94 + grain * 0.1);
       break;
     case TERRAIN.DESERT:
-      scale(out, 0.95 + 0.06 * Math.sin(x * 0.62 + y * 0.27 + e * 140) + grain * 0.03);
+      scale(out, 0.95 + 0.06 * DMath.sin(x * 0.62 + y * 0.27 + e * 140) + grain * 0.03);
       break;
     case TERRAIN.GLACIER:
       scale(out, (h & 31) === 0 ? 0.9 : 0.98 + grain * 0.04);

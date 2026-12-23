@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="styles/patch-notes.css" />
     <link rel="stylesheet" href="styles/atlas-dock.css" />
     <link rel="stylesheet" href="styles/color-picker.css" />
+    <link rel="stylesheet" href="styles/lobby.css" />
     <link rel="stylesheet" href="styles/hud-top.css" />
     <link rel="stylesheet" href="styles/hud-inspector.css" />
     <link rel="stylesheet" href="styles/popovers.css" />
@@ -44,7 +45,7 @@
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
         <div class="title-version-wrap">
-          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.43</button>
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.48</button>
         </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
@@ -59,9 +60,9 @@
               <line x1="21" y1="9.5" x2="16" y2="14.5" />
             </svg>
           </button>
-          <div class="seed-chip glass-surface">
+          <div id="seed-chip" class="seed-chip glass-surface">
             <span class="seed-chip-label">Graine</span>
-            <input id="seed-input" class="seed-chip-input" type="text" value="" spellcheck="false" autocomplete="off" title="Appuyer sur Entrée pour valider la graine" aria-label="Graine de la carte" />
+            <input id="seed-input" class="seed-chip-input" type="text" maxlength="64" value="" spellcheck="false" autocomplete="off" title="Appuyer sur Entrée pour valider la graine" aria-label="Graine de la carte" />
             <button id="btn-reroll-seed" type="button" class="seed-chip-btn" title="Générer une nouvelle carte" aria-label="Générer une nouvelle carte">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -75,10 +76,13 @@
       <!-- Bottom Editorial Bar: Left Hero + Right Integrated Atlas Controls -->
       <div class="title-bottom-bar">
         <div class="title-hero">
+          <!-- Salon à plusieurs (contenu construit par src/ui/lobby-panel.js) -->
+          <section id="lobby-panel" class="lobby-panel glass-surface" aria-label="Jouer à plusieurs"></section>
           <h1 id="brand-title" class="title-wordmark">Casse-Pipe</h1>
           <p class="title-tagline">Conquête territoriale en temps réel</p>
           <div class="title-actions">
             <button id="btn-play" type="button" class="hero-play-btn">Jouer</button>
+            <button id="btn-multiplayer" type="button" class="hero-ghost-btn glass-surface" aria-controls="lobby-panel" aria-expanded="false">À plusieurs</button>
             <button id="btn-hero-reroll" type="button" class="hero-circle-btn glass-surface" title="Nouvelle carte aléatoire" aria-label="Nouvelle carte aléatoire">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -206,6 +210,9 @@
           <span>Nouvelle carte</span>
           <span class="menu-shortcut">R</span>
         </button>
+        <button id="btn-menu-lobby" type="button" class="menu-action-item" hidden>
+          <span>Ramener tous au salon</span>
+        </button>
         <div id="menu-sound-section" hidden>
           <div class="menu-action-sep" aria-hidden="true"></div>
           <div class="menu-sound" role="group" aria-label="Son">
@@ -250,7 +257,7 @@
       <!-- Top-Center Pill -->
       <div class="hud-island hud-top-center glass-surface">
         <div id="spawn-prompt" class="spawn-prompt">
-          <span>Choisissez un emplacement de départ</span>
+          <span class="tabular">Choisissez un emplacement de départ</span>
         </div>
 
         <div id="match-controls" class="match-controls is-hidden">
@@ -438,6 +445,7 @@
           <p id="outcome-summary" class="outcome-summary tabular">00:00 · 0.0% du territoire · 0 annexion</p>
           <div class="outcome-actions">
             <button id="btn-outcome-new" type="button" class="hero-play-btn">Nouvelle partie</button>
+            <button id="btn-outcome-lobby" type="button" class="hero-play-btn" hidden>Ramener tous au salon</button>
             <button id="btn-outcome-replay" type="button" class="outcome-ghost-btn glass-surface">Rejouer la graine</button>
             <button id="btn-outcome-stats" type="button" class="outcome-ghost-btn glass-surface outcome-stats-btn" aria-expanded="false" aria-controls="stats-window">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

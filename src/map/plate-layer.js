@@ -1,10 +1,11 @@
 /**
  * Rôle : Lecture Plaques de la vue Atlas : relief désaturé teinté par plaque (continentale ou océanique) et frontières selon leur nature.
  * Exports : PLATE_BOUNDARY_COLORS, classifyPlateBoundary, bakePlateLens.
- * Dépendances : src/config/terrain.js, src/core/format.js.
+ * Dépendances : src/config/terrain.js, src/core/format.js, det-math.js.
  */
 
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { clampByte, packRGBA } from '../core/format.js';
 
 // Teintes sourdes, attribuées par numéro de plaque : voisines bien distinctes sans couleurs criardes
@@ -22,7 +23,7 @@ const PAGE_SEA = [23, 41, 64];
 
 // Même lecture du mouvement relatif que la génération du relief (plates.js)
 export function classifyPlateBoundary(P, Q) {
-  const sep = Math.hypot(Q.x - P.x, Q.y - P.y) || 1e-6;
+  const sep = DMath.hypot(Q.x - P.x, Q.y - P.y) || 1e-6;
   const nX = (Q.x - P.x) / sep;
   const nY = (Q.y - P.y) / sep;
   const c = ((P.vx - Q.vx) * nX + (P.vy - Q.vy) * nY) / 1.1;

@@ -1,6 +1,6 @@
 /**
  * Rôle : Évaluation, signature, proposition, trahison et gestion des offres d'alliances.
- * Exports : countAliveNations, isActivelyAtWar, cancelResidualHostilities, evaluateAllianceAcceptance, signAlliance, drawAcceptance, resolveAllianceProposal, betrayAlliance, pushPlayerOffer, respondToDiplomacyOffer.
+ * Exports : countAliveNations, isActivelyAtWar, cancelResidualHostilities, evaluateAllianceAcceptance, signAlliance, drawAcceptance, resolveAllianceProposal, betrayAlliance, pushHumanOffer, respondToDiplomacyOffer.
  * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js, src/game/intel.js, src/game/match-report.js, src/game/naval-arrival.js.
  */
 
@@ -95,6 +95,9 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
     return { accept: false, chance: 0, score: -100, label: 'En guerre', reason: 'Impossible pendant une guerre active' };
   }
 
+  // Entre humains, rien ne se calcule : l'autre joueur lira la proposition et décidera
+  if (proposer.isHuman && target.isHuman) return { accept: true, chance: 1, score: 0, label: 'À son choix', reason: '' };
+
   const rel = getRelation(dip, proposer.id, target.id);
   let score = (isRenewal ? 10 : -5) + rel * 0.95;
 
@@ -181,7 +184,7 @@ export function drawAcceptance(state, chance) {
 
 /**
  * Verdict d'une proposition d'alliance une fois la demande parvenue à la cible (ou immédiat pour un renouvellement).
- * Même règle pour tous, joueur ou IA : la cible tire au sort selon la probabilité estimée.
+ * Même règle pour tout envoyeur, humain ou IA : la cible, toujours une IA, tire au sort selon la probabilité estimée.
  */
 export function resolveAllianceProposal(state, proposer, target, toast, isRenewal = false) {
   const dip = state.diplomacy;
@@ -244,21 +247,25 @@ export function betrayAlliance(state, betrayer, victim, toast) {
   return { ok: true };
 }
 
-export function pushPlayerOffer(state, fromEnt, kind = 'alliance', toast = null) {
+/** Remet une proposition à un humain, qui y répondra lui-même : trois au plus attendent sa décision. */
+export function pushHumanOffer(state, fromEnt, human, kind = 'alliance', toast = null) {
   const dip = state.diplomacy;
-  const player = state.player;
-  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(player)) return false;
-  if (dip.offers.some((o) => o.fromId === fromEnt.id && o.toId === player.id)) return false;
-  if (dip.offers.length >= 3) return false;
+  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(human)) return false;
+  const waiting = dip.offers.filter((o) => o.toId === human.id);
+  if (waiting.some((o) => o.fromId === fromEnt.id)) return false;
+  if (waiting.length >= 3) {
+    if (toast && fromEnt.isPlayer) toast(`${human.name} a déjà trop de propositions à examiner`, { logOnly: true });
+    return false;
+  }
 
   dip.offers.push({
     id: dip._nextOfferId++,
     fromId: fromEnt.id,
-    toId: player.id,
+    toId: human.id,
     kind,
     expiresAt: state.elapsedSeconds + PROPOSAL_LIFETIME,
   });
-  if (toast) {
+  if (toast && human.isPlayer) {
     const text = {
       renewal: `${fromEnt.name} propose de renouveler votre alliance`,
       truce: `${fromEnt.name} vous demande une trêve`,
@@ -271,35 +278,35 @@ export function pushPlayerOffer(state, fromEnt, kind = 'alliance', toast = null)
   return true;
 }
 
-export function respondToDiplomacyOffer(state, offerId, accepted, toast) {
+/** Réponse d'un humain à une offre d'alliance ou de renouvellement qui lui est adressée. */
+export function respondToDiplomacyOffer(state, offer, accepted, toast) {
   const dip = state.diplomacy;
-  const idx = dip.offers.findIndex((o) => o.id === offerId);
-  if (idx === -1) return false;
-  const offer = dip.offers[idx];
-  dip.offers.splice(idx, 1);
+  dip.offers.splice(dip.offers.indexOf(offer), 1);
 
   const fromEnt = state.getEntity(offer.fromId);
-  const player = state.player;
-  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(player)) return false;
+  const human = state.getEntity(offer.toId);
+  if (!isDiplomaticNation(fromEnt) || !isDiplomaticNation(human)) return false;
+  const reply = human.isPlayer ? toast : null;
 
   if (!accepted) {
-    dip.cooldowns.set(dirKey(fromEnt.id, player.id), state.elapsedSeconds + PROPOSAL_COOLDOWN);
-    adjustRelation(dip, fromEnt.id, player.id, REL_REFUSE_PENALTY);
-    if (toast) toast(`Offre d’alliance de ${fromEnt.name} refusée`, { logOnly: true });
+    dip.cooldowns.set(dirKey(fromEnt.id, human.id), state.elapsedSeconds + PROPOSAL_COOLDOWN);
+    adjustRelation(dip, fromEnt.id, human.id, REL_REFUSE_PENALTY);
+    if (reply) reply(`Offre d’alliance de ${fromEnt.name} refusée`, { logOnly: true });
+    else if (toast && fromEnt.isPlayer) toast(`${human.name} a décliné l’alliance`, { icon: 'betrayal', tone: 'danger' });
     return true;
   }
 
   const { alliesMax } = state.rules;
-  const isRenewal = offer.kind === 'renewal' && areAllied(dip, fromEnt.id, player.id);
-  if (!isRenewal && (getAllyCount(dip, player.id) >= alliesMax || getAllyCount(dip, fromEnt.id) >= alliesMax)) {
-    if (toast) toast(alliesLimitText(alliesMax), { tone: 'warning', feedback: true });
+  const isRenewal = offer.kind === 'renewal' && areAllied(dip, fromEnt.id, human.id);
+  if (!isRenewal && (getAllyCount(dip, human.id) >= alliesMax || getAllyCount(dip, fromEnt.id) >= alliesMax)) {
+    if (reply) reply(alliesLimitText(alliesMax), { tone: 'warning', feedback: true });
     return false;
   }
-  if (!isRenewal && isTraitor(dip, player.id, state.elapsedSeconds)) {
-    if (toast) toast('Impossible de signer une alliance en étant traître', { tone: 'warning', feedback: true });
+  if (!isRenewal && isTraitor(dip, human.id, state.elapsedSeconds)) {
+    if (reply) reply('Impossible de signer une alliance en étant traître', { tone: 'warning', feedback: true });
     return false;
   }
 
-  signAlliance(state, fromEnt, player, toast, isRenewal);
+  signAlliance(state, fromEnt, human, toast, isRenewal);
   return true;
 }

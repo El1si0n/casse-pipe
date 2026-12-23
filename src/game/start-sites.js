@@ -1,11 +1,12 @@
 /**
  * Rôle : Sites de départ : recensement des terres vivables, écarts entre factions selon l'espacement choisi, capitale du joueur tirée au hasard.
  * Exports : collectStartSites, spacingBase, isClearOf, findGroupSite, createFarthestPicker, pickPlayerSite.
- * Dépendances : src/config/factions.js (START_SPACING), src/config/terrain.js.
+ * Dépendances : src/config/factions.js (START_SPACING), src/config/terrain.js, det-math.js.
  */
 
 import { START_SPACING } from '../config/factions.js';
 import { getTerrainMeta } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 
 const SITE_STEP = 7;
 // Capitale au hasard : taille de la masse terrestre et part de l'écart habituel aux voisins, relâchées à chaque passe
@@ -66,7 +67,7 @@ export function findGroupSite(state, sites, placed, seed, base) {
     return (
       state.ownerGrid[idx] === 0 &&
       landComponent[idx] === comp &&
-      Math.hypot(c.x - seed.x, c.y - seed.y) <= reach &&
+      DMath.hypot(c.x - seed.x, c.y - seed.y) <= reach &&
       isClearOf(c, placed, near * near)
     );
   }) || null;
@@ -96,7 +97,7 @@ export function createFarthestPicker(state, sites, placed) {
       const { site } = entry;
       if (entry.used || state.ownerGrid[site.y * width + site.x] !== 0) continue;
       let nearest = width;
-      for (const p of placed) nearest = Math.min(nearest, Math.hypot(site.x - p.x, site.y - p.y));
+      for (const p of placed) nearest = Math.min(nearest, DMath.hypot(site.x - p.x, site.y - p.y));
       const score = nearest * entry.weight;
       if (score > bestScore) {
         bestScore = score;
@@ -110,13 +111,13 @@ export function createFarthestPicker(state, sites, placed) {
 }
 
 /** Capitale au hasard : terre assez vaste, à distance des voisins (mais près d'une nation si les départs sont serrés). */
-export function pickPlayerSite(state, shuffle, isUsable) {
+export function pickPlayerSite(state, human, shuffle, isUsable) {
   const { map, rules } = state;
   const { width, landComponent } = map;
   const sites = collectStartSites(state, shuffle);
   const others = state.entities
-    .filter((e) => e.alive && !e.isPlayer)
-    .map((e) => ({ x: e.labelX, y: e.labelY, isNation: e.type === 'nation' }));
+    .filter((e) => e.alive && e !== human)
+    .map((e) => ({ x: e.labelX, y: e.labelY, isNation: e.type !== 'bot' }));
   const nations = others.filter((o) => o.isNation);
 
   const lands = measureLands(landComponent);
@@ -130,8 +131,8 @@ export function pickPlayerSite(state, shuffle, isUsable) {
   // Deux tours : la proximité d'une nation n'est qu'une préférence
   for (const maxDist of tight ? [reach, Infinity] : [Infinity]) {
     for (const pass of PLAYER_PASSES) {
-      const nationSq = (nationGap * pass.gap) ** 2;
-      const tribeSq = (tribeGap * pass.gap) ** 2;
+      const nationSq = DMath.sq(nationGap * pass.gap);
+      const tribeSq = DMath.sq(tribeGap * pass.gap);
       const site = sites.find(
         (c) =>
           lands[landComponent[c.y * width + c.x]] >= pass.land &&

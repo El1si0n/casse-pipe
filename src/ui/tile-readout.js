@@ -101,7 +101,8 @@ function sharesBorderWithPlayer(engine, ent) {
 
 // Vue Politique : nature de la faction, part des terres, alliances publiques, guerres en cours et voisinage
 function describePolitics(engine, ent) {
-  const out = [ent.type === 'bot' ? 'Tribu' : 'Nation'];
+  const human = ent.isHuman && !ent.isPlayer;
+  const out = [ent.type === 'bot' ? 'Tribu' : human ? 'Joueur' : 'Nation'];
   const land = engine.map.totalPassableLand;
   if (land > 0) out.push(`${((ent.tileCount / land) * 100).toFixed(1)} % des terres`);
   if (engine.state !== 'PLAYING') return out;

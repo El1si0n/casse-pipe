@@ -1,11 +1,12 @@
 /**
  * Rôle : Humidité : distances à la mer et à l'eau douce, vents de pluie et ombre des reliefs, puis classement par rang sur les terres.
  * Exports : seaSideDistances, computeSeaReach, computeFreshReach, sweepRainShadow, computeRawMoisture, rankMoisture, spreadMoisture.
- * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Climat), src/core/noise.js, climate.js. N'appelle jamais rng().
+ * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Climat), src/core/noise.js, climate.js, det-math.js. N'appelle jamais rng().
  */
 
 import { DX4, DY4, SEA_LEVEL } from '../config/constants.js';
 import { CLIMATE_SHIFTS } from '../config/map-presets.js';
+import * as DMath from '../core/det-math.js';
 import { clamp01 } from '../core/noise.js';
 import { buildLatitudeBand, bump, latitudeOf, shoreEffect } from './climate.js';
 
@@ -141,7 +142,7 @@ export function sweepRainShadow({ width, height, elevation, lakeMask, seedNum, a
 
 // Précipitations zonales terrestres : maxima à l'équateur et au front polaire, minima aux tropiques et aux pôles
 function zonalRain(lat) {
-  return 0.5 + 0.5 * Math.cos(lat * Math.PI * 3);
+  return 0.5 + 0.5 * DMath.cos(lat * Math.PI * 3);
 }
 
 /** Humidité brute d'un choix de lignes (tous les tableaux les contiennent à la suite) et sa répartition, à additionner entre bandes. */
@@ -189,8 +190,8 @@ export function spreadMoisture({ archetype, climate, elevation, lakeMask, raw, r
   const waterNear = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) {
     if (elevation[i] <= SEA_LEVEL || lakeMask[i]) continue;
-    const m = 1 - Math.pow(1 - rank[Math.min(RANKS - 1, (raw[i] * (RANKS - 1)) | 0)], skew);
-    moisture[i] = dryness === 1 ? m : Math.pow(m, dryness);
+    const m = 1 - DMath.pow(1 - rank[Math.min(RANKS - 1, (raw[i] * (RANKS - 1)) | 0)], skew);
+    moisture[i] = dryness === 1 ? m : DMath.pow(m, dryness);
     waterNear[i] = Math.min(seaReach[i], freshReach[i]);
   }
   return { moisture, waterNear };

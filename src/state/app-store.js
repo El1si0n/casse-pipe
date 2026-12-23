@@ -1,6 +1,6 @@
 /**
  * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu et du son.
- * Exports : createAppStore, saveMenuSettings, loadAudioSettings, saveAudioSettings.
+ * Exports : createAppStore, saveMenuSettings, loadPlayerName, savePlayerName, loadAudioSettings, saveAudioSettings.
  * Dépendances : src/config/constants.js (listes de valeurs admises), match-rules.js, localStorage.
  */
 
@@ -10,6 +10,7 @@ import { normalizeRules } from './match-rules.js';
 const SETTINGS_KEY = 'casse-pipe:settings';
 const LEGACY_COLOR_KEY = 'casse-pipe:playerColor';
 const AUDIO_KEY = 'casse-pipe:audio';
+const NAME_KEY = 'casse-pipe:nom';
 
 function readStorage(key) {
   try {
@@ -55,6 +56,17 @@ export function saveMenuSettings(config) {
   } catch {}
 }
 
+/** Nom montré aux autres joueurs, mémorisé sur cette machine. */
+export function loadPlayerName() {
+  return readStorage(NAME_KEY) || '';
+}
+
+export function savePlayerName(name) {
+  try {
+    window.localStorage.setItem(NAME_KEY, name);
+  } catch {}
+}
+
 function clampVolume(value, fallback) {
   return typeof value === 'number' && value >= 0 && value <= 1 ? value : fallback;
 }
@@ -93,6 +105,8 @@ export function createAppStore(initialSeed) {
       height: 720,
       dpr: 1,
     },
+    // Réglages reçus de l'hôte d'un salon : ils ne remplacent jamais ceux que ce joueur a mémorisés
+    isConfigBorrowed: false,
     hoverTile: null,
     hoveredOfferEntityId: 0,
     activeContextTarget: null,

@@ -1,6 +1,6 @@
 /**
- * Rôle : Clic du joueur sur l'une de ses unités en route (bateau, contingent, émissaire ou espion) : demi-tour ou reprise de la route.
- * Exports : recallPlayerUnitAt.
+ * Rôle : Unités d'un humain en route (bateau, contingent, émissaire ou espion) : repérage sous le curseur, demi-tour ou reprise de la route.
+ * Exports : findPlayerUnitAt, recallUnit.
  * Dépendances : contingent-fate.js, diplomacy-aid.js, emissaries.js, emissary-transit.js, naval-arrival.js, ships.js.
  */
 
@@ -13,26 +13,35 @@ import { getShipAt } from './ships.js';
 
 const MESSAGES = { return: 'Demi-tour', resume: 'Reprise de la route', icebound: 'Pris dans les glaces' };
 
-/** Demi-tour vers la terre la plus proche, ou reprise de la route au clic suivant ; true si le clic a visé une unité du joueur. */
-export function recallPlayerUnitAt(state, wx, wy, toast) {
+/** Unité du joueur de cet écran en route sous un point de la carte : { unit, id }, ou null. */
+export function findPlayerUnitAt(state, wx, wy) {
   const playerId = state.player.id;
-  const feedback = (res) => {
-    toast(MESSAGES[res] || 'Retour imposé', { tone: 'neutral', feedback: true });
-  };
   const ship = getShipAt(state, wx, wy, 3.2);
-  if (ship && ship.ownerId === playerId) {
-    feedback(toggleShipCourse(state, ship, toast));
-    return true;
-  }
+  if (ship && ship.ownerId === playerId) return { unit: 'ship', id: ship.id };
   const c = getContingentAt(state, wx, wy, 3.2);
-  if (c && c.fromId === playerId) {
-    feedback(toggleContingentCourse(state, c, toast));
-    return true;
-  }
+  if (c && c.fromId === playerId) return { unit: 'contingent', id: c.id };
   const envoy = getEmissaryAt(state, wx, wy, 3.6);
-  if (envoy && envoy.fromId === playerId) {
-    feedback(toggleEmissaryCourse(state, envoy));
-    return true;
+  if (envoy && envoy.fromId === playerId) return { unit: 'emissary', id: envoy.id };
+  return null;
+}
+
+/** Demi-tour vers la terre la plus proche, ou reprise de la route à l'ordre suivant ; false si l'unité n'est plus en route. */
+export function recallUnit(state, human, unit, id, toast) {
+  const mine = (list, ownerKey) => list.find((u) => u.id === id && u[ownerKey] === human.id);
+  let res;
+  if (unit === 'ship') {
+    const ship = mine(state.ships, 'ownerId');
+    if (!ship) return false;
+    res = toggleShipCourse(state, ship, toast);
+  } else if (unit === 'contingent') {
+    const contingent = mine(state.diplomacy.contingents, 'fromId');
+    if (!contingent) return false;
+    res = toggleContingentCourse(state, contingent, toast);
+  } else {
+    const envoy = mine(state.diplomacy.emissaries, 'fromId');
+    if (!envoy) return false;
+    res = toggleEmissaryCourse(state, envoy);
   }
-  return false;
+  if (human.isPlayer) toast(MESSAGES[res] || 'Retour imposé', { tone: 'neutral', feedback: true });
+  return true;
 }

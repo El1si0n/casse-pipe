@@ -1,10 +1,11 @@
 /**
  * Rôle : Lacs naturels : cuvettes du relief remplies jusqu'au seuil de débordement et lacs de barrage épousant les vallées (rivières et fleuves noyés deviennent lac).
  * Exports : placeNaturalLakes.
- * Dépendances : src/config/constants.js.
+ * Dépendances : src/config/constants.js, det-math.js.
  */
 
 import { HYDRO_DX8, HYDRO_DY8, SEA_LEVEL } from '../config/constants.js';
+import * as DMath from '../core/det-math.js';
 
 const BASIN_DEPTH = 0.005;
 const BASIN_MIN = 18;
@@ -62,7 +63,7 @@ export function placeNaturalLakes({
   // Lacs de barrage (moraines, verrous) : la vallée est noyée jusqu'à un niveau d'eau, la rive suit le relief
   const maxLakes = archetype === 'archipelago' ? 1 : archetype === 'pangea' ? 3 : 2;
   const placed = [];
-  const minDistSq = Math.pow(Math.min(width, height) * 0.24, 2);
+  const minDistSq = DMath.pow(Math.min(width, height) * 0.24, 2);
   for (let i = lakeCandidates.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     const tmp = lakeCandidates[i];
@@ -81,7 +82,7 @@ export function placeNaturalLakes({
         }
       }
     }
-    if (nearOcean || placed.some((l) => (cand.x - l.x) ** 2 + (cand.y - l.y) ** 2 < minDistSq)) continue;
+    if (nearOcean || placed.some((l) => DMath.sq(cand.x - l.x) + DMath.sq(cand.y - l.y) < minDistSq)) continue;
 
     placed.push(cand);
     const shoreSeed = rng() * 64;

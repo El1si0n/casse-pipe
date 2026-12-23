@@ -8,3 +8,4 @@ serveur.py
 *.log
 .DS_Store
 Thumbs.db
+relais

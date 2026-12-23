@@ -1,7 +1,7 @@
 /**
  * Rôle : Réactions diplomatiques en combat (dont bilan de guerre), inspection UI (cible, alliance, trêve) et mise à jour périodique.
  * Exports : getAttitudeLabel, listExpiringPlayerAlliances, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, alliance-duty.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, intel.js, truces.js, war-fatigue.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, alliance-duty.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, intel.js, truces.js, war-fatigue.js, det-math.js.
  */
 
 import {
@@ -19,6 +19,7 @@ import {
   REL_PEACE_BORDER_PER_SEC,
   RELATION_DECAY_PER_SEC,
 } from '../config/diplomacy.js';
+import * as DMath from '../core/det-math.js';
 import {
   adjustRelation,
   areAllied,
@@ -47,7 +48,7 @@ import {
   drawAcceptance,
   evaluateAllianceAcceptance,
   isActivelyAtWar,
-  pushPlayerOffer,
+  pushHumanOffer,
   signAlliance,
 } from './diplomacy.js';
 import { emissaryEscort } from './emissaries.js';
@@ -83,6 +84,8 @@ export function listExpiringPlayerAlliances(state) {
       allyId,
       remaining,
       cooldownRemaining: Math.max(0, cdUntil - now),
+      // Renouvellement déjà proposé à un allié humain, qui n'a pas encore répondu
+      offered: dip.offers.some((o) => o.fromId === player.id && o.toId === allyId),
     });
   }
   return out;
@@ -91,7 +94,7 @@ export function listExpiringPlayerAlliances(state) {
 export function inspectDiplomacyTarget(state, targetId) {
   const player = state.player;
   const target = state.getEntity(targetId);
-  if (!player || !player.alive || !isDiplomaticNation(target) || target.isPlayer) {
+  if (!player || !player.alive || !isDiplomaticNation(target) || target === player) {
     return { eligible: false };
   }
 
@@ -215,8 +218,10 @@ export function updateDiplomacy(state, _stepDt, toast) {
     const o = dip.offers[i];
     if (o.expiresAt > now) continue;
     dip.offers.splice(i, 1);
-    // Offre d'alliance ignorée : l'IA attend comme après un refus, sans rancune
+    // Offre d'alliance ignorée : l'envoyeur attend comme après un refus, sans rancune
     if (o.kind === 'alliance') dip.cooldowns.set(dirKey(o.fromId, o.toId), now + PROPOSAL_COOLDOWN);
+    const from = state.getEntity(o.fromId);
+    if (toast && from && from.isPlayer) toast(`${state.getEntity(o.toId).name} n’a pas répondu à votre proposition`, { logOnly: true });
   }
   for (const [id, mark] of dip.playerBetrayers.entries()) {
     if (mark.until <= now) dip.playerBetrayers.delete(id);
@@ -268,14 +273,16 @@ export function updateDiplomacy(state, _stepDt, toast) {
 
     if (!alliance.renewOffered && alliance.expiresAt - now <= ALLIANCE_RENEW_WINDOW) {
       alliance.renewOffered = true;
-      if (entA.isPlayer || entB.isPlayer) {
-        const aiEnt = entA.isPlayer ? entB : entA;
-        const player = entA.isPlayer ? entA : entB;
-        if (evaluateAllianceAcceptance(state, player, aiEnt, true).accept) {
-          pushPlayerOffer(state, aiEnt, 'renewal', toast);
+      // Deux humains se le proposent eux-mêmes : chacun voit l'alliance prendre fin
+      if (entA.isHuman && entB.isHuman) continue;
+      if (entA.isHuman || entB.isHuman) {
+        const aiEnt = entA.isHuman ? entB : entA;
+        const human = entA.isHuman ? entA : entB;
+        if (evaluateAllianceAcceptance(state, human, aiEnt, true).accept) {
+          pushHumanOffer(state, aiEnt, human, 'renewal', toast);
         }
       } else {
-        // Comme entre une IA et le joueur : l'un des deux doit le vouloir, l'autre répond selon ses chances
+        // Comme entre une IA et un humain : l'un des deux doit le vouloir, l'autre répond selon ses chances
         const evalB = evaluateAllianceAcceptance(state, entA, entB, true);
         const evalA = evaluateAllianceAcceptance(state, entB, entA, true);
         const agreed =
@@ -319,7 +326,7 @@ export function updateDiplomacy(state, _stepDt, toast) {
           const cur = getRelation(dip, a.id, b.id);
           if (cur > -32) adjustRelation(dip, a.id, b.id, -1.6);
         } else if (!isTraitor(dip, a.id, now) && !isTraitor(dip, b.id, now)) {
-          const dist = Math.hypot(a.labelX - b.labelX, a.labelY - b.labelY);
+          const dist = DMath.hypot(a.labelX - b.labelX, a.labelY - b.labelY);
           const cur = getRelation(dip, a.id, b.id);
           if (dist < 140 && cur >= -5 && cur < REL_PEACE_BORDER_CAP) {
             adjustRelation(dip, a.id, b.id, REL_PEACE_BORDER_PER_SEC * 5);

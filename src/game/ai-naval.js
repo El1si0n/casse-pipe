@@ -1,11 +1,12 @@
 /**
  * Rôle : Sélection autonome de cibles maritimes IA (colonisation d'îles, assauts amphibies, contournement des chaînes par la mer), prudente face aux périls de la route.
  * Exports : tryAINavalExpansion.
- * Dépendances : factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, intel.js, ships.js.
+ * Dépendances : factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, intel.js, ships.js, det-math.js.
  */
 
 import { AI_AGGRESSION } from '../config/factions.js';
 import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { getAIProfile, getTileCapWeight } from '../state/entity-store.js';
 import {
@@ -59,7 +60,7 @@ export function tryAINavalExpansion(
     const comp = landComponent ? landComponent[idx] : 0;
     if (comp === 0 || nation.compCounts.has(comp)) continue;
 
-    const dist = Math.hypot(tx - nation.labelX, ty - nation.labelY);
+    const dist = DMath.hypot(tx - nation.labelX, ty - nation.labelY);
     if (dist > Math.max(width, height) * 0.62) continue;
     // Préférence pour les terres fertiles : une IA ne débarque pas volontiers dans un désert ou sur un glacier
     const score = 210 - dist * 0.62 + (getTileCapWeight(state.map, idx) - 0.8) * 60;
@@ -82,7 +83,7 @@ export function tryAINavalExpansion(
       if (target.type !== 'bot' && state.elapsedSeconds < 55) continue;
       if (!canAttackEntity(state, nation.id, target.id).ok) continue;
 
-      const dist = Math.hypot(target.labelX - nation.labelX, target.labelY - nation.labelY);
+      const dist = DMath.hypot(target.labelX - nation.labelX, target.labelY - nation.labelY);
       if (dist > Math.max(width, height) * 0.6) continue;
 
       let sharesLandmass = false;

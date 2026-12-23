@@ -1,7 +1,7 @@
 /**
  * Rôle : Cycle des saisons : intensité de l'hiver, des pluies tropicales et de la saison sèche, effets par tuile et annonces au journal.
  * Exports : openSeason, computeSeasonState, prepareSeasonShares, updateSeason, seasonalMoveMult, seasonalMarchMult, seasonalAttrition, tileSeasonExposure.
- * Dépendances : src/config/seasons.js, src/config/terrain.js, src/core/noise.js.
+ * Dépendances : src/config/seasons.js, src/config/terrain.js, src/core/noise.js, det-math.js.
  */
 
 import {
@@ -10,7 +10,8 @@ import {
   WINTER_ATTRITION, WINTER_MARCH_PENALTY, WINTER_MOVE_PENALTY,
 } from '../config/seasons.js';
 import { TERRAIN } from '../config/terrain.js';
-import { smoothstep } from '../core/noise.js';
+import * as DMath from '../core/det-math.js';
+import { createRng, smoothstep } from '../core/noise.js';
 
 const CALM = { index: 0, name: SEASONS[0].name, key: SEASONS[0].key, progress: 0, winter: 0, monsoon: 0, drought: 0 };
 
@@ -19,14 +20,14 @@ function seasonalPeak(phase, center) {
   let d = Math.abs(phase - center);
   if (d > 0.5) d = 1 - d;
   if (d >= SEASON_PEAK_HALF_WIDTH) return 0;
-  return 0.5 + 0.5 * Math.cos((Math.PI * d) / SEASON_PEAK_HALF_WIDTH);
+  return 0.5 + 0.5 * DMath.cos((Math.PI * d) / SEASON_PEAK_HALF_WIDTH);
 }
 
-// Point de l'année où s'ouvre la partie : saison choisie, ou tirée au hasard hors du PRNG de la carte
-// (Math.random) pour ne décaler ni la génération ni la simulation d'une graine
-function pickOpeningPhase(rules) {
+// Point de l'année où s'ouvre la partie : saison choisie, ou tirée de la graine de partie par un PRNG à part,
+// pour ne décaler ni la génération de la carte ni la simulation
+function pickOpeningPhase(rules, matchSeed) {
   const chosen = SEASONS.findIndex((s) => s.key === rules.startSeason);
-  const index = chosen >= 0 ? chosen : Math.floor(Math.random() * SEASONS.length);
+  const index = chosen >= 0 ? chosen : Math.floor(createRng(matchSeed ^ 0x5ea50)() * SEASONS.length);
   // Année figée : la partie reste au cœur de sa saison
   const offset = rules.yearMinutes === 'frozen' ? 0.5 / SEASONS.length : SEASON_START_PHASE;
   return (index / SEASONS.length + offset) % 1;
@@ -34,7 +35,7 @@ function pickOpeningPhase(rules) {
 
 /** Fixe la saison d'ouverture dès le placement de la capitale ; son annonce attend le début de la partie. */
 export function openSeason(state) {
-  state.seasonStartPhase = pickOpeningPhase(state.rules);
+  state.seasonStartPhase = pickOpeningPhase(state.rules, state.matchSeed);
   state.season = computeSeasonState(0, state.seasonStartPhase, state.rules);
   state.seasonAnnounced = -1;
 }

@@ -225,6 +225,11 @@
     color var(--duration-fast) var(--ease-apple);
 }
 
+.pill-btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .pill-btn:hover {
   background: var(--surface-hover);
   color: var(--text-primary);

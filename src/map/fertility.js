@@ -1,12 +1,13 @@
 /**
  * Rôle : Fertilité des sols par tuile (0 à 255) : plaines alluviales et deltas le long de l'eau douce, terres arrosées par la pluie.
  * Exports : computeFloodReach (carte entière), computeFertility (sur un choix de lignes).
- * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Fertilité des sols), src/config/terrain.js, src/core/noise.js.
+ * Dépendances : src/config/constants.js, src/config/map-presets.js (paramètre Fertilité des sols), src/config/terrain.js, src/core/noise.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { SOIL_YIELDS } from '../config/map-presets.js';
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { smoothstep } from '../core/noise.js';
 
 // Portée (pixels) des limons déposés par les crues autour des rivières, fleuves et lacs
@@ -77,7 +78,7 @@ export function computeFertility({ terrain, temperature, moisture, floodDist, so
     const growing = smoothstep(0.1, 0.32, t);
     if (growing <= 0) continue;
     const d = floodDist[i];
-    const flood = d === 255 ? 0 : Math.pow(1 - d / (FLOOD_REACH + 1), 1.3) * SOIL[tid];
+    const flood = d === 255 ? 0 : DMath.pow(1 - d / (FLOOD_REACH + 1), 1.3) * SOIL[tid];
     const m = moisture[i];
     const rain = RAINFED[tid] * smoothstep(0.32, 0.55, m) * (1 - smoothstep(0.78, 0.95, m));
     const f = Math.max(flood, rain) * growing * soilYield;

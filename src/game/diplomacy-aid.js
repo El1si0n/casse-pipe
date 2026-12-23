@@ -1,7 +1,7 @@
 /**
  * Rôle : Envoi, suivi de route A* pondérée et transit (terre/mer, usure des biomes, attrition diplomatique, tempêtes et naufrages) des contingents alliés.
  * Exports : countActiveContingents, getContingentAt, inspectReinforceTarget, sendContingent, updateContingents.
- * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, sea-hazards.js, seasons.js, ships.js.
+ * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, sea-hazards.js, seasons.js, ships.js, det-math.js.
  */
 
 import {
@@ -9,6 +9,7 @@ import {
   MIN_REINFORCE_TROOPS, REINFORCE_COOLDOWN, REINFORCE_EFFICIENCY,
 } from '../config/diplomacy.js';
 import { getMarchFactor, getTerrainMeta } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { adjustRelation, areAllied, dirKey, isDiplomaticNation } from '../state/diplomacy-store.js';
 import {
@@ -23,7 +24,7 @@ import { seasonalAttrition, seasonalMarchMult } from './seasons.js';
 import { computeShipSpeed } from './ships.js';
 
 function computeContingentLandSpeed(troops) {
-  const load = Math.log10(Math.max(MIN_REINFORCE_TROOPS, troops || MIN_REINFORCE_TROOPS) / MIN_REINFORCE_TROOPS);
+  const load = DMath.log10(Math.max(MIN_REINFORCE_TROOPS, troops || MIN_REINFORCE_TROOPS) / MIN_REINFORCE_TROOPS);
   return Math.max(5.2, CONTINGENT_SPEED * (1.22 - load * 0.22));
 }
 
@@ -41,7 +42,7 @@ function applyContingentPeril(state, c, sender, receiver, peril, toast) {
 }
 
 function computeCoastPause(troops, isEmbark) {
-  const load = Math.log10(Math.max(MIN_REINFORCE_TROOPS, troops || MIN_REINFORCE_TROOPS) / MIN_REINFORCE_TROOPS);
+  const load = DMath.log10(Math.max(MIN_REINFORCE_TROOPS, troops || MIN_REINFORCE_TROOPS) / MIN_REINFORCE_TROOPS);
   return isEmbark ? Math.min(1.45, 0.68 + load * 0.24) : Math.min(1.15, 0.52 + load * 0.2);
 }
 
@@ -79,7 +80,7 @@ export function getContingentAt(state, wx, wy, maxDist = 3.2) {
   let bestD2 = maxDist * maxDist;
   for (let i = 0; i < list.length; i++) {
     const c = list[i];
-    const d2 = (c.x - wx) ** 2 + (c.y - wy) ** 2;
+    const d2 = DMath.sq(c.x - wx) + DMath.sq(c.y - wy);
     if (d2 <= bestD2) { bestD2 = d2; best = c; }
   }
   return best;
@@ -124,7 +125,7 @@ export function sendContingent(state, sender, target, ratio, toast = null) {
   const dest = findContingentDestination(state, target, start.x, start.y);
   const path = findContingentPath(state, sender, target, start.x, start.y, dest.x, dest.y);
   const nextPt = path[1] || dest;
-  const dist = Math.max(1, Math.hypot(nextPt.x - start.x, nextPt.y - start.y));
+  const dist = Math.max(1, DMath.hypot(nextPt.x - start.x, nextPt.y - start.y));
 
   dip.contingents.push({
     id: dip._nextContingentId++, fromId: sender.id, toId: target.id,
@@ -201,7 +202,7 @@ export function updateContingents(state, stepDt, toast = null) {
     if (c.replanTimer <= 0) {
       c.replanTimer = 1.6;
       const nextDest = c.returning ? findHomeTile(state, dest, c.x, c.y) : findContingentDestination(state, dest, c.x, c.y);
-      const moved = Math.hypot(nextDest.x - c.targetX, nextDest.y - c.targetY);
+      const moved = DMath.hypot(nextDest.x - c.targetX, nextDest.y - c.targetY);
       if (moved > 14 || c.iceReplan || pathAheadThreatened(state, c, sender, receiver)) {
         c.iceReplan = false;
         c.targetX = nextDest.x; c.targetY = nextDest.y;
@@ -233,7 +234,7 @@ export function updateContingents(state, stepDt, toast = null) {
       }
 
       if (host.dpsRate > 0) {
-        const sizeExposure = Math.max(0.75, Math.min(1.32, 0.78 + Math.log10(Math.max(1, c.troops / MIN_REINFORCE_TROOPS)) * 0.24));
+        const sizeExposure = Math.max(0.75, Math.min(1.32, 0.78 + DMath.log10(Math.max(1, c.troops / MIN_REINFORCE_TROOPS)) * 0.24));
         c.troops = Math.max(0, c.troops - Math.max(host.flatDps, c.troops * host.dpsRate) * sizeExposure * stepDt);
         c.underFire = 0.45;
         if (host.pathMult >= 8.0 && c.replanTimer > 0.35) c.replanTimer = 0.25;
@@ -257,7 +258,7 @@ export function updateContingents(state, stepDt, toast = null) {
     }
 
     const step = speed * stepDt;
-    const finalDist = Math.hypot(c.targetX - c.x, c.targetY - c.y);
+    const finalDist = DMath.hypot(c.targetX - c.x, c.targetY - c.y);
     const atLastSeg = !c.path || c.segIdx >= c.path.length - 1;
     // Seuil serré : la colonne doit atteindre visuellement la ligne de front avant de disparaître
     if ((finalDist <= step + 0.9 && (c.mode === 'land' || !isWaterTile(curTid))) || (atLastSeg && finalDist <= 1.6)) {
@@ -272,12 +273,12 @@ export function updateContingents(state, stepDt, toast = null) {
 
     while (c.path && c.segIdx < c.path.length - 2) {
       const wpCheck = c.path[c.segIdx + 1];
-      if (Math.hypot(wpCheck.x - c.x, wpCheck.y - c.y) <= Math.max(1.4, step)) c.segIdx++;
+      if (DMath.hypot(wpCheck.x - c.x, wpCheck.y - c.y) <= Math.max(1.4, step)) c.segIdx++;
       else break;
     }
     const wp = (c.path && c.path[c.segIdx + 1]) || { x: c.targetX, y: c.targetY };
     const dx = wp.x - c.x, dy = wp.y - c.y;
-    const dist = Math.hypot(dx, dy);
+    const dist = DMath.hypot(dx, dy);
     if (dist > 0.001) { c.dirX = dx / dist; c.dirY = dy / dist; }
 
     const nx = Math.max(0, Math.min(width - 1, c.x + c.dirX * step));

@@ -1,0 +1,11 @@
+{
+  // Relais du multijoueur de Casse-Pipe : un Durable Object par salon. Déployé par « npx wrangler deploy » depuis ce dossier.
+  "name": "relais-cassepipe",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "routes": [{ "pattern": "relais-cassepipe.elision.dev", "custom_domain": true }],
+  // Sites autorisés à s'y connecter, séparés par des virgules (localhost l'est toujours)
+  "vars": { "ORIGINES": "https://cassepipe.elision.dev" },
+  "durable_objects": { "bindings": [{ "name": "SALONS", "class_name": "SalonObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SalonObject"] }]
+}

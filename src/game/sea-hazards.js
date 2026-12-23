@@ -1,7 +1,7 @@
 /**
  * Rôle : Mer selon ses fonds : zone de navigation, vitesse, aggravation saisonnière, tirage des tempêtes et naufrages, risque estimé d'une route.
  * Exports : seaZoneAt, seaSpeedAt, seaHazardMult, rollSeaPeril, stormLossShare, estimateRouteRisk.
- * Dépendances : src/config/ocean.js, src/config/terrain.js, src/core/noise.js.
+ * Dépendances : src/config/ocean.js, src/config/terrain.js, src/core/noise.js, det-math.js.
  */
 
 import {
@@ -9,6 +9,7 @@ import {
   TRENCH_DEPTH,
 } from '../config/ocean.js';
 import { TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { smoothstep } from '../core/noise.js';
 
 // Zone de navigation d'une case ; null hors de la mer libre (terre, banquise, lac, fleuve : eaux calmes)
@@ -77,7 +78,7 @@ export function estimateRouteRisk(state, path) {
   for (let i = 0; i < path.length - 1; i++) {
     const a = path[i];
     const b = path[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const len = DMath.hypot(b.x - a.x, b.y - a.y);
     const steps = Math.max(1, Math.ceil(len / 3));
     for (let s = 0; s < steps; s++) {
       const k = (s + 0.5) / steps;

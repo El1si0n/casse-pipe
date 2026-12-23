@@ -1,11 +1,12 @@
 /**
  * Rôle : Devenir d'un navire à l'arrivée (cible revérifiée, renfort de tête de pont, accostage voisin) et retours visibles au port le plus proche.
  * Exports : rerouteShip, findNearbyCoast, resolveShipArrival, startShipReturn, completeShipReturn, toggleShipCourse.
- * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, frontiers.js, amphibious.js, diplomacy.js.
+ * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, frontiers.js, amphibious.js, diplomacy.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { landShip } from './amphibious.js';
@@ -37,7 +38,7 @@ export function rerouteShip(state, ship, seaX, seaY) {
   ship.path = path;
   ship.segIdx = 0;
   const p1 = path[1];
-  if (Math.hypot(p1.x - ship.x, p1.y - ship.y) > 0.001) ship.heading = Math.atan2(p1.y - ship.y, p1.x - ship.x);
+  if (DMath.hypot(p1.x - ship.x, p1.y - ship.y) > 0.001) ship.heading = DMath.atan2(p1.y - ship.y, p1.x - ship.x);
   return true;
 }
 
@@ -84,7 +85,7 @@ function reinforceFromBeachhead(state, ship, attacker, toast) {
     for (let i = 0; i < attacker.waves.length; i++) {
       const w = attacker.waves[i];
       if (w.targetOwnerId !== targetId) continue;
-      const d2 = (w.frontX - ship.landX) ** 2 + (w.frontY - ship.landY) ** 2;
+      const d2 = DMath.sq(w.frontX - ship.landX) + DMath.sq(w.frontY - ship.landY);
       if (d2 < bestD2) { bestD2 = d2; best = w; }
     }
     if (best) {
@@ -96,7 +97,7 @@ function reinforceFromBeachhead(state, ship, attacker, toast) {
     const overIce = targetId === 0 && terrain[ship.landY * width + ship.landX] === TERRAIN.SEA_ICE;
     const onlyComp = targetId === 0 && landComponent ? landComponent[ship.landY * width + ship.landX] : 0;
     const frontier = buildSharedFrontier(state, attacker, targetId, ship.landX, ship.landY, onlyComp, overIce);
-    const near = frontier.count > 0 && Math.hypot(frontier.midX - ship.landX, frontier.midY - ship.landY) < 30;
+    const near = frontier.count > 0 && DMath.hypot(frontier.midX - ship.landX, frontier.midY - ship.landY) < 30;
     if (near) {
       attacker.waves.push({
         id: state._nextWaveId++, targetOwnerId: targetId, onlyComp, overIce,
@@ -183,7 +184,7 @@ export function startShipReturn(state, ship, owner, toast, reason = null) {
   if (home) {
     ship.landX = home.landX;
     ship.landY = home.landY;
-    const nearHome = Math.hypot(home.seaX + 0.5 - ship.x, home.seaY + 0.5 - ship.y) < 1.2;
+    const nearHome = DMath.hypot(home.seaX + 0.5 - ship.x, home.seaY + 0.5 - ship.y) < 1.2;
     if (nearHome) {
       ship.path = [{ x: ship.x, y: ship.y }, { x: home.seaX + 0.5, y: home.seaY + 0.5 }];
       ship.segIdx = 0;

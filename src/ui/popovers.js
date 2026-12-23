@@ -7,7 +7,7 @@
 import { troopsLabel } from '../game/intel.js';
 import { createLegendController } from './legend.js';
 
-export function createPopoversController({ dom, engine, camera, holdConfirm, onNewMap, onGoHome, syncUIState }) {
+export function createPopoversController({ dom, engine, camera, holdConfirm, onNewMap, onLobby, onGoHome, syncUIState }) {
   const legend = createLegendController(dom, () => engine.viewMode, () => engine.climateLens);
 
   function populateLegend() {
@@ -125,7 +125,7 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
   dom.btnMenuResume.addEventListener('click', () => {
     closeSidePopovers();
     if (engine.paused) {
-      engine.paused = false;
+      engine.requestPace({ paused: false });
       syncUIState();
     }
   });
@@ -133,6 +133,11 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
   holdConfirm.bindButton(dom.btnMenuNewmap, () => {
     closeSidePopovers();
     onNewMap();
+  });
+
+  holdConfirm.bindButton(dom.btnMenuLobby, () => {
+    closeSidePopovers();
+    onLobby();
   });
 
   holdConfirm.bindButton(dom.btnMenuHome, () => {

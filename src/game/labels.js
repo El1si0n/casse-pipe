@@ -1,8 +1,10 @@
 /**
  * Rôle : Calcul du centre visuel des pays (pôle d'inaccessibilité) pour un placement propre des labels.
  * Exports : recomputeLabelAnchor, refreshDirtyLabels.
- * Dépendances : aucune.
+ * Dépendances : src/core/det-math.js.
  */
+
+import * as DMath from '../core/det-math.js';
 
 const COMPASS_DIRS = [
   [1, 0],
@@ -65,7 +67,7 @@ export function recomputeLabelAnchor(state, ent) {
       }
     }
 
-    const distToCentroid = Math.hypot(cx - ent.centerX, cy - ent.centerY) / Math.max(1, span);
+    const distToCentroid = DMath.hypot(cx - ent.centerX, cy - ent.centerY) / Math.max(1, span);
     const score = minClear - distToCentroid * 1.4;
     if (score > bestScore) {
       bestScore = score;

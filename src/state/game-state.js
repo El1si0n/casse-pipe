@@ -1,14 +1,14 @@
 /**
- * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, navires, diplomatie, compte rendu, fronts suivis, blocs à repeindre, vue affichée).
+ * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, humains à la table, navires, diplomatie, compte rendu, fronts suivis, blocs à repeindre, vue affichée).
  * Exports : GameState.
  * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, heat-field.js, match-record.js, match-rules.js.
  */
 
 import { MAX_INLAND_ENCLAVE } from '../config/constants.js';
-import { getPlayerPalette } from '../config/factions.js';
+import { getPlayerPalette, PLAYER_COLOR_PRESETS } from '../config/factions.js';
 import { createRng, hashSeed } from '../core/noise.js';
 import { createDiplomacyState } from './diplomacy-store.js';
-import { createEntityRecord, resetEntityState } from './entity-store.js';
+import { createEntityRecord } from './entity-store.js';
 import { HeatField } from './heat-field.js';
 import { createMatchRecord } from './match-record.js';
 import { defaultRules } from './match-rules.js';
@@ -37,7 +37,12 @@ export class GameState {
 
     this.entities = [];
     this.entityById = new Map();
+    // Partie à plusieurs : { matchSeed, seats: [{ name, color }], seat }, la même partout sauf seat (place de cet écran) ; null en solo
+    this.table = null;
+    // Humains de la partie, d'identifiants 1 à N ; player est celui de cet écran, aucune règle du jeu ne doit le lire
+    this.humans = [];
     this.player = null;
+    this.placementTicks = 0; // pas écoulés dans la pose des capitales, à plusieurs seulement
     this.leaderId = 0;
 
     this.paused = false;
@@ -73,6 +78,8 @@ export class GameState {
     this._playBuffersDirty = true;
 
     this.rng = createRng('FRONT');
+    // Graine du hasard de la partie en cours (game/world-setup.js), distincte de celle de la carte
+    this.matchSeed = 0;
     this.naval = null;
     // Navigation en cours de préparation pendant les temps morts (game/match-prep.js)
     this.navalDraft = null;
@@ -180,44 +187,63 @@ export class GameState {
     this.map = mapData;
     this.sizeKey = sizeKey;
     this.difficulty = difficulty;
-    const playerPal = getPlayerPalette(playerColorId);
-    this.playerColorId = playerPal.id;
-    this.rng = createRng(hashSeed(mapData.seed) ^ 0x517cc1b7);
+    this.playerColorId = getPlayerPalette(playerColorId).id;
 
     this._playBuffersDirty = true;
     if (!deferPlayBuffers) {
       this.ensurePlayBuffers();
     }
 
-    this.entities = [];
-    this.entityById.clear();
     this.leaderId = 0;
     this.matchOutcome = null;
     this.outcomeDismissed = false;
     this.eliminatedByPlayer = 0;
-    this._nextWaveId = 1;
-    this._simTick = 0;
-    this.frontTracks.clear();
+    this.resetCounters();
     this.ships = [];
-    this._nextShipId = 1;
     this.diplomacy = createDiplomacyState();
     this.record = createMatchRecord();
 
-    this.player = createEntityRecord(this, {
-      id: 1,
-      name: 'VOUS',
-      type: 'player',
-      isPlayer: true,
-      palette: playerPal,
-    });
+    this.seatHumans();
 
-    this.elapsedSeconds = 0;
     this.season = null;
     this.seasonStartPhase = null;
     this.seasonShares = null;
     this.paused = false;
-    this._tickAccum = 0;
     this.territoryDirty = true;
+  }
+
+  /**
+   * Remplace toutes les entités par les seuls humains, dans l'ordre de la table. Leurs traits viennent de la graine de la
+   * carte : toutes les machines assoient les mêmes. Une couleur déjà prise cède la place à la première libre.
+   */
+  seatHumans() {
+    const seats = this.table ? this.table.seats : [{ color: this.playerColorId }];
+    const mine = this.table ? this.table.seat : 0;
+    const taken = new Set();
+    this.rng = createRng(hashSeed(this.map.seed) ^ 0x517cc1b7);
+    this.entities = [];
+    this.entityById.clear();
+    this.humans = seats.map((seat, i) => {
+      let palette = getPlayerPalette(seat.color);
+      if (taken.has(palette.id)) palette = PLAYER_COLOR_PRESETS.find((p) => !taken.has(p.id)) || palette;
+      taken.add(palette.id);
+      const isPlayer = i === mine;
+      return createEntityRecord(this, { id: i + 1, name: isPlayer ? 'VOUS' : seat.name, type: 'player', isPlayer, palette });
+    });
+    this.player = this.humans[mine];
+  }
+
+  // Horloge, identifiants et suivi des fronts à zéro : deux parties de même graine se déroulent pareil, quoi qu'on ait joué avant
+  resetCounters() {
+    this.elapsedSeconds = 0;
+    this._tickAccum = 0;
+    this._simTick = 0;
+    this.placementTicks = 0;
+    this._nextWaveId = 1;
+    this._nextShipId = 1;
+    this._nextFrontId = 1;
+    this._frontCache = null;
+    this.frontTracks.clear();
   }
 
   resetToMenuState() {
@@ -231,10 +257,8 @@ export class GameState {
     this.ships = [];
     this.diplomacy = createDiplomacyState();
     this.record = createMatchRecord();
-    this.entities = [this.player];
-    this.entityById.clear();
-    this.entityById.set(1, this.player);
-    resetEntityState(this.player, this.map.width, this.map.height);
+    this.table = null;
+    this.seatHumans();
     // Nouvelle partie sur la même carte : nouvelle saison d'ouverture
     this.season = null;
     this.seasonStartPhase = null;

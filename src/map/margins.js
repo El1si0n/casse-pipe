@@ -1,10 +1,11 @@
 /**
  * Rôle : Marges continentales actives : cordillères sur le front d'avancée des plaques (le plateau continental relève de bathymetry.js).
  * Exports : raiseActiveMargins.
- * Dépendances : src/config/constants.js.
+ * Dépendances : src/config/constants.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
+import * as DMath from '../core/det-math.js';
 
 const MAX_REACH = 30;
 
@@ -63,14 +64,14 @@ export function raiseActiveMargins({ hw, hh, height, landHalf, plateId, plates }
     const sy = (source[idx] / hw) | 0;
     const ox = sx - (idx % hw);
     const oy = sy - ((idx / hw) | 0);
-    const len = Math.hypot(ox, oy);
+    const len = DMath.hypot(ox, oy);
     if (len < 0.5) continue;
     // Avancée de la plaque vers le large : marge active (Andes, Rocheuses) ; recul : marge passive sans relief
     const lead = (ox * plate.vx + oy * plate.vy) / len;
     if (lead <= 0.12) continue;
     const s = dist[idx] * unit;
     const off = (s - 0.03) / 0.024;
-    uplift[idx] = (lead - 0.12) * 0.8 * Math.exp(-off * off);
+    uplift[idx] = (lead - 0.12) * 0.8 * DMath.exp(-off * off);
   }
   return uplift;
 }

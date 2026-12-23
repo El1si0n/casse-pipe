@@ -1,8 +1,10 @@
 /**
  * Rôle : Primitives tectoniques découpées pour les archétypes Archipel et Fjords (sans formes rondes).
  * Exports : buildArchipelagoPrimitives, buildFjordsPrimitives.
- * Dépendances : aucune.
+ * Dépendances : src/core/det-math.js.
  */
+
+import * as DMath from '../core/det-math.js';
 
 function hasOverlap(placed, ix, iy, r, aspect, spacing) {
   for (let j = 0; j < placed.length; j++) {
@@ -35,11 +37,11 @@ export function buildArchipelagoPrimitives(aspect, rng, pushLobe, pushMountainAr
     if (attempt < 150) {
       const arc = arcs[attempt % 3];
       const u = 0.17 + rng() * 0.66;
-      const curveY = arc.y0 + (u - 0.5) * arc.slope + Math.sin(u * Math.PI * 1.35 + arc.phase) * arc.amp;
+      const curveY = arc.y0 + (u - 0.5) * arc.slope + DMath.sin(u * Math.PI * 1.35 + arc.phase) * arc.amp;
       ix = u + (rng() - 0.5) * 0.05;
       iy = Math.max(0.18, Math.min(0.82, curveY + (rng() - 0.5) * 0.12));
-      const dyDu = arc.slope + Math.cos(u * Math.PI * 1.35 + arc.phase) * Math.PI * 1.35 * arc.amp;
-      tangent = Math.atan2(dyDu, 1) + (rng() - 0.5) * 0.95;
+      const dyDu = arc.slope + DMath.cos(u * Math.PI * 1.35 + arc.phase) * Math.PI * 1.35 * arc.amp;
+      tangent = DMath.atan2(dyDu, 1) + (rng() - 0.5) * 0.95;
     } else {
       ix = 0.17 + rng() * 0.66;
       iy = 0.18 + rng() * 0.64;
@@ -52,10 +54,10 @@ export function buildArchipelagoPrimitives(aspect, rng, pushLobe, pushMountainAr
 
     const bend = (rng() < 0.5 ? -1 : 1) * (0.48 + rng() * 0.65);
     const off = r * (0.44 + rng() * 0.22);
-    const xA = ix - Math.cos(tangent) * off * 0.45;
-    const yA = iy - Math.sin(tangent) * off * 0.45;
-    const xB = ix + Math.cos(tangent + bend * 0.45) * off * 0.55;
-    const yB = iy + Math.sin(tangent + bend * 0.45) * off * 0.55;
+    const xA = ix - DMath.cos(tangent) * off * 0.45;
+    const yA = iy - DMath.sin(tangent) * off * 0.45;
+    const xB = ix + DMath.cos(tangent + bend * 0.45) * off * 0.55;
+    const yB = iy + DMath.sin(tangent + bend * 0.45) * off * 0.55;
 
     pushLobe(xA, yA, r * (1.18 + rng() * 0.36), r * (0.5 + rng() * 0.24), tangent, 0.96);
     pushLobe(xB, yB, r * (0.98 + rng() * 0.34), r * (0.44 + rng() * 0.22), tangent + bend, 0.91);
@@ -65,7 +67,7 @@ export function buildArchipelagoPrimitives(aspect, rng, pushLobe, pushMountainAr
       const pAng = tangent + (p === 0 ? (rng() < 0.5 ? -1 : 1) : -1) * (0.78 + rng() * 0.65);
       const pDist = r * (0.46 + rng() * 0.24);
       pushLobe(
-        ix + Math.cos(pAng) * pDist, iy + Math.sin(pAng) * pDist,
+        ix + DMath.cos(pAng) * pDist, iy + DMath.sin(pAng) * pDist,
         r * (0.74 + rng() * 0.34), r * (0.31 + rng() * 0.16),
         pAng + (rng() - 0.5) * 0.35, 0.85 + rng() * 0.08
       );
@@ -74,8 +76,8 @@ export function buildArchipelagoPrimitives(aspect, rng, pushLobe, pushMountainAr
     const coveAng = tangent + (rng() < 0.5 ? -1 : 1) * (Math.PI * 0.5 + (rng() - 0.5) * 0.45);
     const cw = r * (0.26 + rng() * 0.1);
     pushTrench(
-      ix + Math.cos(coveAng) * r * 1.12, iy + Math.sin(coveAng) * r * 1.12,
-      ix + Math.cos(coveAng) * r * 0.14, iy + Math.sin(coveAng) * r * 0.14,
+      ix + DMath.cos(coveAng) * r * 1.12, iy + DMath.sin(coveAng) * r * 1.12,
+      ix + DMath.cos(coveAng) * r * 0.14, iy + DMath.sin(coveAng) * r * 0.14,
       cw * 0.34, cw * 1.15, cw * 0.18, cw * 0.85, 0.64
     );
 
@@ -95,7 +97,7 @@ export function buildArchipelagoPrimitives(aspect, rng, pushLobe, pushMountainAr
     const mbend = (rng() < 0.5 ? -1 : 1) * (0.58 + rng() * 0.55);
     pushLobe(mx, my, mr * 1.44, mr * 0.48, mang, 0.88);
     pushLobe(
-      mx + Math.cos(mang) * mr * 0.78, my + Math.sin(mang) * mr * 0.78,
+      mx + DMath.cos(mang) * mr * 0.78, my + DMath.sin(mang) * mr * 0.78,
       mr * 1.08, mr * 0.4, mang + mbend, 0.84
     );
   }
@@ -104,8 +106,8 @@ export function buildArchipelagoPrimitives(aspect, rng, pushLobe, pushMountainAr
     const host = s < 9 && placed.length > 0 ? placed[s % placed.length] : null;
     const offAng = host ? host.angle + (rng() < 0.5 ? 0 : Math.PI) + (rng() - 0.5) * 1.2 : rng() * Math.PI;
     const dist = host ? host.r * (1.35 + rng() * 0.52) : 0;
-    const sx = host ? Math.max(0.15, Math.min(0.85, host.x + Math.cos(offAng) * dist)) : 0.16 + rng() * 0.68;
-    const sy = host ? Math.max(0.17, Math.min(0.83, host.y + Math.sin(offAng) * dist)) : 0.18 + rng() * 0.64;
+    const sx = host ? Math.max(0.15, Math.min(0.85, host.x + DMath.cos(offAng) * dist)) : 0.16 + rng() * 0.68;
+    const sy = host ? Math.max(0.17, Math.min(0.83, host.y + DMath.sin(offAng) * dist)) : 0.18 + rng() * 0.64;
     const sr = 0.017 + rng() * 0.015;
     pushLobe(sx, sy, sr * (1.48 + rng() * 0.62), sr * (0.42 + rng() * 0.24), offAng + (rng() - 0.5) * 0.55, 0.78);
   }
@@ -113,8 +115,8 @@ export function buildArchipelagoPrimitives(aspect, rng, pushLobe, pushMountainAr
 
 export function buildFjordsPrimitives(aspect, rng, pushLobe, pushMountainArc, pushKinked) {
   const tilt = (rng() - 0.5) * 0.56;
-  const cosT = Math.cos(tilt);
-  const sinT = Math.sin(tilt);
+  const cosT = DMath.cos(tilt);
+  const sinT = DMath.sin(tilt);
 
   const spineNodes = [
     { u: -0.23, v: 0.06, rx: 0.19, ry: 0.13, dA: 0.36, str: 0.95 },
@@ -139,8 +141,8 @@ export function buildFjordsPrimitives(aspect, rng, pushLobe, pushMountainArc, pu
 
   const soundAngle = tilt + Math.PI * 0.5 + (rng() < 0.5 ? -1 : 1) * (0.16 + rng() * 0.26);
   pushKinked({
-    x: 0.5 + (rng() - 0.5) * 0.1 - Math.cos(soundAngle) * 0.36,
-    y: 0.5 + (rng() - 0.5) * 0.07 - Math.sin(soundAngle) * 0.33,
+    x: 0.5 + (rng() - 0.5) * 0.1 - DMath.cos(soundAngle) * 0.36,
+    y: 0.5 + (rng() - 0.5) * 0.07 - DMath.sin(soundAngle) * 0.33,
     angle: soundAngle, length: 0.62 + rng() * 0.12, segments: 4,
     width: 0.024 + rng() * 0.007, depth: 0.88, branches: 2,
   });
@@ -150,10 +152,10 @@ export function buildFjordsPrimitives(aspect, rng, pushLobe, pushMountainArc, pu
   for (let f = 0; f < fjordCount; f++) {
     const ang = (f / fjordCount) * Math.PI * 2 + (rng() - 0.5) * 0.24;
     const startR = 0.34 + rng() * 0.07;
-    const sx = 0.5 + Math.cos(ang) * startR * 1.08;
-    const sy = 0.5 + Math.sin(ang) * startR * 0.85;
-    const inward = Math.atan2(0.5 - sy, 0.5 - sx);
-    const dir = inward + Math.sin(inward - faultBias) * 0.28 + (rng() - 0.5) * 0.38;
+    const sx = 0.5 + DMath.cos(ang) * startR * 1.08;
+    const sy = 0.5 + DMath.sin(ang) * startR * 0.85;
+    const inward = DMath.atan2(0.5 - sy, 0.5 - sx);
+    const dir = inward + DMath.sin(inward - faultBias) * 0.28 + (rng() - 0.5) * 0.38;
 
     pushKinked({
       x: sx, y: sy, angle: dir, length: 0.19 + rng() * 0.14,
@@ -169,7 +171,7 @@ export function buildFjordsPrimitives(aspect, rng, pushLobe, pushMountainArc, pu
     const dist = 0.32 + rng() * 0.07;
     const sr = 0.02 + rng() * 0.018;
     pushLobe(
-      0.5 + Math.cos(ang) * dist * 1.06, 0.5 + Math.sin(ang) * dist * 0.83,
+      0.5 + DMath.cos(ang) * dist * 1.06, 0.5 + DMath.sin(ang) * dist * 0.83,
       sr * (1.75 + rng() * 0.65), sr * (0.36 + rng() * 0.18),
       ang + Math.PI * 0.5 + (rng() - 0.5) * 0.45, 0.79 + rng() * 0.1
     );

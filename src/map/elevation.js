@@ -1,10 +1,11 @@
 /**
  * Rôle : Relief plein format sur un choix de lignes (niveau de la mer, retouche tectonique des terres, plaques, vieux massifs, hypsométrie) et distance côtière.
  * Exports : countLandLevels, countRaisedTiles, computeSeaPivot, applyLandDelta, synthesizeElevation, computeCoastDistance.
- * Dépendances : src/config/constants.js, src/core/noise.js, plates.js.
+ * Dépendances : src/config/constants.js, src/core/noise.js, plates.js, det-math.js.
  */
 
 import { DX4, DY4, SEA_LEVEL } from '../config/constants.js';
+import * as DMath from '../core/det-math.js';
 import { clamp01, ridgedFbm, smoothstep } from '../core/noise.js';
 import { PLATE_PROFILES } from './plates.js';
 
@@ -147,7 +148,7 @@ export function synthesizeElevation({
               ? 0.18
               : 0.19;
       const inlandFade = smoothstep(0.0, inlandSpan, above);
-      const plainElev = SEA_LEVEL + Math.pow(above, 0.8) * PLAIN_RISE;
+      const plainElev = SEA_LEVEL + DMath.pow(above, 0.8) * PLAIN_RISE;
 
       // Les cordillères tectoniques montent presque depuis le rivage, le reste s'estompe vers la côte
       const coastFade = smoothstep(0.0, 0.035, above);

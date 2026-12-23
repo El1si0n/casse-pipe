@@ -1,13 +1,14 @@
 /**
  * Rôle : Point d'entrée principal assemblant moteur, carte, rendu, UI et boucle 60 fps.
  * Exports : aucun (script bootstrap ES Module).
- * Dépendances : core/noise, state/app-store, map/map-service, game/engine, render/*, ui/* (dont notifications, écran de fin et hold-to-confirm).
+ * Dépendances : core/noise, state/app-store, map/map-service, net/room-setup, game/engine, render/*, ui/* (dont jeu à plusieurs, notifications, écran de fin et hold-to-confirm).
  */
 
 import { formatClock } from './core/format.js';
 import { randomSeedString } from './core/noise.js';
 import { GameEngine } from './game/engine.js';
 import { MapService } from './map/map-service.js';
+import { mapKey } from './net/room-setup.js';
 import { Camera } from './render/camera.js';
 import { MapRenderer } from './render/map-renderer.js';
 import { baseLayerKey } from './render/terrain-layers.js';
@@ -23,6 +24,7 @@ import { createHudController } from './ui/hud.js';
 import { bindInputs, updateKeyboardPan } from './ui/input.js';
 import { createMatchLog } from './ui/match-log.js';
 import { createMatchStart } from './ui/match-start.js';
+import { createMultiplayer } from './ui/multiplayer.js';
 import { createOutcomeScreen } from './ui/outcome-screen.js';
 import { createPopoversController } from './ui/popovers.js';
 import { initTitleScreen } from './ui/title-screen.js';
@@ -71,7 +73,7 @@ let pendingBuild = null;
 function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = false) {
   const isPolitical = engine.viewMode === 'political';
   const wasMenu = Boolean(engine.map) && engine.state === 'MENU';
-  const build = { nextState };
+  const build = { nextState, key: mapKey(app.config) };
   pendingBuild = build;
   renderer.beginMapLoading(app.config.size);
   mapService.requestMap(
@@ -112,6 +114,7 @@ function requestMapBuild(nextState = null, fitCamera = true, syncImmediate = fal
         hud.syncUIState();
         hud.updateHudMetrics();
       }
+      multiplayer.onMapLoaded(build.key);
     }),
     syncImmediate,
     isPolitical
@@ -123,6 +126,17 @@ function playPendingMap() {
   if (!pendingBuild) return false;
   pendingBuild.nextState = 'SPAWN';
   return true;
+}
+
+function openMatch() {
+  engine.sizeKey = app.config.size;
+  engine.rules = app.config.rules;
+  engine.setDifficulty(app.config.difficulty);
+  engine.setPlayerColor(app.config.playerColor);
+  engine.setState('SPAWN');
+  matchStart.openSpawn();
+  hud.syncUIState();
+  hud.updateHudMetrics();
 }
 
 function startNewSpawnMap() {
@@ -142,7 +156,14 @@ function replaySeed(seed) {
   requestMapBuild('SPAWN', true);
 }
 
+// Quitter une partie à plusieurs, c'est quitter le salon : son départ ramène au menu
+function goHome() {
+  if (engine.isMultiplayer) multiplayer.leave();
+  else returnToMenu();
+}
+
 function returnToMenu() {
+  if (pendingBuild) pendingBuild.nextState = 'MENU';
   engine.setState('MENU');
   engine.setViewMode('landscape');
   matchLog.clear();
@@ -174,7 +195,7 @@ function leaveOutcomeView() {
 }
 
 const holdConfirm = createHoldToConfirm({
-  isRisky: () => engine.isMatchInProgress(),
+  isRisky: () => engine.isMatchInProgress() || engine.isMultiplayer,
   onTap: (host) => {
     if (host !== dom.holdIndicator) {
       showToast('Maintenez le bouton pour abandonner la partie', { icon: 'warning', skipLog: true });
@@ -183,7 +204,7 @@ const holdConfirm = createHoldToConfirm({
 });
 
 const newMapKey = {
-  press: () => holdConfirm.start(dom.holdIndicator, startNewSpawnMap),
+  press: () => !engine.isMultiplayer && holdConfirm.start(dom.holdIndicator, startNewSpawnMap),
   release: () => holdConfirm.cancel(dom.holdIndicator),
 };
 
@@ -193,7 +214,8 @@ const popovers = createPopoversController({
   camera,
   holdConfirm,
   onNewMap: startNewSpawnMap,
-  onGoHome: returnToMenu,
+  onLobby: () => multiplayer.recallAll(),
+  onGoHome: goHome,
   syncUIState: () => hud.syncUIState(),
 });
 
@@ -210,9 +232,7 @@ const contextMenu = createContextMenuController({
   app,
   camera,
   engine,
-  showToast,
   closeSidePopovers: popovers.closeSidePopovers,
-  onActionCompleted: () => hud.updateHudMetrics(),
 });
 
 hud = createHudController({
@@ -234,22 +254,60 @@ const outcomeScreen = createOutcomeScreen({
   showToast,
   onNewGame: startNewSpawnMap,
   onReplaySeed: replaySeed,
-  onHome: returnToMenu,
+  onLobby: () => multiplayer.recallAll(),
+  onHome: goHome,
   onShown: enterOutcomeView,
   onContinue: leaveOutcomeView,
 });
 
 engine.setOutcomeHandler(outcomeScreen.show);
 
+// Réaction de l'écran aux ordres du joueur, une fois appliqués par le moteur
+engine.setCommandHandler((command, res) => {
+  if (command.type === 'capital' && res.ok) {
+    matchStart.flyToCapital();
+    hud.syncUIState();
+  }
+  hud.updateHudMetrics();
+});
+
+engine.setStartHandler(() => {
+  matchStart.onMatchOpened();
+  hud.syncUIState();
+  hud.updateHudMetrics();
+});
+
+const multiplayer = createMultiplayer({
+  dom,
+  app,
+  engine,
+  screen: {
+    buildMap: (nextState) => requestMapBuild(nextState, true),
+    openMatch() {
+      titleScreen.closeSettings();
+      openMatch();
+    },
+    backToMenu() {
+      outcomeScreen.hide();
+      returnToMenu();
+    },
+    syncMenu() {
+      engine.setPlayerColor(app.config.playerColor);
+      titleScreen.syncFromConfig();
+    },
+    syncHud: () => hud.syncUIState(),
+    notify: showToast,
+  },
+});
+
 titleScreen = initTitleScreen({
   dom,
   app,
   engine,
-  matchStart,
+  openMatch,
   requestMapBuild,
   playPendingMap,
-  syncUIState: hud.syncUIState,
-  updateHudMetrics: hud.updateHudMetrics,
+  multiplayer,
 });
 
 bindInputs({
@@ -258,7 +316,6 @@ bindInputs({
   engine,
   renderer,
   camera,
-  matchStart,
   hud,
   popovers,
   contextMenu,

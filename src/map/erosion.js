@@ -1,10 +1,11 @@
 /**
  * Rôle : Érosion : profil d'équilibre des cours d'eau (vallées, gorges, fonds alluviaux), vallées noyées en fjords (froid) ou rias.
  * Exports : erodeTerrain.
- * Dépendances : src/config/constants.js, src/core/min-heap.js, src/core/noise.js, climate.js.
+ * Dépendances : src/config/constants.js, src/core/min-heap.js, src/core/noise.js, climate.js, det-math.js.
  */
 
 import { HYDRO_DX8, HYDRO_DY8, SEA_LEVEL } from '../config/constants.js';
+import * as DMath from '../core/det-math.js';
 import { TypedMinHeap } from '../core/min-heap.js';
 import { smoothstep } from '../core/noise.js';
 import { buildLatitudeBand, latitudeOf } from './climate.js';
@@ -157,7 +158,7 @@ export function erodeTerrain({ width, height, elevation, seedNum, archetype }) {
     if (p < 0) continue;
     const base = sea[p] ? SEA_LEVEL : graded[p];
     const step = (p % w !== v % w) && ((p / w) | 0) !== ((v / w) | 0) ? 1.4142 : 1;
-    const limit = base + (SLOPE_BASE / Math.pow(flow[v], SLOPE_EXP)) * step;
+    const limit = base + (SLOPE_BASE / DMath.pow(flow[v], SLOPE_EXP)) * step;
     if (graded[v] > limit) graded[v] = limit;
   }
 

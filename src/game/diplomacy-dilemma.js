@@ -1,7 +1,7 @@
 /**
  * Rôle : Délibération et résolution probabiliste des dilemmes de triangle d'alliances (A allié à B et C).
  * Exports : hasPendingDilemma, registerTriangleDilemma, updateDiplomacyDilemmas.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, alliance-duty.js, intel.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, alliance-duty.js, intel.js, det-math.js.
  */
 
 import {
@@ -12,6 +12,7 @@ import {
   DILEMMA_TEMP,
   HEGEMON_LAND_SHARE,
 } from '../config/diplomacy.js';
+import * as DMath from '../core/det-math.js';
 import {
   adjustRelation,
   areAllied,
@@ -48,7 +49,7 @@ export function hasPendingDilemma(dip, allyId, idA, idB) {
 
 export function registerTriangleDilemma(state, ally, attacker, defender) {
   const dip = state.diplomacy;
-  if (ally.isPlayer) return true;
+  if (ally.isHuman) return true; // un humain choisit son camp lui-même
   if (hasPendingDilemma(dip, ally.id, attacker.id, defender.id)) return true;
 
   const delay = DILEMMA_MIN_DELAY + state.rng() * (DILEMMA_MAX_DELAY - DILEMMA_MIN_DELAY);
@@ -72,10 +73,10 @@ function chooseDilemmaOutcome(state, ally, attacker, defender) {
   const attPower = knownTroops(state, ally, attacker) + attacker.tileCount * 1.35;
   const defPower = knownTroops(state, ally, defender) + defender.tileCount * 1.35;
   const allyPower = Math.max(200, ally.troops + ally.tileCount * 1.35);
-  const powerBalance = Math.max(-1, Math.min(1, Math.log((attPower + 120) / (defPower + 120))));
+  const powerBalance = Math.max(-1, Math.min(1, DMath.log((attPower + 120) / (defPower + 120))));
 
-  const distAtt = Math.hypot(ally.labelX - attacker.labelX, ally.labelY - attacker.labelY);
-  const distDef = Math.hypot(ally.labelX - defender.labelX, ally.labelY - defender.labelY);
+  const distAtt = DMath.hypot(ally.labelX - attacker.labelX, ally.labelY - attacker.labelY);
+  const distDef = DMath.hypot(ally.labelX - defender.labelX, ally.labelY - defender.labelY);
   const fearAtt = Math.max(0, 1 - distAtt / 140) * Math.min(2.2, attPower / allyPower) * 6;
   const fearDef = Math.max(0, 1 - distDef / 140) * Math.min(2.2, defPower / allyPower) * 6;
 
@@ -98,9 +99,9 @@ function chooseDilemmaOutcome(state, ally, attacker, defender) {
 
   const temp = DILEMMA_TEMP * tuning.tempMult;
   const maxU = Math.max(uDef, uAtt, uNeutral);
-  const wDef = Math.exp((uDef - maxU) / temp);
-  const wAtt = Math.exp((uAtt - maxU) / temp);
-  const wNeu = Math.exp((uNeutral - maxU) / temp);
+  const wDef = DMath.exp((uDef - maxU) / temp);
+  const wAtt = DMath.exp((uAtt - maxU) / temp);
+  const wNeu = DMath.exp((uNeutral - maxU) / temp);
 
   let roll = state.rng() * (wDef + wAtt + wNeu);
   if (roll < wDef) return 'defend';

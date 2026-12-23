@@ -1,7 +1,7 @@
 /**
  * Rôle : Décisions diplomatiques de l'IA (dissuasion alliée, défense mutuelle, renforts, alliances et trêves par émissaire, trahisons).
  * Exports : computeAlliedDeterrence, getDiplomacyThresholdShift, tryAIAllyDefense, tryAITruceRequest, runAIDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, intel.js, orders.js, ships.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, intel.js, orders.js, ships.js, det-math.js.
  */
 
 import {
@@ -11,6 +11,7 @@ import {
   TRUCE_COOLDOWN,
   TRUCE_TEMPERS,
 } from '../config/diplomacy.js';
+import * as DMath from '../core/det-math.js';
 import {
   areAllied,
   canAttackEntity,
@@ -48,7 +49,7 @@ export function computeAlliedDeterrence(state, attacker, target, scanNeighbors) 
     if (!isDiplomaticNation(ally)) continue;
     if (scanNeighbors.has(allyId)) {
       extraTroops += knownTroops(state, attacker, ally) * 0.36;
-    } else if (Math.hypot(ally.labelX - attacker.labelX, ally.labelY - attacker.labelY) < 120) {
+    } else if (DMath.hypot(ally.labelX - attacker.labelX, ally.labelY - attacker.labelY) < 120) {
       extraTroops += knownTroops(state, attacker, ally) * 0.14;
     }
   }
@@ -110,7 +111,7 @@ export function tryAIAllyDefense(state, nation, scan, toast) {
       canLaunchShip(state, nation.id) &&
       state.elapsedSeconds >= 45
     ) {
-      const dist = Math.hypot(agg.labelX - nation.labelX, agg.labelY - nation.labelY);
+      const dist = DMath.hypot(agg.labelX - nation.labelX, agg.labelY - nation.labelY);
       if (dist < 150) {
         const score = 15 + relAlly * 0.5 - relAgg * 0.3 + strengthRatio * 14 - dist * 0.12;
         if (score > bestScore) {
@@ -214,8 +215,8 @@ export function tryAITruceRequest(state, nation) {
     if ((dip.truceCooldowns.get(dirKey(nation.id, enemy.id)) || 0) > now) continue;
     const wish = evaluateTruceAcceptance(state, enemy, nation).wish;
     if (wish <= bestWish) continue;
-    // Inutile d'envoyer un émissaire à une IA qui refusera presque sûrement ; le joueur, lui, est toujours sollicité
-    if (!enemy.isPlayer && evaluateTruceAcceptance(state, nation, enemy).chance < 0.2) continue;
+    // Inutile d'envoyer un émissaire à une IA qui refusera presque sûrement ; un humain, lui, est toujours sollicité
+    if (!enemy.isHuman && evaluateTruceAcceptance(state, nation, enemy).chance < 0.2) continue;
     bestWish = wish;
     best = enemy;
   }
@@ -259,7 +260,7 @@ export function runAIDiplomacy(state, nation, scan, toast) {
     }
   }
 
-  // 2. Propositions d'alliance (IA -> Joueur et IA <-> IA)
+  // 2. Propositions d'alliance (IA vers humain et entre IA)
   if (getAllyCount(dip, nation.id) >= state.rules.alliesMax || isTraitor(dip, nation.id, now)) return;
   if (state.rng() > 0.24) return;
 
@@ -273,11 +274,11 @@ export function runAIDiplomacy(state, nation, scan, toast) {
     if (getAllyCount(dip, other.id) >= state.rules.alliesMax || isTraitor(dip, other.id, now)) continue;
     if ((dip.cooldowns.get(dirKey(nation.id, other.id)) || 0) > now) continue;
 
-    const dist = Math.hypot(other.labelX - nation.labelX, other.labelY - nation.labelY);
+    const dist = DMath.hypot(other.labelX - nation.labelX, other.labelY - nation.labelY);
     if (!scan.neighbors.has(other.id) && dist > 165) continue;
 
     const evalThem = evaluateAllianceAcceptance(state, nation, other, false);
-    if (!other.isPlayer && evalThem.chance < PROPOSAL_MIN_CHANCE) continue;
+    if (!other.isHuman && evalThem.chance < PROPOSAL_MIN_CHANCE) continue;
     const evalMe = evaluateAllianceAcceptance(state, other, nation, false);
     if (!evalMe.accept) continue;
 

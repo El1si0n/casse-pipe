@@ -1,11 +1,12 @@
 /**
  * Rôle : Pathfinding A* pondéré terre + mer (vitesse selon les fonds) + diplomatie (lissage sécurisé) et point de départ le plus proche par ce trajet.
  * Exports : findContingentPath, findContingentOrigin.
- * Dépendances : config/constants.js, config/terrain.js, core/min-heap.js, game/contingent-endpoints.js, game/sea-hazards.js.
+ * Dépendances : config/constants.js, config/terrain.js, core/min-heap.js, game/contingent-endpoints.js, game/sea-hazards.js, det-math.js.
  */
 
 import { NAVAL_COST8, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
 import { getTerrainMeta, TERRAIN } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { TypedMinHeap } from '../core/min-heap.js';
 import { buildOwnerCostLUT, findContingentDeparture, isWaterTile } from './contingent-endpoints.js';
 import { seaZoneAt } from './sea-hazards.js';
@@ -65,7 +66,7 @@ function ensureRouter(state, cSize) {
 
 function segmentSafe(map, owner, lut, p0, p1) {
   const { width, height, terrain } = map;
-  const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+  const dist = DMath.hypot(p1.x - p0.x, p1.y - p0.y);
   const steps = Math.max(2, Math.ceil(dist * 1.1));
   const i0 = Math.max(0, Math.min(height - 1, Math.round(p0.y))) * width + Math.max(0, Math.min(width - 1, Math.round(p0.x)));
   const i1 = Math.max(0, Math.min(height - 1, Math.round(p1.y))) * width + Math.max(0, Math.min(width - 1, Math.round(p1.x)));
@@ -234,7 +235,7 @@ export function findContingentOrigin(state, sender, receiver, destX, destY) {
   if (next !== -1) {
     const dx = x - Math.min(width - 1, (next % cw) * CELL + 1);
     const dy = y - Math.min(height - 1, ((next / cw) | 0) * CELL + 1);
-    const mag = Math.hypot(dx, dy);
+    const mag = DMath.hypot(dx, dy);
     const ox = x, oy = y;
     for (let k = 1; mag > 0 && k <= 4; k++) {
       const ix = Math.max(0, Math.min(width - 1, Math.round(ox + (dx / mag) * k)));

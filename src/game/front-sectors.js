@@ -1,11 +1,12 @@
 /**
  * Rôle : Fronts entre deux entités : relevé des cases de contact, partage en secteurs suivis d'un tick à l'autre, rattachement des vagues.
  * Exports : computeFrontSectors, getCanonicalSectors, trackFrontSectors, getTrackedSectors, pruneFrontTracks, assignWaveToSector.
- * Dépendances : src/config/constants.js, src/config/terrain.js, front-split.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, front-split.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
 import { isPassableTerrain } from '../config/terrain.js';
+import * as DMath from '../core/det-math.js';
 import { partitionFront } from './front-split.js';
 
 // Grille fine 3 px : sépare les vrais fronts multiples tout en pontant les rivières fines
@@ -123,7 +124,7 @@ function attachAnchors(fronts, anchors) {
     for (let f = 0; f < fronts.length; f++) {
       const pts = fronts[f].pts;
       for (let p = 0; p < pts.length; p++) {
-        const d2 = (pts[p].x - anchors[i].x) ** 2 + (pts[p].y - anchors[i].y) ** 2;
+        const d2 = DMath.sq(pts[p].x - anchors[i].x) + DMath.sq(pts[p].y - anchors[i].y);
         if (d2 < bestD2) { bestD2 = d2; best = fronts[f]; }
       }
     }
@@ -160,7 +161,7 @@ function buildSector(state, id, pts, enemyId) {
   let center = pts[0];
   let bestD2 = Infinity;
   for (let i = 0; i < pts.length; i++) {
-    const d2 = (pts[i].x - avgX) ** 2 + (pts[i].y - avgY) ** 2;
+    const d2 = DMath.sq(pts[i].x - avgX) + DMath.sq(pts[i].y - avgY);
     if (d2 < bestD2) { bestD2 = d2; center = pts[i]; }
   }
   return {
@@ -245,7 +246,7 @@ export function assignWaveToSector(wave, sectors, waveIsSideA, mapWidth) {
   for (let s = 0; s < sectors.length; s++) {
     const pts = sectors[s].points;
     for (let p = 0; p < pts.length; p++) {
-      const d2 = (pts[p].x - wave.frontX) ** 2 + (pts[p].y - wave.frontY) ** 2;
+      const d2 = DMath.sq(pts[p].x - wave.frontX) + DMath.sq(pts[p].y - wave.frontY);
       if (d2 < bestD2) { bestD2 = d2; bestIdx = s; }
     }
   }

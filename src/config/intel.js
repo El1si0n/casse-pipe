@@ -10,7 +10,7 @@ export const INTEL_ERROR = {
   neighbor: 0.2,
   war: 0.1, // combats en cours : les armées se voient de près
   envoy: 0.05, // émissaire reçu à la cour et rentré vivant
-  exact: 0, // allié, ou espion arrivé au cœur du pays
+  exact: 0, // allié, ou espion rentré vivant
 };
 // Sous cet écart, le chiffre est donné comme exact
 export const INTEL_EXACT = 0.02;
@@ -24,13 +24,14 @@ export const INTEL_AI_SKILL = { calm: 1.3, normal: 1, hard: 0.6 };
 // Écart de jugement d'une tribu en partie classique
 export const TRIBE_ESTIMATE_ERROR = 0.18;
 
-// Espions : part des troupes engagée (bornée), perdue une fois l'espion en place ; rendue s'il est rappelé avant
+// Espions : part des troupes engagée (bornée), rendue au pays si l'espion rentre vivant
 export const SPY_SHARE = 0.01;
 export const SPY_MIN = 20;
 export const SPY_MAX = 150;
-// Risque d'être démasqué par tuile du pays espionné, et part du risque d'un émissaire en territoire tiers
-export const SPY_RISK_PER_TILE = 0.004;
-export const SPY_TRANSIT_RISK = 0.5;
+// Chance d'être démasqué et tué à la frontière du pays visé, tirée une fois, selon ses relations avec l'envoyeur
+export const SPY_DEATH_CHANCE = { war: 0.7, hostile: 0.5, other: 0.3 };
+// Relation à partir de laquelle un pays est tenu pour hostile
+export const SPY_HOSTILE_REL = -20;
 export const REL_SPY_CAUGHT = -14;
 // IA : chance d'y penser à chaque réflexion, effectif minimal, début (s), rapport de forces qui mérite d'être vérifié
 export const SPY_AI = { chance: 0.05, minTroops: 1200, from: 60, minRatio: 0.7, maxRatio: 2.2, staleError: 0.15 };
