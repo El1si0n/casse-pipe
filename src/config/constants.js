@@ -4,7 +4,7 @@
  * Dépendances : aucune.
  */
 
-export const GAME_VERSION = '0.10.50';
+export const GAME_VERSION = '0.10.55';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;

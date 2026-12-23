@@ -1,5 +1,5 @@
 /**
- * Rôle : Fenêtre flottante Paramètres de l'écran titre (3 onglets à rubriques titrées, choix, curseurs, réinitialisation, pastille des réglages modifiés).
+ * Rôle : Fenêtre flottante Paramètres de l'écran titre, ouverte au-dessus du dock (3 onglets à rubriques titrées, choix, curseurs, réinitialisation, pastille des réglages modifiés).
  * Exports : initMatchSettings.
  * Dépendances : src/config/match-rules.js, src/config/factions.js (effectifs automatiques), src/state/match-rules.js, src/ui/floating-window.js, src/ui/sliding-pill.js.
  */
@@ -130,6 +130,7 @@ export function initMatchSettings({ dom, app, onChange }) {
     resizeHandle: dom.settingsResize,
     maximizeBtn: dom.btnSettingsMax,
     closeBtn: dom.btnSettingsClose,
+    anchor: { el: dom.atlasDock, align: 'end', gap: 16 },
     size: { w: 660, h: 416 },
     onClose: () => markOpen(false),
   });

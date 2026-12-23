@@ -1,5 +1,5 @@
 /**
- * Rôle : Style unique des fenêtres flottantes (statistiques, paramètres de partie) : en-tête déplaçable, onglets à curseur glissant, agrandissement, poignée, défilement discret.
+ * Rôle : Style unique des fenêtres flottantes (statistiques, paramètres de partie, salon) : en-tête déplaçable, onglets à curseur glissant, agrandissement, poignée, défilement discret.
  * Portée : .win, .win-head, .win-title*, .win-grip, .win-tabs, .win-tab, .win-seg*, .win-pill, .win-icon-*, .win-action, .win-body, .win-pane, .win-resize.
  * Dépendances : styles/tokens.css, styles/base.css (.glass-surface), src/ui/floating-window.js, src/ui/sliding-pill.js.
  */

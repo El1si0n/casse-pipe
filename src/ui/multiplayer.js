@@ -67,8 +67,7 @@ export function createMultiplayer({ dom, app, engine, screen }) {
   });
 
   const panel = createLobbyPanel({
-    panel: dom.lobbyPanel,
-    openBtn: dom.btnMultiplayer,
+    dom,
     name: playerName,
     on: {
       name(raw) {

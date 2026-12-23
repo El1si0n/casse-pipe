@@ -1,11 +1,12 @@
 /**
- * Rôle : Panneau « À plusieurs » ancré au-dessus du titre : nom du joueur, création ou code d'un salon, puis joueurs présents.
+ * Rôle : Fenêtre flottante « À plusieurs » ouverte au-dessus du titre : nom du joueur, création ou code d'un salon, puis joueurs présents.
  * Exports : createLobbyPanel.
- * Dépendances : src/config/factions.js (couleurs), src/config/network.js.
+ * Dépendances : src/config/factions.js (couleurs), src/config/network.js, src/ui/floating-window.js.
  */
 
 import { getPlayerPalette } from '../config/factions.js';
 import { MAX_PLAYERS, PLAYER_NAME_MAX, ROOM_CODE_LENGTH } from '../config/network.js';
+import { createFloatingWindow } from './floating-window.js';
 
 function node(tag, className, text) {
   const n = document.createElement(tag);
@@ -26,8 +27,16 @@ function textInput(className, maxLength, label, placeholder) {
   return input;
 }
 
-/** on : { name(nom), comeBack(), create(), join(code), leave(), copy(code) } ; le panneau n'affiche que ce que render() lui donne. */
-export function createLobbyPanel({ panel, openBtn, name, on }) {
+// Ligne du salon : libellé, champ ou valeur, puis bouton éventuel, chacun à part
+function field(key, ...content) {
+  const line = node('div', 'lobby-field');
+  line.append(node('span', 'lobby-key', key), ...content);
+  return line;
+}
+
+/** on : { name(nom), comeBack(), create(), join(code), leave(), copy(code) } ; la fenêtre n'affiche que ce que render() lui donne. */
+export function createLobbyPanel({ dom, name, on }) {
+  const openBtn = dom.btnMultiplayer;
   const status = node('p', 'lobby-status');
   status.setAttribute('role', 'status');
 
@@ -35,44 +44,58 @@ export function createLobbyPanel({ panel, openBtn, name, on }) {
   const entry = node('div', 'lobby-entry');
   const nameInput = textInput('lobby-input', PLAYER_NAME_MAX, 'Votre nom', 'Votre nom');
   nameInput.value = name;
-  const backBtn = node('button', 'lobby-btn is-strong', 'Revenir dans la partie');
-  const createBtn = node('button', 'lobby-btn is-strong', 'Créer un salon');
-  const joinRow = node('div', 'lobby-join');
-  const codeInput = textInput('lobby-input lobby-code-input', ROOM_CODE_LENGTH, 'Code du salon', 'Code');
+  const backBtn = node('button', 'lobby-btn is-wide is-strong', 'Revenir dans la partie');
+  const createBtn = node('button', 'lobby-btn is-wide is-strong', 'Créer un salon');
+  const codeInput = textInput('lobby-input lobby-code-input', ROOM_CODE_LENGTH, 'Code du salon', `${ROOM_CODE_LENGTH} caractères`);
   const joinBtn = node('button', 'lobby-btn', 'Rejoindre');
-  joinRow.append(codeInput, joinBtn);
-  entry.append(backBtn, nameInput, createBtn, joinRow);
+  entry.append(backBtn, field('Nom', nameInput), createBtn, field('Code', codeInput, joinBtn));
 
   // Dans un salon : code, joueurs, sortie
-  const room = node('div', 'lobby-room');
-  const head = node('div', 'lobby-room-head');
-  const codeBtn = node('button', 'lobby-code');
+  const room = node('div');
+  const codeText = node('span', 'lobby-code-text');
+  const codeBtn = node('button', 'lobby-btn', 'Copier');
   codeBtn.title = 'Copier le code';
-  const count = node('span', 'lobby-count tabular');
-  head.append(codeBtn, count);
   const list = node('ul', 'lobby-players');
-  const leaveBtn = node('button', 'lobby-leave', 'Quitter le salon');
-  room.append(head, list, leaveBtn);
+  room.append(field('Code', codeText, codeBtn), list);
 
-  panel.append(entry, room, status);
+  const foot = node('div', 'lobby-foot');
+  const leaveBtn = node('button', 'win-action', 'Quitter le salon');
+  foot.append(status, leaveBtn);
 
-  let isOpen = false;
+  dom.lobbyBody.append(entry, room, foot);
+
   let isInRoom = false;
+  let isCreateFirst = true; // créer est l'action attendue, faute de partie à retrouver
 
-  function setOpen(open) {
-    isOpen = open;
-    panel.classList.toggle('is-open', open);
+  const lobbyWindow = createFloatingWindow({
+    el: dom.lobbyWindow,
+    dragHandle: dom.lobbyHead,
+    closeBtn: dom.btnLobbyClose,
+    anchor: { el: dom.titleHero, align: 'start', gap: 20 },
+    size: { w: 300 },
+    onClose: () => markOpen(false),
+  });
+
+  function markOpen(open) {
     openBtn.setAttribute('aria-expanded', String(open));
     openBtn.classList.toggle('is-active', open);
+  }
+
+  function open() {
+    lobbyWindow.open();
+    markOpen(true);
   }
 
   function syncJoin() {
     codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     joinBtn.disabled = createBtn.disabled || codeInput.value.length !== ROOM_CODE_LENGTH;
+    // Un seul bouton plein à la fois : un code complet désigne « Rejoindre »
+    createBtn.classList.toggle('is-strong', isCreateFirst && joinBtn.disabled);
+    joinBtn.classList.toggle('is-strong', !joinBtn.disabled);
   }
 
   function playerRow(player, { hostId, you }) {
-    const row = node('li', 'lobby-player');
+    const line = node('li', 'lobby-player');
     const dot = node('span', 'lobby-dot');
     dot.style.background = getPlayerPalette(player.color).hex;
     const label = node('span', 'lobby-player-name', player.name);
@@ -81,34 +104,42 @@ export function createLobbyPanel({ panel, openBtn, name, on }) {
     if (player.id === hostId) notes.push('hôte');
     if (player.away) notes.push('déconnecté');
     else if (!player.ready) notes.push('carte en cours');
-    row.append(dot, label, node('span', 'lobby-player-note', notes.join(' · ')));
-    return row;
+    line.append(dot, label, node('span', 'lobby-player-note', notes.join(' · ')));
+    return line;
   }
 
   /** view : { room, isBusy, message, canComeBack } */
   function render({ room: current, isBusy, message, canComeBack }) {
+    const isEntering = current !== null && !isInRoom;
     isInRoom = current !== null;
     entry.classList.toggle('is-hidden', isInRoom);
     room.classList.toggle('is-hidden', !isInRoom);
-    openBtn.hidden = isInRoom; // le salon reste sous les yeux tant qu'on y est
+    leaveBtn.hidden = !isInRoom;
     backBtn.hidden = !canComeBack;
-    createBtn.classList.toggle('is-strong', !canComeBack);
+    isCreateFirst = !canComeBack;
     backBtn.disabled = createBtn.disabled = nameInput.disabled = codeInput.disabled = isBusy;
     syncJoin();
     if (isInRoom) {
-      codeBtn.textContent = current.code;
-      count.textContent = `${current.players.length} / ${MAX_PLAYERS}`;
+      codeText.textContent = current.code;
+      const filled = `${current.players.length} / ${MAX_PLAYERS}`;
+      openBtn.textContent = `Salon ${filled}`; // fenêtre fermée, le salon reste sous les yeux
       list.replaceChildren(...current.players.map((p) => playerRow(p, current)));
-      setOpen(true);
+    } else {
+      openBtn.textContent = 'À plusieurs';
     }
-    status.textContent = message;
-    status.classList.toggle('is-hidden', !message);
+    status.textContent = message || (isInRoom ? `${current.players.length} / ${MAX_PLAYERS} joueurs` : '');
+    foot.classList.toggle('is-hidden', !message && !isInRoom);
+    if (isEntering) open();
   }
 
   openBtn.addEventListener('click', (e) => {
-    setOpen(!isOpen);
-    if (isOpen) (nameInput.value ? codeInput : nameInput).focus();
-    else if (e.detail > 0) openBtn.blur();
+    if (lobbyWindow.isOpen()) {
+      lobbyWindow.close();
+      if (e.detail > 0) openBtn.blur();
+      return;
+    }
+    open();
+    if (!isInRoom) (nameInput.value ? codeInput : nameInput).focus();
   });
   nameInput.addEventListener('change', () => on.name(nameInput.value));
   backBtn.addEventListener('click', () => on.comeBack());
@@ -123,12 +154,15 @@ export function createLobbyPanel({ panel, openBtn, name, on }) {
     on.join(codeInput.value);
   }
   joinBtn.addEventListener('click', join);
-  codeBtn.addEventListener('click', () => on.copy(codeBtn.textContent));
+  codeBtn.addEventListener('click', () => on.copy(codeText.textContent));
   leaveBtn.addEventListener('click', () => on.leave());
-  panel.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target === codeInput) join();
-    else if (e.key === 'Escape' && !isInRoom) setOpen(false);
+  codeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') join();
+  });
+  // En partie, la fenêtre est effacée avec l'écran titre : Échap y sert au menu
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && lobbyWindow.isOpen() && !dom.menuOverlay.classList.contains('is-hidden')) lobbyWindow.close();
   });
 
-  return { render, open: () => setOpen(true) };
+  return { render, open };
 }

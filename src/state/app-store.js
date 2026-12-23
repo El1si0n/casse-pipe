@@ -1,6 +1,6 @@
 /**
- * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu, du son et de la place tenue dans une partie à plusieurs.
- * Exports : createAppStore, saveMenuSettings, loadPlayerName, savePlayerName, loadSeat, saveSeat, dropSeat, forgetTabSeat, loadAudioSettings, saveAudioSettings.
+ * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu, du son, des notes de version vues et de la place tenue dans une partie à plusieurs.
+ * Exports : createAppStore, saveMenuSettings, loadPlayerName, savePlayerName, loadSeenVersion, saveSeenVersion, loadSeat, saveSeat, dropSeat, forgetTabSeat, loadAudioSettings, saveAudioSettings.
  * Dépendances : src/config/constants.js (listes de valeurs admises), match-rules.js, localStorage.
  */
 
@@ -11,6 +11,7 @@ const SETTINGS_KEY = 'casse-pipe:settings';
 const LEGACY_COLOR_KEY = 'casse-pipe:playerColor';
 const AUDIO_KEY = 'casse-pipe:audio';
 const NAME_KEY = 'casse-pipe:nom';
+const SEEN_KEY = 'casse-pipe:notes-vues';
 const SEAT_KEY = 'casse-pipe:place';
 const SEAT_LIFE_MS = 6 * 3600000; // durée maximale d'une partie au relais
 
@@ -66,6 +67,19 @@ export function loadPlayerName() {
 export function savePlayerName(name) {
   try {
     window.localStorage.setItem(NAME_KEY, name);
+  } catch {}
+}
+
+/** Dernière version dont ce joueur a vu les notes : '' pour un habitué d'avant cette mémoire, null à la toute première visite. */
+export function loadSeenVersion() {
+  const seen = readStorage(SEEN_KEY);
+  if (seen) return seen;
+  return readStorage(SETTINGS_KEY) || readStorage(LEGACY_COLOR_KEY) || readStorage(NAME_KEY) ? '' : null;
+}
+
+export function saveSeenVersion(version) {
+  try {
+    window.localStorage.setItem(SEEN_KEY, version);
   } catch {}
 }
 

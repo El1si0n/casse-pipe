@@ -45,7 +45,7 @@
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
         <div class="title-version-wrap">
-          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.50</button>
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.55</button>
         </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
@@ -75,14 +75,12 @@
 
       <!-- Bottom Editorial Bar: Left Hero + Right Integrated Atlas Controls -->
       <div class="title-bottom-bar">
-        <div class="title-hero">
-          <!-- Salon à plusieurs (contenu construit par src/ui/lobby-panel.js) -->
-          <section id="lobby-panel" class="lobby-panel glass-surface" aria-label="Jouer à plusieurs"></section>
+        <div id="title-hero" class="title-hero">
           <h1 id="brand-title" class="title-wordmark">Casse-Pipe</h1>
           <p class="title-tagline">Conquête territoriale en temps réel</p>
           <div class="title-actions">
             <button id="btn-play" type="button" class="hero-play-btn">Jouer</button>
-            <button id="btn-multiplayer" type="button" class="hero-ghost-btn glass-surface" aria-controls="lobby-panel" aria-expanded="false">À plusieurs</button>
+            <button id="btn-multiplayer" type="button" class="hero-ghost-btn glass-surface" aria-controls="lobby-window" aria-expanded="false">À plusieurs</button>
             <button id="btn-hero-reroll" type="button" class="hero-circle-btn glass-surface" title="Nouvelle carte aléatoire" aria-label="Nouvelle carte aléatoire">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -93,7 +91,7 @@
           </div>
         </div>
 
-        <div class="atlas-dock glass-surface" role="region" aria-label="Paramètres de la carte">
+        <div id="atlas-dock" class="atlas-dock glass-surface" role="region" aria-label="Paramètres de la carte">
           <div class="atlas-tabs" role="group" aria-label="Géographie" data-group="archetype">
             <button type="button" class="atlas-tab is-active" data-value="continents">Continents</button>
             <button type="button" class="atlas-tab" data-value="archipelago">Archipel</button>
@@ -123,6 +121,29 @@
           </div>
         </div>
       </div>
+
+      <!-- Fenêtre flottante du salon à plusieurs, effacée avec l'écran titre (contenu construit par src/ui/lobby-panel.js) -->
+      <section id="lobby-window" class="win lobby-window glass-surface is-hidden" role="dialog" aria-labelledby="lobby-title">
+        <header id="lobby-head" class="win-head">
+          <span class="win-title-wrap">
+            <svg class="win-grip" width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
+              <circle cx="2.5" cy="2.5" r="1.2" /><circle cx="7.5" cy="2.5" r="1.2" />
+              <circle cx="2.5" cy="7" r="1.2" /><circle cx="7.5" cy="7" r="1.2" />
+              <circle cx="2.5" cy="11.5" r="1.2" /><circle cx="7.5" cy="11.5" r="1.2" />
+            </svg>
+            <span id="lobby-title" class="win-title">À plusieurs</span>
+          </span>
+          <div class="win-head-actions">
+            <button id="btn-lobby-close" type="button" class="win-icon-btn" title="Fermer (Échap)" aria-label="Fermer la fenêtre du salon">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="6" y1="6" x2="18" y2="18" />
+                <line x1="18" y1="6" x2="6" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </header>
+        <div id="lobby-body" class="win-body"></div>
+      </section>
     </div>
 
     <!-- Fenêtre flottante des paramètres de partie (rubriques et réglages construits par src/ui/match-settings.js) -->

@@ -1,5 +1,5 @@
 /**
- * Rôle : Comportement générique de fenêtre flottante (déplacement par l'en-tête, redimensionnement par le coin, agrandissement animé, fermeture).
+ * Rôle : Comportement générique de fenêtre flottante (ouverture au centre ou au-dessus d'un élément, déplacement par l'en-tête, redimensionnement par le coin, agrandissement animé, fermeture).
  * Exports : createFloatingWindow.
  * Dépendances : aucune (DOM ; position en transform et agrandissement FLIP, animés par la carte graphique même si le jeu charge le fil principal).
  */
@@ -7,13 +7,34 @@
 const MIN_W = 420;
 const MIN_H = 300;
 const EDGE = 12;
+const PAGE_MARGIN = 36; // marge latérale de l'écran titre
 const MAX_MARGIN = 16;
 const MORPH_MS = 420;
 const MORPH_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn, closeBtn, onClose = null, size = { w: 860, h: 560 } }) {
+// Cadre dans la page sans les transformations en cours (écran titre qui glisse à son retour)
+function layoutRect(el) {
+  let left = 0;
+  let top = 0;
+  for (let n = el; n; n = n.offsetParent) {
+    left += n.offsetLeft;
+    top += n.offsetTop;
+  }
+  return { left, top, right: left + el.offsetWidth };
+}
+
+/**
+ * Chaque ouverture ramène la fenêtre à sa place et à sa taille de départ.
+ * anchor : { el, align: 'start' | 'end', gap } l'ouvre au-dessus de el, qu'elle suit tant que le joueur ne l'a pas déplacée.
+ * size.h absent : la hauteur suit le contenu. resizeHandle et maximizeBtn sont facultatifs.
+ */
+export function createFloatingWindow({
+  el, dragHandle, resizeHandle = null, maximizeBtn = null, closeBtn, onClose = null, anchor = null, size = { w: 860, h: 560 },
+}) {
+  const fitsContent = size.h === undefined;
   let rect = null;
+  let isPlaced = false; // déplacée ou redimensionnée par le joueur
   let maximized = false;
   let morph = null;
 
@@ -25,23 +46,31 @@ export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn
     const r = maximized ? maxRect() : rect;
     el.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`;
     el.style.width = `${r.w}px`;
-    el.style.height = `${r.h}px`;
+    if (!fitsContent) el.style.height = `${r.h}px`;
   }
 
   function clampRect() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    rect.w = Math.max(Math.min(MIN_W, vw - EDGE * 2), Math.min(rect.w, vw - EDGE * 2));
-    rect.h = Math.max(Math.min(MIN_H, vh - EDGE * 2), Math.min(rect.h, vh - EDGE * 2));
+    rect.w = Math.max(Math.min(MIN_W, size.w, vw - EDGE * 2), Math.min(rect.w, vw - EDGE * 2));
+    if (fitsContent) rect.h = el.offsetHeight;
+    else rect.h = Math.max(Math.min(MIN_H, vh - EDGE * 2), Math.min(rect.h, vh - EDGE * 2));
     rect.x = Math.max(EDGE, Math.min(rect.x, vw - rect.w - EDGE));
     rect.y = Math.max(EDGE, Math.min(rect.y, vh - rect.h - EDGE));
   }
 
-  // Position d'ouverture : centrée au milieu de l'écran
+  // Position d'ouverture : au-dessus de l'ancre, sinon centrée au milieu de l'écran
   function defaultRect() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const w = Math.min(size.w, vw - 72);
+    const w = Math.min(size.w, vw - PAGE_MARGIN * 2);
+    if (anchor) {
+      const base = layoutRect(anchor.el);
+      const bottom = base.top - anchor.gap;
+      el.style.width = `${w}px`;
+      const h = fitsContent ? el.offsetHeight : Math.min(size.h, bottom - EDGE);
+      return { x: anchor.align === 'end' ? Math.max(PAGE_MARGIN, base.right - w) : base.left, y: bottom - h, w, h };
+    }
     const h = Math.min(size.h, vh - 140);
     return { x: Math.round((vw - w) / 2), y: Math.round((vh - h) / 2), w, h };
   }
@@ -66,10 +95,17 @@ export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn
     }
   }
 
-  function open() {
-    if (!rect) rect = defaultRect();
+  function place() {
+    if (!rect || (anchor && !isPlaced)) rect = defaultRect();
     clampRect();
     applyRect();
+  }
+
+  function open() {
+    if (!el.classList.contains('is-hidden')) return;
+    rect = null;
+    isPlaced = false;
+    place();
     el.classList.remove('is-hidden');
   }
 
@@ -88,6 +124,7 @@ export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn
     target.setPointerCapture(e.pointerId);
     el.classList.add('is-interacting');
     const move = (ev) => {
+      isPlaced = true;
       onMove(start, ev.clientX - startX, ev.clientY - startY);
       clampRect();
       applyRect();
@@ -112,25 +149,35 @@ export function createFloatingWindow({ el, dragHandle, resizeHandle, maximizeBtn
   });
 
   dragHandle.addEventListener('dblclick', (e) => {
-    if (!e.target.closest('button')) setMaximized(!maximized);
+    if (maximizeBtn && !e.target.closest('button')) setMaximized(!maximized);
   });
 
-  resizeHandle.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || maximized) return;
-    track(e, (start, dx, dy) => {
-      rect.w = start.w + dx;
-      rect.h = start.h + dy;
+  if (resizeHandle) {
+    resizeHandle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || maximized) return;
+      track(e, (start, dx, dy) => {
+        rect.w = start.w + dx;
+        rect.h = start.h + dy;
+      });
     });
-  });
+  }
 
   if (maximizeBtn) maximizeBtn.addEventListener('click', () => setMaximized(!maximized));
   if (closeBtn) closeBtn.addEventListener('click', close);
 
-  window.addEventListener('resize', () => {
+  function refit() {
     if (!rect || el.classList.contains('is-hidden')) return;
-    if (!maximized) clampRect();
-    applyRect();
-  });
+    if (maximized) applyRect();
+    else place();
+  }
+
+  window.addEventListener('resize', refit);
+  // Contenu qui grandit (joueurs du salon) ou ancre qui change de hauteur : la fenêtre reste posée au-dessus
+  if (anchor) {
+    const observer = new ResizeObserver(refit);
+    observer.observe(anchor.el);
+    if (fitsContent) observer.observe(el);
+  }
 
   return {
     open,

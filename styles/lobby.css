@@ -1,7 +1,7 @@
 /**
- * Rôle : Bouton « À plusieurs » de l'écran titre, panneau du salon ancré au-dessus du titre et état de la connexion pendant la partie.
+ * Rôle : Bouton « À plusieurs » de l'écran titre, contenu de la fenêtre du salon et état de la connexion pendant la partie.
  * Portée : .hero-ghost-btn, .lobby-*, .link-status, états inertes des réglages chez un invité.
- * Dépendances : styles/tokens.css, styles/base.css (.glass-surface), styles/title.css.
+ * Dépendances : styles/tokens.css, styles/title.css, styles/window.css (.win*).
  */
 
 .hero-ghost-btn {
@@ -46,111 +46,120 @@
   opacity: 0.6;
 }
 
-.title-hero {
-  position: relative;
+/* Salon : fenêtre compacte, libellés, champs et boutons côte à côte, hauteur dictée par le contenu */
+.lobby-window {
+  max-height: calc(100vh - 24px);
 }
 
-.lobby-panel {
-  position: absolute;
-  bottom: calc(100% + 20px);
-  left: 0;
-  z-index: 4;
-  width: 268px;
-  max-height: calc(100vh - 300px);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.lobby-window .win-head {
+  grid-template-columns: 1fr auto;
+  height: 42px;
+  padding-right: 6px;
+}
+
+.lobby-window .win-body {
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-  border-radius: 16px;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(6px) scale(0.98);
-  transform-origin: bottom left;
-  transition:
-    opacity 220ms var(--ease-apple),
-    transform 260ms var(--ease-apple),
-    visibility 220ms var(--ease-apple);
+  padding: 14px;
 }
 
-.lobby-panel.is-open {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  /* Visible d'emblée : un champ encore invisible refuserait le curseur */
-  transition:
-    opacity 220ms var(--ease-apple),
-    transform 260ms var(--ease-apple);
-}
-
-.lobby-panel .is-hidden {
+.lobby-window .is-hidden {
   display: none;
 }
 
-.lobby-entry,
-.lobby-room {
+.lobby-entry {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.lobby-field {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.lobby-input {
-  width: 100%;
-  min-width: 0;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-control);
-  outline: none;
-  font-size: 13px;
-  color: var(--text-primary);
-  user-select: text;
-  transition: border-color var(--duration-fast), background-color var(--duration-fast);
+/* Même largeur pour « Nom » et « Code » : les champs commencent au même endroit */
+.lobby-key {
+  flex: 0 0 34px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
-.lobby-input::placeholder {
-  color: var(--text-tertiary);
+.lobby-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: rgba(6, 7, 10, 0.6);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  outline: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  user-select: text;
+  transition: border-color var(--duration-fast);
 }
 
 .lobby-input:focus {
   border-color: rgba(255, 255, 255, 0.34);
-  background: var(--surface-hover);
 }
 
-.lobby-join {
-  display: flex;
-  gap: 8px;
+.lobby-input::placeholder {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--text-tertiary);
 }
 
-.lobby-code-input {
+.lobby-code-input,
+.lobby-code-text {
   font-family: var(--font-mono);
+  font-weight: 600;
   letter-spacing: 0.12em;
 }
 
+.lobby-code-text {
+  flex: 1;
+  font-size: 17px;
+  line-height: 1;
+  user-select: text;
+}
+
 .lobby-btn {
-  flex-shrink: 0;
-  height: 34px;
+  flex: 0 0 auto;
+  height: 32px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-hairline);
   background: var(--surface-hover);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text-primary);
-  transition: background-color var(--duration-fast), opacity var(--duration-fast);
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast),
+    opacity var(--duration-fast),
+    transform 160ms var(--ease-apple);
+}
+
+.lobby-btn.is-wide {
+  width: 100%;
 }
 
 .lobby-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--surface-active);
+}
+
+.lobby-btn:active {
+  transform: scale(0.98);
 }
 
 .lobby-btn.is-strong {
   background: #f5f5f7;
   border-color: transparent;
-  font-weight: 600;
   color: #090c11;
 }
 
@@ -160,49 +169,20 @@
 
 .lobby-btn:disabled {
   opacity: 0.4;
+  transform: none;
   cursor: default;
-}
-
-.lobby-room-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.lobby-code {
-  margin-left: -6px;
-  padding: 3px 6px;
-  border-radius: 8px;
-  font-family: var(--font-mono);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: 0.14em;
-  color: var(--text-primary);
-  transition: background-color var(--duration-fast);
-}
-
-.lobby-code:hover {
-  background: var(--surface-hover);
-}
-
-.lobby-count,
-.lobby-player-note {
-  font-size: 11.5px;
-  color: var(--text-tertiary);
 }
 
 .lobby-players {
   list-style: none;
-  display: flex;
-  flex-direction: column;
+  padding: 10px 0 8px;
 }
 
 .lobby-player {
   height: 28px;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   font-size: 13px;
 }
 
@@ -222,17 +202,25 @@
 
 .lobby-player-note {
   flex-shrink: 0;
-}
-
-.lobby-leave {
-  align-self: flex-start;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-secondary);
-  transition: color var(--duration-fast);
 }
 
-.lobby-leave:hover {
-  color: #ff7a73;
+/* Pied : nombre de joueurs ou message à gauche, sortie à droite */
+.lobby-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lobby-entry:not(.is-hidden) ~ .lobby-foot {
+  padding-top: 10px;
+}
+
+.lobby-foot .win-action {
+  flex: 0 0 auto;
+  margin: 0;
 }
 
 .lobby-status {
@@ -254,11 +242,4 @@
   line-height: 1;
   white-space: nowrap;
   color: var(--text-primary);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lobby-panel,
-  .lobby-panel.is-open {
-    transition-duration: 1ms;
-  }
 }
