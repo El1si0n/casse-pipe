@@ -1,6 +1,6 @@
 /**
- * Rôle : Écran de fin sobre (Victoire/Défaite, actions, graine en haut à droite, comme sur l'écran titre) et media queries responsives.
- * Portée : .outcome-overlay, .outcome-*, .outcome-seed-*, @media.
+ * Rôle : Écran de fin sobre (Victoire/Défaite, actions, graine en haut à droite, comme sur l'écran titre).
+ * Portée : .outcome-overlay, .outcome-*, .outcome-seed-*.
  * Dépendances : styles/tokens.css, styles/base.css.
  */
 
@@ -143,36 +143,4 @@
 .outcome-seed-v {
   font-weight: 600;
   color: var(--text-primary);
-}
-
-@media (max-width: 1180px) {
-  .title-bottom-bar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 18px;
-  }
-}
-
-@media (max-width: 1020px) {
-  .hud-top-right {
-    top: 64px;
-    right: 16px;
-  }
-
-  .atlas-dock {
-    flex-wrap: wrap;
-    border-radius: 18px;
-  }
-}
-
-@media (max-width: 780px) {
-  .hud-dock {
-    padding: 8px 12px;
-    gap: 10px;
-    max-width: calc(100vw - 24px);
-  }
-
-  .apple-slider {
-    width: 74px;
-  }
 }

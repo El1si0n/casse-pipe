@@ -8,7 +8,8 @@
 export const RELAY_URL = 'wss://relais-cassepipe.elision.dev';
 
 export const MAX_PLAYERS = 8;
-export const PLAYER_NAME_MAX = 16;
+// Même valeur que NAME_MAX dans relais/src/salon.js, qui coupe aussi les noms
+export const PLAYER_NAME_MAX = 28;
 export const ROOM_CODE_LENGTH = 5;
 export const SEED_MAX = 64;
 

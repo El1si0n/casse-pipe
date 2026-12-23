@@ -1,29 +1,41 @@
 /**
  * Rôle : Absorption d'enclaves intérieures mal défendues, éliminations et fin de partie (part des terres, dernière faction, limite de temps).
  * Exports : handleElimination, captureAdjacentEnclaves, endMatch, checkMatchOutcome.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, match-report.js, siege.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, match-report.js.
  */
 
-import { DX4, DY4, MAX_INLAND_ENCLAVE } from '../config/constants.js';
+import {
+  CORE_SURRENDER_BASE, DX4, DY4, MAX_INLAND_ENCLAVE, POCKET_MIN_TILES, SIEGE_SURRENDER_PER_TILE,
+} from '../config/constants.js';
 import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity, clearEntityDiplomacy } from '../state/diplomacy-store.js';
 import { assignTile } from '../state/entity-store.js';
 import { recordElimination } from './match-report.js';
-import { holdsWhenEncircled } from './siege.js';
 
-// Part des terres d'une faction prise dans une même poche à partir de laquelle sa garnison défend celle-ci
+// Part des terres d'une faction à partir de laquelle la zone fermée est son cœur, défendu par toute son armée
 const STRONGHOLD_SHARE = 0.5;
 
-// La poche contient-elle le cœur d'une faction encore capable de tenir ? Elle subit alors un siège au lieu de tomber d'un coup
+// Une garnison peut-elle tenir la zone fermée ? Le cœur d'une faction se prend alors case par case, un morceau coupé subit
+// un siège (siege.js) ; les miettes et les zones presque vides tombent d'un coup
 function sheltersGarrison(state, tiles, count, attackerId) {
   const held = new Map();
+  const sample = new Map();
   for (let i = 0; i < count; i++) {
     const id = state.ownerGrid[tiles[i]];
-    if (id !== 0 && id !== attackerId) held.set(id, (held.get(id) || 0) + 1);
+    if (id === 0 || id === attackerId) continue;
+    held.set(id, (held.get(id) || 0) + 1);
+    sample.set(id, tiles[i]);
   }
   for (const [id, n] of held) {
     const def = state.getEntity(id);
-    if (def && def.alive && n >= def.tileCount * STRONGHOLD_SHARE && holdsWhenEncircled(def)) return true;
+    if (!def || !def.alive) continue;
+    if (n >= def.tileCount * STRONGHOLD_SHARE) {
+      if (def.troops > CORE_SURRENDER_BASE + def.tileCount * SIEGE_SURRENDER_PER_TILE) return true;
+    } else if (n >= POCKET_MIN_TILES) {
+      const garrison = state.pockets.garrisonAt(def, sample.get(id));
+      const tileCount = garrison === def ? def.tileCount - def.cutTiles : garrison.tileCount;
+      if (garrison.troops > tileCount * SIEGE_SURRENDER_PER_TILE) return true;
+    }
   }
   return false;
 }
@@ -38,7 +50,6 @@ export function handleElimination(state, defender, attacker, encircled = false, 
   defender.waves = [];
   defender.compCounts.clear();
   defender.incomingFrom.clear();
-  defender.besiegedBy = 0;
   clearEntityDiplomacy(state.diplomacy, defender.id);
   recordElimination(state, defender, attacker);
   if (state.ships.length > 0) {

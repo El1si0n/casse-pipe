@@ -1,7 +1,7 @@
 /**
  * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, humains à la table, navires, diplomatie, compte rendu, fronts suivis, blocs à repeindre, vue affichée).
  * Exports : GameState.
- * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, heat-field.js, match-record.js, match-rules.js.
+ * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, heat-field.js, match-record.js, match-rules.js, pocket-store.js.
  */
 
 import { MAX_INLAND_ENCLAVE } from '../config/constants.js';
@@ -12,6 +12,7 @@ import { createEntityRecord } from './entity-store.js';
 import { HeatField } from './heat-field.js';
 import { createMatchRecord } from './match-record.js';
 import { defaultRules } from './match-rules.js';
+import { PocketStore } from './pocket-store.js';
 
 // Blocs de 32 px pour la repeinte partielle du calque des territoires.
 const DIRTY_BLOCK_SHIFT = 5;
@@ -30,10 +31,14 @@ export class GameState {
 
     this.map = null;
     this.ownerGrid = null;
+    // Pas de simulation où chaque case a changé de mains (vitesse maximale des fronts, game/front-pace.js)
+    this.heldSince = null;
     // Traces de combat ; frontHeat et clashGrid en sont les deux tableaux, à lire directement mais à écrire par heat
     this.heat = null;
     this.frontHeat = null;
     this.clashGrid = null;
+    // Morceaux de pays encerclés et leurs garnisons (game/siege.js)
+    this.pockets = null;
 
     this.entities = [];
     this.entityById = new Map();
@@ -112,13 +117,17 @@ export class GameState {
     const size = this.map.width * this.map.height;
     if (this.ownerGrid && this.ownerGrid.length === size) {
       this.ownerGrid.fill(0);
+      this.heldSince.fill(0);
       this.heat.clear();
+      this.pockets.clear();
       this._enclaveVisit.fill(0);
     } else {
       this.ownerGrid = new Uint16Array(size);
+      this.heldSince = new Float32Array(size);
       this.heat = new HeatField(size);
       this.frontHeat = this.heat.front;
       this.clashGrid = this.heat.clash;
+      this.pockets = new PocketStore(size);
       this._enclaveVisit = new Uint32Array(size);
     }
     this._enclaveStamp = 1;
@@ -251,6 +260,7 @@ export class GameState {
     if (this.ownerGrid) {
       this.ownerGrid.fill(0);
       this.heat.clear();
+      this.pockets.clear();
     }
     this._playBuffersDirty = true;
     this.frontTracks.clear();

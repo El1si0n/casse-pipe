@@ -1,7 +1,7 @@
 /**
- * Rôle : Avancée tactique des vagues actives (terrain, densité locale, multi-fronts, chaleur combat).
+ * Rôle : Avancée tactique des vagues actives (terrain, densité locale, multi-fronts, vitesse maximale, chaleur combat).
  * Exports : advanceAllWaves.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, frontiers.js, enclaves.js, seasons.js, det-math.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, front-pace.js, frontiers.js, enclaves.js, seasons.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
@@ -13,8 +13,13 @@ import { assaultTile, repelledAssaultLoss } from './assault-cost.js';
 import { computeCombatHeatLevel, packCombatHeat } from './combat-clash.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { captureAdjacentEnclaves, handleElimination } from './enclaves.js';
+import { frontReachTick, holdTile } from './front-pace.js';
 import { buildSharedFrontier, countOwnerNeighbors, scoreFrontierTile } from './frontiers.js';
 import { seasonalMoveMult } from './seasons.js';
+
+// Cases trop loin pour ce pas, remises en file après l'avancée de la vague, et nombre au-delà duquel la vague attend
+const outOfReach = [];
+const OUT_OF_REACH_MAX = 400;
 
 export function advanceAllWaves(state, toast) {
   const { width, height, terrain } = state.map;
@@ -47,7 +52,7 @@ export function advanceAllWaves(state, toast) {
       const targetId = wave.targetOwnerId;
       const defender = targetId !== 0 ? state.getEntity(targetId) : null;
       if (targetId !== 0 && (!defender || !defender.alive || !canAttackEntity(state, attacker.id, targetId).ok)) {
-        attacker.troops = Math.min(attacker.maxTroops, attacker.troops + wave.remainingTroops);
+        state.pockets.giveBack(attacker, wave.pocket, wave.remainingTroops);
         attacker.waves.splice(w, 1);
         continue;
       }
@@ -63,7 +68,7 @@ export function advanceAllWaves(state, toast) {
           wave.overIce
         );
         if (refreshed.count === 0) {
-          attacker.troops = Math.min(attacker.maxTroops, attacker.troops + wave.remainingTroops);
+          state.pockets.giveBack(attacker, wave.pocket, wave.remainingTroops);
           attacker.waves.splice(w, 1);
           continue;
         }
@@ -90,7 +95,7 @@ export function advanceAllWaves(state, toast) {
         if (enemyWave && enemyWave.remainingTroops >= wave.remainingTroops * 0.72) {
           tilesAllowance = 0;
         } else {
-          const localDensity = defender.troops / Math.max(60, defender.tileCount);
+          const localDensity = defender.troops / Math.max(60, defender.tileCount - defender.cutTiles);
           const localGarrison = Math.min(defender.troops, localDensity * Math.max(45, wave.frontWidth * 8));
           const effectiveEnemy = Math.max(
             140,
@@ -142,18 +147,27 @@ export function advanceAllWaves(state, toast) {
           if (++skippedInvalid > 200) break;
           continue;
         }
+        // Les troupes n'y sont pas encore : le reste de l'élan se porte ailleurs sur le front
+        const reachTick = frontReachTick(state, x, y, attacker.id);
+        if (reachTick > state._simTick) {
+          wave.queued.add(idx);
+          outOfReach.push(node);
+          if (outOfReach.length >= OUT_OF_REACH_MAX) break;
+          continue;
+        }
 
         let tileCost;
         let defenderLoss = 0;
+        const garrison = defender ? state.pockets.garrisonAt(defender, idx) : null;
         if (targetId === 0) {
           tileCost = 1.05 * moveCost;
         } else {
-          ({ tileCost, defenderLoss } = assaultTile(state, defender, meta.defense, moveCost, overextCostMult));
+          ({ tileCost, defenderLoss } = assaultTile(state, defender, garrison, meta.defense, moveCost, overextCostMult));
         }
 
         if (wave.remainingTroops < tileCost) {
           if (defender && wave.remainingTroops > 1) {
-            defender.troops -= repelledAssaultLoss(defender, wave.remainingTroops, meta.defense);
+            garrison.troops -= repelledAssaultLoss(garrison, wave.remainingTroops, meta.defense);
           }
           wave.remainingTroops = 0;
           break;
@@ -161,12 +175,13 @@ export function advanceAllWaves(state, toast) {
 
         wave.remainingTroops -= tileCost;
         if (defender) {
-          defender.troops = Math.max(0, defender.troops - defenderLoss);
+          garrison.troops = Math.max(0, garrison.troops - defenderLoss);
           recordIncomingAttack(state, defender, attacker, x, y);
           onHostileAction(state, attacker, defender, 'capture', toast);
         }
 
         assignTile(state, idx, x, y, attacker);
+        holdTile(state, idx, reachTick);
         if (defender) {
           const heatLvl = computeCombatHeatLevel(wave.remainingTroops, wave.frontWidth);
           state.heat.setClash(idx, packCombatHeat(heatLvl, 5));
@@ -206,6 +221,9 @@ export function advanceAllWaves(state, toast) {
         }
       }
 
+      for (let n = 0; n < outOfReach.length; n++) wave.heap.push(outOfReach[n]);
+      outOfReach.length = 0;
+
       if (capturedThisTick > 0) {
         const avgX = sumCapX / capturedThisTick;
         const avgY = sumCapY / capturedThisTick;
@@ -223,7 +241,7 @@ export function advanceAllWaves(state, toast) {
           wave.overIce
         );
         if (refreshed.count === 0) {
-          attacker.troops = Math.min(attacker.maxTroops, attacker.troops + wave.remainingTroops);
+          state.pockets.giveBack(attacker, wave.pocket, wave.remainingTroops);
           attacker.waves.splice(w, 1);
           continue;
         }

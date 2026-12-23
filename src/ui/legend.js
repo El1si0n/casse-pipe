@@ -1,12 +1,13 @@
 /**
  * Rôle : Contrôleur du panneau de légende à 2 onglets (Terrains aux couleurs de la vue active, lecture de la vue Politique ou de l'Atlas, Commandes).
  * Exports : createLegendController.
- * Dépendances : src/config/terrain.js, src/map/climate-lenses.js, src/map/plate-layer.js.
+ * Dépendances : src/config/terrain.js, src/map/climate-lenses.js, src/map/plate-layer.js, src/ui/screen-mode.js.
  */
 
 import { getClimateColor, TERRAIN_META } from '../config/terrain.js';
 import { CLIMATE_SCALES } from '../map/climate-lenses.js';
 import { PLATE_BOUNDARY_COLORS } from '../map/plate-layer.js';
+import { isTouchDevice } from './screen-mode.js';
 
 const rgb = (c) => `rgb(${c.join(',')})`;
 const gradientOf = (scale) => `linear-gradient(90deg, ${scale.map(([p, c]) => `${rgb(c)} ${Math.round(p * 100)}%`).join(', ')})`;
@@ -93,6 +94,15 @@ const CONTROL_LEGEND_ITEMS = [
   { label: 'Fermer / Menu', keys: ['Échap'] },
 ];
 
+const TOUCH_LEGEND_ITEMS = [
+  { label: "Attaquer / s'étendre", keys: ['Toucher'] },
+  { label: 'Bateau, diplomatie, espion', keys: ['Appui long'] },
+  { label: 'Arrêter une offensive (sur son chiffre)', keys: ['Appui long'] },
+  { label: 'Demi-tour / reprise (bateau, contingent)', keys: ['Toucher'] },
+  { label: 'Déplacer la carte', keys: ['Glisser'] },
+  { label: 'Zoomer', keys: ['Pincer'] },
+];
+
 export function createLegendController(dom, getViewMode = () => 'landscape', getClimateLens = () => 'biomes') {
   let activeTab = 'terrains';
 
@@ -131,7 +141,7 @@ export function createLegendController(dom, getViewMode = () => 'landscape', get
 
   function renderControls() {
     dom.legendList.className = 'legend-list is-controls';
-    dom.legendList.innerHTML = CONTROL_LEGEND_ITEMS.map(
+    dom.legendList.innerHTML = (isTouchDevice() ? TOUCH_LEGEND_ITEMS : CONTROL_LEGEND_ITEMS).map(
       (item) => `
       <div class="legend-key-row">
         <span class="legend-key-label">${item.label}</span>

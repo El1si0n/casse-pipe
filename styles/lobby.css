@@ -88,6 +88,7 @@
 
 .lobby-input {
   flex: 1;
+  width: 0;
   min-width: 0;
   height: 32px;
   padding: 0 13px;
@@ -292,10 +293,18 @@
   color: #ff7a73;
 }
 
+/* Un message passe à la ligne : seuls les noms élargissent la fenêtre (src/ui/floating-window.js) */
 .lobby-status {
+  width: 0;
+  min-width: 100%;
   font-size: 12px;
   line-height: 1.35;
   color: var(--text-secondary);
+}
+
+/* Double du bouton Jouer, montré sur téléphone seulement (styles/menu-compact.css) */
+.lobby-play {
+  display: none;
 }
 
 /* Sous la barre haute du centre : coupure, reprise ou écart de calcul */

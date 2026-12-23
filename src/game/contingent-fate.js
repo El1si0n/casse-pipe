@@ -145,7 +145,7 @@ export function toggleContingentCourse(state, c, toast) {
   if (c.returning) {
     const receiver = state.getEntity(c.toId);
     if (!c.recalled || !isDiplomaticNation(receiver) || !areAllied(state.diplomacy, c.fromId, c.toId)) return null;
-    const dest = findContingentDestination(state, receiver, c.x, c.y);
+    const dest = findContingentDestination(state, receiver, c.x, c.y, c.aim);
     c.returning = false;
     c.recalled = false;
     c.targetX = dest.x;
@@ -174,8 +174,10 @@ export function deliverContingent(state, c, receiver, toast) {
   const sender = state.getEntity(c.fromId);
   const senderOk = !c.orphan && isDiplomaticNation(sender);
   const net = Math.floor(c.troops * REINFORCE_EFFICIENCY);
-  const delivered = Math.min(net, Math.max(0, Math.floor(receiver.maxTroops - receiver.troops)));
-  receiver.troops += delivered;
+  // Arrivés dans une poche encerclée, les renforts restent à sa garnison
+  const garrison = state.pockets.garrisonAt(receiver, Math.round(c.targetY) * state.map.width + Math.round(c.targetX));
+  const delivered = Math.min(net, Math.max(0, Math.floor(garrison.maxTroops - garrison.troops)));
+  garrison.troops += delivered;
   if (senderOk && sender.isPlayer && delivered > 0) {
     recordContingent(state, Math.floor(delivered / REINFORCE_EFFICIENCY));
     if (toast) toast(`Contingent livré à ${receiver.name} · ${formatTroops(delivered)}`, { logOnly: true });
@@ -183,7 +185,7 @@ export function deliverContingent(state, c, receiver, toast) {
   if (delivered >= 40) {
     if (senderOk) {
       const rescueMult = receiver.incomingFrom.size > 0 ? 1.35 : 1.0;
-      const relGain = Math.min(28, Math.max(4, (4 + (delivered / Math.max(300, receiver.maxTroops)) * 52) * rescueMult));
+      const relGain = Math.min(28, Math.max(4, (4 + (delivered / Math.max(300, garrison.maxTroops)) * 52) * rescueMult));
       adjustRelation(dip, sender.id, receiver.id, relGain);
     }
     if (toast && receiver.isPlayer) {

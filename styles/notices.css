@@ -191,12 +191,6 @@
   }
 }
 
-@media (max-width: 1020px) {
-  .notice-column {
-    bottom: 84px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dispatch-card,
   .dispatch-card.is-refreshed,

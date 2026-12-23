@@ -4,7 +4,7 @@
  * Dépendances : aucune.
  */
 
-export const GAME_VERSION = '0.10.60';
+export const GAME_VERSION = '0.10.75';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;
@@ -17,12 +17,16 @@ export const ATTACK_RATIO_MAX = 0.95;
 export const ATTACK_RATIO_STEP = 0.05;
 export const ATTACK_RATIO_KEY_STEP = 0.1;
 export const SHIP_SPEED = 9.4;
-// Débarquement : surcoût de chaque case prise à l'ennemi, pertes à l'accostage (part des troupes perdue) et taille maximale de la tête de pont
+// Vitesse maximale d'un front (cases par seconde), quels que soient l'armée et le terrain
+export const FRONT_MAX_SPEED = 6;
+// Débarquement : surcoût de chaque case prise à l'ennemi, pertes à l'accostage (part des troupes perdue)
 export const LANDING_COST_MULT = 1.35;
 export const LANDING_LOSS_ENEMY = 0.15;
-export const LANDING_LOSS_FREE = 0.08;
-export const BEACHHEAD_MAX_ENEMY = 14;
-export const BEACHHEAD_MAX_FREE = 18;
+export const LANDING_LOSS_FREE = 0.03;
+// Tête de pont : nombre de cases qu'elle ne dépasse jamais et effectif débarqué qui l'atteint, bien plus faible sur une côte libre
+export const BEACHHEAD_LIMIT = 20;
+export const BEACHHEAD_FULL_ENEMY = 80000;
+export const BEACHHEAD_FULL_FREE = 10000;
 // Appui long sur une pastille de front pour arrêter l'offensive (ms)
 export const FRONT_STOP_HOLD_MS = 420;
 export const SPEED_STEPS = [0.5, 1, 2];
@@ -30,12 +34,14 @@ export const SPEED_STEPS = [0.5, 1, 2];
 export const PLACEMENT_SECONDS = 45;
 
 export const MAX_INLAND_ENCLAVE = 260;
-export const MAX_ENCIRCLED_POCKET = 360;
-// Siège d'une poche encerclée : fréquence du contrôle (ticks), part des troupes perdue par seconde, effectif sous lequel elle capitule
-export const SIEGE_CHECK_TICKS = 5;
-export const SIEGE_ATTRITION = 0.025;
-export const SIEGE_SURRENDER_BASE = 150;
+// Partie de pays encerclée : taille à partir de laquelle sa garnison tient au lieu de tomber d'un coup, part du pays au-delà
+// de laquelle elle vit sans le reste, fréquence du contrôle (ticks), troupes par case où elle se rend
+export const POCKET_MIN_TILES = 40;
+export const POCKET_MAX_SHARE = 0.25;
+export const SIEGE_CHECK_TICKS = 15;
 export const SIEGE_SURRENDER_PER_TILE = 1.2;
+// Cœur d'un pays enfermé d'un seul coup : effectif, en plus de celui par case, sous lequel il est annexé aussitôt
+export const CORE_SURRENDER_BASE = 150;
 
 export const ARCHETYPE_ORDER = ['continents', 'archipelago', 'pangea', 'fjords'];
 export const SIZE_ORDER = ['compact', 'standard', 'large', 'huge'];

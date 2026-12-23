@@ -1,10 +1,9 @@
 /**
  * Rôle : Gestion élémentaire des entités (création, reset, possession de tuiles, stats, alertes).
- * Exports : getAIProfile, createEntityRecord, resetEntityState, wipeEntityTiles, getTileCapWeight, assignTile, releaseTile, recomputeEntityStats, recordIncomingAttack, cleanStaleAlerts.
- * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/config/terrain.js, match-record.js, det-math.js.
+ * Exports : getAIProfile, createEntityRecord, resetEntityState, wipeEntityTiles, getTileCapWeight, assignTile, releaseTile, recomputeEntityStats, growPockets, recordIncomingAttack, cleanStaleAlerts.
+ * Dépendances : src/config/diplomacy.js, src/config/factions.js, src/config/terrain.js, match-record.js, det-math.js.
  */
 
-import { SIEGE_ATTRITION } from '../config/constants.js';
 import { WAR_FATIGUE_GROWTH } from '../config/diplomacy.js';
 import { brightenRGB, DIFFICULTY_PRESETS, TRIBE_VIGOR } from '../config/factions.js';
 import { FERTILITY_CAP_BONUS, getTerrainMeta, TERRAIN } from '../config/terrain.js';
@@ -61,7 +60,9 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     aiTimer: openMin + state.rng() * (openMax - openMin),
     incomingFrom: new Map(),
     warFatigue: 0, // lassitude de guerre (0 à 1), nations seulement
-    besiegedBy: 0, // nation qui encercle cette faction (0 : aucune)
+    cutTiles: 0, // cases prises dans des poches encerclées, que troops et maxTroops ne comptent pas (state/pocket-store.js)
+    cutWeight: 0, // poids de ces cases dans le plafond de troupes
+    tileYield: 0, // recrues par seconde et par case, à plein rendement
     landRev: 0, // change à chaque case gagnée ou perdue : dit si une recherche mémorisée tient toujours
     announcedAttacks: new Map(),
     botMaxTiles: 760 + Math.floor(state.rng() * 680),
@@ -96,7 +97,8 @@ export function resetEntityState(ent, mapWidth, mapHeight) {
   ent.waves = [];
   ent.compCounts.clear();
   ent.incomingFrom.clear();
-  ent.besiegedBy = 0;
+  ent.cutTiles = 0;
+  ent.cutWeight = 0;
   ent.warFatigue = 0;
   ent.landRev++;
   ent.announcedAttacks.clear();
@@ -149,6 +151,7 @@ export function releaseTile(state, idx, x, y) {
   const compId = state.map.landComponent ? state.map.landComponent[idx] : 0;
   detachTile(prevOwner, x, y, getTileCapWeight(state.map, idx) || 1.0, compId);
   state.ownerGrid[idx] = 0;
+  if (state.pockets.grid[idx] !== 0) state.pockets.dropTile(idx, getTileCapWeight(state.map, idx) || 1.0);
   state.frontHeat[idx] = 0;
   state.clashGrid[idx] = 0;
   state.markDirtyTile(x, y);
@@ -170,7 +173,9 @@ export function assignTile(state, idx, x, y, newOwner) {
     state.map.totalPassableLand++;
   }
 
+  if (state.pockets.grid[idx] !== 0) state.pockets.dropTile(idx, getTileCapWeight(state.map, idx) || 1.0);
   state.ownerGrid[idx] = newOwner.id;
+  state.heldSince[idx] = state._simTick;
   newOwner.tileCount++;
   newOwner.weightedTiles += capW;
   if (compId > 0) {
@@ -190,6 +195,14 @@ export function assignTile(state, idx, x, y, newOwner) {
   state.markDirtyTile(x, y);
 }
 
+// Pic d'efficacité de croissance autour de 40-50% de capacité + rebond doux sous 22% pour tous
+function growthEfficiency({ troops, maxTroops }) {
+  const ratio = maxTroops > 0 ? Math.min(1, troops / maxTroops) : 0;
+  const bell = Math.max(0.12, 4 * ratio * (1 - ratio));
+  const lowBoost = ratio < 0.22 ? 0.3 * (1 - ratio / 0.22) + 0.08 : 0;
+  return Math.min(1, bell + lowBoost);
+}
+
 export function recomputeEntityStats(state, ent) {
   if (!ent.alive) {
     ent.growthPerSec = 0;
@@ -207,21 +220,13 @@ export function recomputeEntityStats(state, ent) {
     ent.peakMaxTroops = ent.maxTroops;
   }
 
-  const ratio = ent.maxTroops > 0 ? Math.min(1, ent.troops / ent.maxTroops) : 0;
-  // Pic d'efficacité de croissance autour de 40-50% de capacité + rebond doux sous 22% pour tous
-  const bell = Math.max(0.12, 4 * ratio * (1 - ratio));
-  const lowBoost = ratio < 0.22 ? 0.3 * (1 - ratio / 0.22) + 0.08 : 0;
-  ent.growthEfficiency = Math.min(1, bell + lowBoost);
+  // Chaque poche encerclée a son propre plafond, pris sur celui du pays
+  if (ent.cutTiles > 0) ent.maxTroops = Math.round(ent.maxTroops * (1 - ent.cutWeight / Math.max(1, ent.weightedTiles)));
+
+  ent.growthEfficiency = growthEfficiency(ent);
 
   // Symétrie stricte : joueur et toutes les nations IA partagent exactement le même multiplicateur
   const mult = (isBot ? TRIBE_VIGOR[state.rules.tribeVigor].growth : 1.0) * state.rules.growth;
-
-  // Assiégée : aucun renfort n'entre, la faim et la maladie font le reste
-  if (ent.besiegedBy !== 0) {
-    ent.growthEfficiency = 0;
-    ent.growthPerSec = -ent.troops * SIEGE_ATTRITION;
-    return;
-  }
 
   let effectiveFronts = 0;
   for (let i = 0; i < ent.waves.length; i++) {
@@ -233,14 +238,31 @@ export function recomputeEntityStats(state, ent) {
   const warLoad = (effectiveFronts > 0 ? 0.06 : 0) + extraFronts * 0.11;
   const overextensionDrag = 1 / (1 + warLoad);
 
-  const baseRate = isBot
+  let baseRate = isBot
     ? (10.6 + DMath.pow(ent.tileCount, 0.67) * 1.08) * mult
     : (15.5 + DMath.pow(ent.tileCount, 0.68) * 1.58) * mult;
+  // Les terres encerclées gardent leurs recrues (growPockets) : se faire couper ne crée ni ne détruit de troupes
+  if (ent.cutTiles > 0) {
+    ent.tileYield = (baseRate * (1 - WAR_FATIGUE_GROWTH * ent.warFatigue)) / ent.tileCount;
+    baseRate *= 1 - ent.cutTiles / ent.tileCount;
+  }
 
   ent.growthPerSec =
     ent.troops >= ent.maxTroops
       ? 0
       : baseRate * (0.24 + 0.88 * ent.growthEfficiency) * overextensionDrag * (1 - WAR_FATIGUE_GROWTH * ent.warFatigue);
+}
+
+/** Un pas de croissance des poches encerclées : chacune recrute sur ses seules terres, jusqu'à son propre plafond. */
+export function growPockets(state, stepDt) {
+  for (const pocket of state.pockets.byId.values()) {
+    const { owner } = pocket;
+    // owner.maxTroops est déjà amputé des poches : la part de celle-ci se lit sur le reste du pays
+    pocket.maxTroops = (owner.maxTroops * pocket.weight) / Math.max(1, owner.weightedTiles - owner.cutWeight);
+    if (pocket.troops >= pocket.maxTroops) continue;
+    const gain = owner.tileYield * pocket.tileCount * (0.24 + 0.88 * growthEfficiency(pocket)) * stepDt;
+    pocket.troops = Math.min(pocket.maxTroops, pocket.troops + gain);
+  }
 }
 
 export function recordIncomingAttack(state, defender, attacker, fx, fy) {

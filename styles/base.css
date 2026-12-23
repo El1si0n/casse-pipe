@@ -59,8 +59,9 @@ button:focus:not(:focus-visible) {
 #map-canvas {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  /* 100% et non 100vh : sur mobile, 100vh dépasse sous la barre du navigateur */
+  width: 100%;
+  height: 100%;
   display: block;
   contain: strict;
   background:

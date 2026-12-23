@@ -7,6 +7,7 @@
 import { Partie } from './partie.js';
 
 const MAX_PLAYERS = 8;
+const NAME_MAX = 28; // même valeur que PLAYER_NAME_MAX dans src/config/network.js
 const MAX_MESSAGE = 4096;
 const MAX_MESSAGES_PER_SECOND = 40;
 
@@ -31,7 +32,7 @@ export function readCode(raw) {
 }
 
 function cleanName(raw) {
-  const name = String(raw ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim();
+  const name = String(raw ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
   return !name || name.toUpperCase() === 'VOUS' ? 'Joueur' : name;
 }
 
@@ -165,7 +166,7 @@ export class Salon {
     const name = cleanName(raw);
     const isTaken = (n) => this.state.players.some((p) => p.id !== id && p.name.toUpperCase() === n.toUpperCase());
     let free = name;
-    for (let i = 2; isTaken(free); i++) free = `${name.slice(0, 14)} ${i}`;
+    for (let i = 2; isTaken(free); i++) free = `${name.slice(0, NAME_MAX - 2)} ${i}`;
     return free;
   }
 

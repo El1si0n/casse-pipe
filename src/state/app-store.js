@@ -173,6 +173,7 @@ export function createAppStore(initialSeed) {
     outcomeOpen: false,
     keysPressed: new Set(),
     pointer: {
+      isTouch: false, // dernier appui donné au doigt
       down: false,
       button: 0,
       startX: 0,

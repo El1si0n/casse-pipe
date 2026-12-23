@@ -47,23 +47,40 @@ export const AI_LEVEL_MIX = {
   hard: { calm: 0.15, normal: 0.35, hard: 0.5 },
 };
 
+// Niveaux de difficulté : façon de jouer des nations, sans aucun bonus de troupes ni de croissance.
+// economy   expandShift : part du plafond ajoutée au seuil d'expansion (négatif : s'étend plus tôt), expandCommit : part de
+//           troupes ajoutée aux expansions, tribeEdge : rapport de force exigé contre une tribu
+// timing    opportunism : poids d'une cible affaiblie ou occupée ailleurs dans le choix d'attaquer, discernment : attrait
+//           d'une armée loin de son plafond et méfiance envers une armée au complet
+// commit    shift : part de troupes ajoutée aux offensives, reinforceCap : réserves exigées pour renforcer une offensive,
+//           reinforceEdge : part de nos troupes que l'adversaire ne doit pas dépasser pour cela, reserve : part du
+//           plafond qui reste au pays quand on attaque
+// defense   effort : part de la vague adverse opposée en riposte, hold : part sous laquelle elle est
+//           renforcée, maxCommit : part de troupes ajoutée au plafond de riposte, fronts : ripostes par réflexion,
+//           lapse : chance d'hésiter ou de s'entêter ailleurs sous une attaque
 export const DIFFICULTY_PRESETS = {
   calm: {
     id: 'calm',
     label: 'Calme',
-    hint: 'IA prudente et imparfaite',
+    hint: 'IA lente et hésitante',
     aiThinkInterval: [3.8, 6.2],
     openingDelay: [1.8, 3.6],
     reactDelayMult: 1.45,
-    // Écart maximal quand l'IA juge les forces d'une faction non alliée (une opinion par adversaire, à dérive lente)
-    estimateError: 0.2,
+    // Écart maximal quand l'IA juge les forces d'une faction non alliée (une opinion par adversaire, à dérive lente), et
+    // penchant de cet écart : 0 se trompe dans les deux sens, 1 surestime toujours
+    estimateError: 0.25,
+    estimateBias: 0.6,
     // Part des décisions où l'IA lit mal le terrain (attaque une montagne, néglige les bonnes terres)
     terrainMisread: 0.13,
     // Flou d'appréciation du terrain, à chaque secteur comparé
     terrainNoise: 0.392,
     aggression: 0.34,
-    sweetSpotMin: 0.44,
-    overcommitChance: 0.24,
+    sweetSpotMin: 0.6,
+    overcommitChance: 0.06,
+    economy: { expandShift: 0.14, expandCommit: -0.05, tribeEdge: 1.6 },
+    timing: { opportunism: 0, discernment: 0 },
+    commit: { shift: -0.05, reinforceCap: 0.7, reinforceEdge: 0.35, reserve: 0 },
+    defense: { effort: 0.6, hold: 0.45, maxCommit: -0.1, fronts: 1, lapse: 0.4 },
     navalSkill: 0.45,
     // Retenue envers les autres nations (joueur compris, sans traitement à part) : répit avant la première offensive (s),
     // avantage exigé en plus, réticence par agresseur déjà à l'œuvre contre la même cible, vitesse à laquelle l'impatience
@@ -82,11 +99,16 @@ export const DIFFICULTY_PRESETS = {
     openingDelay: [1.2, 2.6],
     reactDelayMult: 1.05,
     estimateError: 0.12,
+    estimateBias: 0,
     terrainMisread: 0.07,
     terrainNoise: 0.224,
     aggression: 0.5,
     sweetSpotMin: 0.4,
     overcommitChance: 0.14,
+    economy: { expandShift: 0, expandCommit: 0, tribeEdge: 1.32 },
+    timing: { opportunism: 0.34, discernment: 0 },
+    commit: { shift: 0, reinforceCap: 0.52, reinforceEdge: 0.65, reserve: 0 },
+    defense: { effort: 0.92, hold: 0.78, maxCommit: 0, fronts: 1, lapse: 0.14 },
     navalSkill: 0.72,
     rivalGrace: 0,
     rivalMargin: 0,
@@ -97,16 +119,22 @@ export const DIFFICULTY_PRESETS = {
   hard: {
     id: 'hard',
     label: 'Impitoyable',
-    hint: 'IA disciplinée et vive',
+    hint: 'IA opportuniste et organisée',
     aiThinkInterval: [1.6, 2.9],
     openingDelay: [0.8, 1.8],
     reactDelayMult: 0.78,
-    estimateError: 0.05,
+    estimateError: 0.03,
+    estimateBias: 0,
     terrainMisread: 0.03,
     terrainNoise: 0.084,
-    aggression: 0.68,
-    sweetSpotMin: 0.38,
+    // Pas plus belliqueuse que l'Équilibrée : en simulation, des guerres plus nombreuses l'épuisaient
+    aggression: 0.5,
+    sweetSpotMin: 0.4,
     overcommitChance: 0.04,
+    economy: { expandShift: -0.18, expandCommit: 0.12, tribeEdge: 1.15 },
+    timing: { opportunism: 0.6, discernment: 1 },
+    commit: { shift: 0, reinforceCap: 0.52, reinforceEdge: 0.65, reserve: 0.3 },
+    defense: { effort: 0.95, hold: 0.8, maxCommit: 0, fronts: 2, lapse: 0.03 },
     navalSkill: 1.0,
     rivalGrace: 0,
     rivalMargin: 0,

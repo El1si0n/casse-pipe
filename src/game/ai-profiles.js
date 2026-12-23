@@ -1,6 +1,6 @@
 /**
- * Rôle : Archétypes de joueurs IA, fierté face aux trêves, paliers à 5 %, retenue envers les nations et prudence frontalière.
- * Exports : AI_ARCHETYPES, ensureNationArchetype, pickMixedLevel, pickTruceTemper, snapAttackRatio, pickHumanRatio, computeDistractionScore, isRivalGrace, computeRivalRestraint, computeRearThreatPenalty.
+ * Rôle : Archétypes de joueurs IA, fierté face aux trêves, paliers à 5 %, réserve gardée au pays, retenue envers les nations et prudence frontalière.
+ * Exports : AI_ARCHETYPES, ensureNationArchetype, pickMixedLevel, pickTruceTemper, snapAttackRatio, pickHumanRatio, keepReserve, computeDistractionScore, isRivalGrace, computeRivalRestraint, computeRearThreatPenalty.
  * Dépendances : src/config/constants.js, src/config/diplomacy.js, src/config/factions.js, src/state/diplomacy-store.js, intel.js.
  */
 
@@ -131,6 +131,15 @@ export function pickHumanRatio(
     }
   }
   return snapAttackRatio(raw, min, max);
+}
+
+/** Part de troupes ramenée à ce qui laisse au pays la réserve voulue par le niveau (0 : l'offensive attendra). */
+export function keepReserve(nation, ratio, profile) {
+  const { reserve } = profile.commit;
+  if (reserve <= 0) return ratio;
+  const spare = 1 - (reserve * nation.maxTroops) / Math.max(1, nation.troops);
+  if (spare >= ratio) return ratio;
+  return spare >= ATTACK_RATIO_MIN ? Math.floor(spare / ATTACK_RATIO_STEP) * ATTACK_RATIO_STEP : 0;
 }
 
 export function computeDistractionScore(state, target, observerId) {

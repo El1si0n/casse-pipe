@@ -1,14 +1,18 @@
 /**
  * Rôle : Comportement générique de fenêtre flottante (ouverture au centre ou au-dessus d'un élément, déplacement par l'en-tête, redimensionnement par le coin, agrandissement animé, fermeture).
  * Exports : createFloatingWindow.
- * Dépendances : aucune (DOM ; position en transform et agrandissement FLIP, animés par la carte graphique même si le jeu charge le fil principal).
+ * Dépendances : src/ui/screen-mode.js (petit écran : feuille fixe en bas, sans déplacement ; DOM ; position en transform et agrandissement FLIP, animés par la carte graphique même si le jeu charge le fil principal).
  */
+
+import { isCompactScreen, safeInsets } from './screen-mode.js';
 
 const MIN_W = 420;
 const MIN_H = 300;
 const EDGE = 12;
 const PAGE_MARGIN = 36; // marge latérale de l'écran titre
 const MAX_MARGIN = 16;
+const SHEET_MARGIN = 8; // téléphone : presque tout l'écran
+const SHEET_MAX_W = 420; // téléphone couché : une fenêtre courte garde une largeur lisible
 const MORPH_MS = 420;
 const MORPH_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -27,7 +31,8 @@ function layoutRect(el) {
 /**
  * Chaque ouverture ramène la fenêtre à sa place et à sa taille de départ.
  * anchor : { el, align: 'start' | 'end', gap } l'ouvre au-dessus de el, qu'elle suit tant que le joueur ne l'a pas déplacée.
- * size.h absent : la hauteur suit le contenu. resizeHandle et maximizeBtn sont facultatifs.
+ * size.h absent : la hauteur suit le contenu. size.fitsWidth : size.w est un minimum, la largeur suit le texte le plus long
+ * (appeler refit() quand le contenu change). resizeHandle et maximizeBtn sont facultatifs.
  */
 export function createFloatingWindow({
   el, dragHandle, resizeHandle = null, maximizeBtn = null, closeBtn, onClose = null, anchor = null, size = { w: 860, h: 560 },
@@ -36,6 +41,7 @@ export function createFloatingWindow({
   let rect = null;
   let isPlaced = false; // déplacée ou redimensionnée par le joueur
   let maximized = false;
+  let wasSheet = false;
   let morph = null;
 
   function maxRect() {
@@ -59,11 +65,34 @@ export function createFloatingWindow({
     rect.y = Math.max(EDGE, Math.min(rect.y, vh - rect.h - EDGE));
   }
 
+  // Téléphone : feuille posée en bas, haute comme son contenu ou comme l'écran
+  function sheetRect() {
+    const safe = safeInsets();
+    const x = SHEET_MARGIN + safe.left;
+    const top = SHEET_MARGIN + safe.top;
+    const bottom = window.innerHeight - SHEET_MARGIN - safe.bottom;
+    const full = window.innerWidth - x - SHEET_MARGIN - safe.right;
+    const w = fitsContent ? Math.min(full, SHEET_MAX_W) : full;
+    el.style.width = `${w}px`;
+    const h = fitsContent ? Math.min(el.offsetHeight, bottom - top) : bottom - top;
+    return { x, y: bottom - h, w, h };
+  }
+
+  function startWidth() {
+    const room = window.innerWidth - PAGE_MARGIN * 2;
+    if (!size.fitsWidth) return Math.min(size.w, room);
+    el.style.width = 'max-content';
+    // offsetWidth arrondit : un pixel de plus évite de couper le texte
+    const w = Math.min(Math.max(size.w, el.offsetWidth + 1), room);
+    el.style.width = `${w}px`;
+    return w;
+  }
+
   // Position d'ouverture : au-dessus de l'ancre, sinon centrée au milieu de l'écran
   function defaultRect() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const w = Math.min(size.w, vw - PAGE_MARGIN * 2);
+    const w = startWidth();
     if (anchor) {
       const base = layoutRect(anchor.el);
       const bottom = base.top - anchor.gap;
@@ -96,7 +125,18 @@ export function createFloatingWindow({
   }
 
   function place() {
+    const isSheet = isCompactScreen();
+    if (isSheet !== wasSheet) rect = null; // téléphone tourné ou fenêtre élargie
+    wasSheet = isSheet;
+    if (isSheet) {
+      isPlaced = false;
+      if (maximized) setMaximized(false, false);
+      rect = sheetRect();
+      applyRect();
+      return;
+    }
     if (!rect || (anchor && !isPlaced)) rect = defaultRect();
+    else if (size.fitsWidth) rect.w = startWidth();
     clampRect();
     applyRect();
   }
@@ -141,7 +181,7 @@ export function createFloatingWindow({
   }
 
   dragHandle.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || maximized || e.target.closest('button')) return;
+    if (e.button !== 0 || maximized || wasSheet || e.target.closest('button')) return;
     track(e, (start, dx, dy) => {
       rect.x = start.x + dx;
       rect.y = start.y + dy;
@@ -149,7 +189,7 @@ export function createFloatingWindow({
   });
 
   dragHandle.addEventListener('dblclick', (e) => {
-    if (maximizeBtn && !e.target.closest('button')) setMaximized(!maximized);
+    if (maximizeBtn && !wasSheet && !e.target.closest('button')) setMaximized(!maximized);
   });
 
   if (resizeHandle) {
@@ -167,7 +207,7 @@ export function createFloatingWindow({
 
   function refit() {
     if (!rect || el.classList.contains('is-hidden')) return;
-    if (maximized) applyRect();
+    if (maximized && !isCompactScreen()) applyRect();
     else place();
   }
 
@@ -182,6 +222,7 @@ export function createFloatingWindow({
   return {
     open,
     close,
+    refit,
     isOpen: () => !el.classList.contains('is-hidden'),
     toggle() {
       if (this.isOpen()) close();

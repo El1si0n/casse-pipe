@@ -42,6 +42,9 @@ export class Camera {
   setViewport(viewW, viewH) {
     if (viewW > 0) this.viewW = viewW;
     if (viewH > 0) this.viewH = viewH;
+    // Téléphone qu'on tourne en pleine partie : le recul maximal suit le nouveau format
+    this.minZoom = computeLandFraming(this.mapW, this.mapH, this.viewW, this.viewH, this.landBounds, this.maxZoom).minZoom;
+    this.targetZoom = Math.max(this.minZoom, this.targetZoom);
   }
 
   setMenuLook(nx, ny) {

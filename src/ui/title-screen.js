@@ -1,7 +1,7 @@
 /**
  * Rôle : Contrôleurs de l'écran titre (version et notes de version, géographie, taille, difficulté IA, couleur joueur, graine, paramètres de partie et bouton Jouer).
  * Exports : initTitleScreen.
- * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/state/match-rules.js, src/ui/sliding-pill.js, src/ui/patch-notes.js, src/ui/match-settings.js.
+ * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/state/match-rules.js, src/ui/color-picker.js, src/ui/sliding-pill.js, src/ui/patch-notes.js, src/ui/match-settings.js.
  */
 
 import { DIFF_ORDER, GAME_VERSION, SIZE_ORDER } from '../config/constants.js';
@@ -10,9 +10,9 @@ import {
   DIFF_LABELS,
   DIFFICULTY_PRESETS,
   getPlayerPalette,
-  PLAYER_COLOR_PRESETS,
 } from '../config/factions.js';
 import { MAP_PRESETS } from '../config/map-presets.js';
+import { createColorPicker } from './color-picker.js';
 import { attachSlidingPill } from './sliding-pill.js';
 import { randomSeedString } from '../core/noise.js';
 import { saveMenuSettings } from '../state/app-store.js';
@@ -74,69 +74,18 @@ export function initTitleScreen({
     requestMapBuild('MENU', true);
   }
 
-  function syncPlayerColorUI() {
-    if (!dom.playerColorPicker) return;
-    const activePreset = getPlayerPalette(app.config.playerColor);
-    const activeId = activePreset.id;
-    app.config.playerColor = activeId;
-    const dot = dom.playerColorPicker.querySelector('.color-picker-dot');
-    const current = dom.playerColorPicker.querySelector('.color-picker-current');
-    if (dot) dot.style.backgroundColor = activePreset.hex;
-    if (current) current.title = `Couleur : ${activePreset.label}`;
-    dom.playerColorPicker.querySelectorAll('.color-swatch').forEach((btn) => {
-      const isActive = btn.dataset.color === activeId;
-      btn.classList.toggle('is-active', isActive);
-      btn.setAttribute('aria-checked', String(isActive));
-    });
-  }
-
-  function populatePlayerColorPicker() {
-    if (!dom.playerColorPicker) return;
-    dom.playerColorPicker.innerHTML = '';
-    dom.playerColorPicker.style.setProperty('--swatch-count', String(PLAYER_COLOR_PRESETS.length));
-
-    const shell = document.createElement('div');
-    shell.className = 'color-picker-shell glass-surface';
-
-    const current = document.createElement('span');
-    current.className = 'color-picker-current';
-    current.setAttribute('aria-hidden', 'true');
-    const dot = document.createElement('span');
-    dot.className = 'color-picker-dot';
-    current.appendChild(dot);
-
-    const drawer = document.createElement('div');
-    drawer.className = 'color-picker-drawer';
-    const track = document.createElement('div');
-    track.className = 'color-picker-track';
-
-    for (let i = 0; i < PLAYER_COLOR_PRESETS.length; i++) {
-      const preset = PLAYER_COLOR_PRESETS[i];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'color-swatch';
-      btn.dataset.color = preset.id;
-      btn.style.backgroundColor = preset.hex;
-      btn.style.setProperty('--swatch-idx', String(i));
-      btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-label', `Couleur ${preset.label}`);
-      btn.title = preset.label;
-      btn.addEventListener('click', (e) => {
-        app.config.playerColor = preset.id;
-        persist();
-        engine.setPlayerColor(preset.id);
-        multiplayer.onColorPicked();
-        syncPlayerColorUI();
-        if (e.detail > 0) btn.blur();
-      });
-      track.appendChild(btn);
-    }
-
-    drawer.appendChild(track);
-    shell.appendChild(current);
-    shell.appendChild(drawer);
-    dom.playerColorPicker.appendChild(shell);
+  const colorPicker = createColorPicker(dom.playerColorPicker, (colorId) => {
+    app.config.playerColor = colorId;
+    persist();
+    engine.setPlayerColor(colorId);
+    multiplayer.onColorPicked();
     syncPlayerColorUI();
+  });
+
+  // Une couleur inconnue (ancienne visite) est ramenée à une couleur existante
+  function syncPlayerColorUI() {
+    app.config.playerColor = getPlayerPalette(app.config.playerColor).id;
+    colorPicker.sync(app.config.playerColor);
   }
 
   if (dom.appVersion) {
@@ -146,7 +95,7 @@ export function initTitleScreen({
   dom.seedInput.value = app.config.seed;
   syncSeedInputWidth();
   updateDifficultyHint();
-  populatePlayerColorPicker();
+  syncPlayerColorUI();
   const matchSettings = initMatchSettings({
     dom,
     app,

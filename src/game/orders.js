@@ -1,5 +1,5 @@
 /**
- * Rôle : Lancement et annulation des ordres d'expansion pacifique et d'offensives terrestres.
+ * Rôle : Lancement et annulation des ordres d'expansion pacifique et d'offensives terrestres, menées par l'armée du pays ou par la garnison d'une poche encerclée.
  * Exports : cancelEntityWave, cancelWaveById, haltExpansion, launchEntityAttack, launchExpansion.
  * Dépendances : constants.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, front-sectors.js, frontiers.js, match-report.js, sea-ice.js.
  */
@@ -19,7 +19,7 @@ export function cancelEntityWave(state, ent, waveIndex) {
   const wave = ent.waves[waveIndex];
   const refundRate = wave.targetOwnerId === 0 ? 1.0 : 0.75;
   const refund = Math.floor(wave.remainingTroops * refundRate);
-  ent.troops = Math.min(ent.maxTroops, ent.troops + refund);
+  state.pockets.giveBack(ent, wave.pocket, refund);
   ent.waves.splice(waveIndex, 1);
   state.territoryDirty = true;
   return true;
@@ -27,6 +27,25 @@ export function cancelEntityWave(state, ent, waveIndex) {
 
 export function cancelWaveById(state, ent, waveId) {
   return cancelEntityWave(state, ent, ent.waves.findIndex((w) => w.id === waveId));
+}
+
+const NOT_ENOUGH = { ok: false, reason: 'Pas assez de troupes pour lancer une offensive', blockedBy: 'troops' };
+
+// Troupes d'où part une offensive : la garnison de la poche encerclée dont la frontière est visée, sinon l'armée du pays
+function pickBase(state, attacker, frontier, focusX, focusY) {
+  if (attacker.cutTiles === 0 || !frontier.sectors) return attacker;
+  const sector = frontier.sectors[frontier.sectorIdx];
+  const pts = frontier.aIsSideA ? sector.points : sector.enemyPoints;
+  let best = null;
+  let bestD2 = Infinity;
+  for (const pt of pts) {
+    const d2 = (pt.x - focusX) * (pt.x - focusX) + (pt.y - focusY) * (pt.y - focusY);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = pt;
+    }
+  }
+  return best ? state.pockets.garrisonAt(attacker, best.y * state.map.width + best.x) : attacker;
 }
 
 export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focusY, ratio, onlyComp = 0, toast = null) {
@@ -44,10 +63,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     }
   }
 
-  const budget = Math.floor(attacker.troops * ratio);
-  if (budget < MIN_ATTACK_TROOPS) {
-    return { ok: false, reason: 'Pas assez de troupes pour lancer une offensive', blockedBy: 'troops' };
-  }
+  if (attacker.cutTiles === 0 && Math.floor(attacker.troops * ratio) < MIN_ATTACK_TROOPS) return NOT_ENOUGH;
 
   const overIce = targetOwnerId === 0 && wantsIceCrossing(state, attacker, focusX, focusY);
   const frontier = buildSharedFrontier(state, attacker, targetOwnerId, focusX, focusY, onlyComp, overIce);
@@ -66,6 +82,10 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
       reason: `Aucune frontière commune avec ${targetEnt ? targetEnt.name : 'cette nation'}`,
     };
   }
+
+  const base = pickBase(state, attacker, frontier, focusX, focusY);
+  const budget = Math.floor(base.troops * ratio);
+  if (budget < MIN_ATTACK_TROOPS) return NOT_ENOUGH;
 
   if (attacker.isPlayer && targetOwnerId !== 0) {
     recordPlayerOffensive(state, budget, state.getEntity(targetOwnerId));
@@ -90,7 +110,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
   }
 
   if (existing) {
-    attacker.troops -= budget;
+    base.troops -= budget;
     existing.remainingTroops += budget;
     existing.focusX = focusX;
     existing.focusY = focusY;
@@ -107,7 +127,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     return { ok: true };
   }
 
-  attacker.troops -= budget;
+  base.troops -= budget;
   attacker.waves.push({
     id: state._nextWaveId++,
     targetOwnerId,
@@ -116,6 +136,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     focusX,
     focusY,
     remainingTroops: budget,
+    pocket: base === attacker ? null : base, // poche d'où elle est partie, où reviendront ses troupes
     heap: frontier.heap,
     queued: frontier.queued,
     frontWidth: frontier.count,

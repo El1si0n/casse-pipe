@@ -1,11 +1,13 @@
 /**
- * Rôle : Contrôleur du menu contextuel clic droit ancré sur carte (alliance, trêve, espion, contingent, trahison et débarquement naval).
+ * Rôle : Contrôleur du menu contextuel (clic droit ou appui long) ancré sur carte (alliance, trêve, espion, contingent, trahison et débarquement naval).
  * Exports : createContextMenuController.
  * Dépendances : src/config/diplomacy.js, src/core/format.js.
  */
 
 import { BETRAYAL_TRUCE } from '../config/diplomacy.js';
 import { formatClock, formatTroops } from '../core/format.js';
+
+const TOUCH_GAP = 34; // écart (px) entre le doigt et le menu
 
 export function createContextMenuController({
   dom,
@@ -26,7 +28,7 @@ export function createContextMenuController({
     dom.ctxDipSep.classList.add('is-hidden');
   }
 
-  function syncDiplomacyButtons(dipTargetId) {
+  function syncDiplomacyButtons(dipTargetId, tile) {
     if (!dipTargetId) {
       hideDiplomacyButtons();
       return;
@@ -40,7 +42,7 @@ export function createContextMenuController({
       return;
     }
 
-    const aid = dip.allied ? engine.inspectReinforceTarget(dipTargetId) : null;
+    const aid = dip.allied ? engine.inspectReinforceTarget(dipTargetId, tile) : null;
     const aidMeta = aid ? (aid.ok ? formatTroops(aid.budget) : aid.shortReason) : '';
     const key = `${dip.allied}|${dip.canRenew}|${dip.canPropose}|${dip.proposeMeta}|${Math.ceil(dip.allianceRemaining)}|${aid ? aid.ok : ''}|${aidMeta}|${dip.truceContext}|${dip.canRequestTruce}|${dip.truceMeta}|${spy.available}|${spy.ok}|${spy.meta}`;
     if (key === lastDipKey) return;
@@ -104,8 +106,12 @@ export function createContextMenuController({
     const menuW = rect.width || 168;
     const menuH = rect.height || 42;
     const pad = Math.max(12, Math.min(34, Math.round(camera.zoom * 2.8)));
-    const left = Math.max(12, Math.min(app.viewport.width - menuW - 12, sx + pad));
-    const top = Math.max(12, Math.min(app.viewport.height - menuH - 12, sy + pad));
+    // Au doigt : au-dessus du point touché, que la main ne cache pas
+    const isAbove = target.isTouch && sy - menuH - TOUCH_GAP >= 12;
+    const wantedX = target.isTouch ? sx - menuW * 0.5 : sx + pad;
+    const wantedY = target.isTouch ? (isAbove ? sy - menuH - TOUCH_GAP : sy + TOUCH_GAP) : sy + pad;
+    const left = Math.max(12, Math.min(app.viewport.width - menuW - 12, wantedX));
+    const top = Math.max(12, Math.min(app.viewport.height - menuH - 12, wantedY));
     dom.mapContextMenu.style.left = `${Math.round(left)}px`;
     dom.mapContextMenu.style.top = `${Math.round(top)}px`;
 
@@ -118,7 +124,7 @@ export function createContextMenuController({
       }
     }
     if (target.dipTargetId) {
-      syncDiplomacyButtons(target.dipTargetId);
+      syncDiplomacyButtons(target.dipTargetId, target.tile);
     }
   }
 
@@ -135,10 +141,11 @@ export function createContextMenuController({
 
     const anchorX = world.x + 0.5;
     const anchorY = world.y + 0.5;
-    app.activeContextTarget = { ...info, dipTargetId, anchorX, anchorY };
+    const tile = { x: world.x, y: world.y };
+    app.activeContextTarget = { ...info, dipTargetId, tile, anchorX, anchorY, isTouch: app.pointer.isTouch };
 
     lastDipKey = '';
-    syncDiplomacyButtons(dipTargetId);
+    syncDiplomacyButtons(dipTargetId, tile);
 
     dom.btnCtxBoat.disabled = !info.ok;
     const metaText = info.ok ? formatTroops(info.budget) : info.shortReason;
@@ -165,10 +172,10 @@ export function createContextMenuController({
   );
 
   dom.btnCtxAid.addEventListener('click', () => {
-    const targetId = app.activeContextTarget ? app.activeContextTarget.dipTargetId : 0;
+    const target = app.activeContextTarget;
     closeMapContextMenu();
-    if (!targetId) return;
-    engine.sendPlayerContingent(targetId);
+    if (!target || !target.dipTargetId) return;
+    engine.sendPlayerContingent(target.dipTargetId, target.tile);
   });
 
   dom.btnCtxAlly.addEventListener('click', () => {

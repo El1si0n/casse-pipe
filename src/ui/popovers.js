@@ -1,11 +1,12 @@
 /**
  * Rôle : Contrôleur des panneaux latéraux (menu compact en partie, légende, classement).
  * Exports : createPopoversController.
- * Dépendances : src/game/intel.js, src/ui/legend.js (holdConfirm injecté : appui long pour abandonner).
+ * Dépendances : src/game/intel.js, src/ui/legend.js, src/ui/screen-mode.js (holdConfirm injecté : appui long pour abandonner).
  */
 
 import { troopsLabel } from '../game/intel.js';
 import { createLegendController } from './legend.js';
+import { isCompactScreen } from './screen-mode.js';
 
 export function createPopoversController({ dom, engine, camera, holdConfirm, onNewMap, onLobby, onGoHome, onOutcome, syncUIState }) {
   const legend = createLegendController(dom, () => engine.viewMode, () => engine.climateLens);
@@ -100,6 +101,8 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
     const ent = engine.getEntity(Number(row.dataset.entityId));
     if (!ent || !ent.alive) return;
     camera.flyTo(ent.labelX || ent.centerX, ent.labelY || ent.centerY, Math.max(camera.zoom, 2.35), 0.48);
+    // Sur téléphone, le classement couvre la carte : il s'efface devant la nation choisie
+    if (isCompactScreen()) closeSidePopovers();
   }
 
   // pointerdown : la liste est regénérée en continu, un click (down+up) serait perdu.

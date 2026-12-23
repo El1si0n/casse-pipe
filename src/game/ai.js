@@ -24,6 +24,7 @@ import {
   computeRivalRestraint,
   ensureNationArchetype,
   isRivalGrace,
+  keepReserve,
   pickHumanRatio,
 } from './ai-profiles.js';
 import { isTerrainMisread, pickAttackSector, terrainFactorFor, terrainJudgment, terrainShield } from './ai-terrain.js';
@@ -84,7 +85,7 @@ export class AIController {
         const topAttacker = threats[0].attacker;
         const desperate = knownTroops(state, nation, topAttacker) > nation.troops * 2.4 && nation.tileCount < 450;
         const tryEvacuate = desperate && state.rng() < 0.2;
-        const hesitated = state.rng() < (profile.overcommitChance || 0) * 0.35;
+        const hesitated = state.rng() < profile.defense.lapse * 0.35;
 
         if (hesitated) return;
         // Sous le feu, l'IA peut demander la paix tout en continuant de se défendre
@@ -93,7 +94,7 @@ export class AIController {
           let totalThreat = 0;
           for (let i = 0; i < threats.length; i++) totalThreat += threats[i].waveForce;
           const tunnelVisionChance =
-            (profile.overcommitChance || 0) * (arch.id === 'impulsive' ? 0.85 : 0.45);
+            profile.defense.lapse * (arch.id === 'impulsive' ? 0.85 : 0.45);
 
           haltPeacefulExpansion(nation);
           abortDistractingOffensives(state, nation, threats, {
@@ -103,8 +104,10 @@ export class AIController {
           capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
 
           if (capRatio > 0.22 && nation.troops > 220) {
-            const maxCommit = threats.length >= 2 ? 0.35 : 0.45;
-            for (let i = 0; i < threats.length; i++) {
+            const { effort, hold, fronts } = profile.defense;
+            const maxCommit = (threats.length >= 2 ? 0.35 : 0.45) + profile.defense.maxCommit;
+            let ripostes = 0;
+            for (let i = 0; i < threats.length && ripostes < fronts; i++) {
               const { attacker, alert, waveForce } = threats[i];
               const myCounter = nation.waves.find(
                 (w) =>
@@ -114,16 +117,16 @@ export class AIController {
               // Derrière un fleuve ou une crête, le terrain fait une partie du travail : riposte plus économe
               const shield = terrainShield(state, nation.id, alert.x, alert.y, judgment);
               const perceivedWave = waveForce / shield;
-              const needsCounter = !myCounter || myCounter.remainingTroops < perceivedWave * 0.78;
+              const needsCounter = !myCounter || myCounter.remainingTroops < perceivedWave * hold;
               if (!needsCounter) continue;
 
               const rawRatio = Math.max(
                 0.15,
-                Math.min(maxCommit - 0.05, (perceivedWave * 0.92) / Math.max(1, nation.troops))
+                Math.min(maxCommit - 0.05, (perceivedWave * effort) / Math.max(1, nation.troops))
               );
               const ratio = pickHumanRatio(state, rawRatio, profile, arch, 0.15, maxCommit);
               launchEntityAttack(state, nation, attacker.id, alert.x, alert.y, ratio, 0, toast);
-              break;
+              ripostes++;
             }
           }
           return;
@@ -141,7 +144,7 @@ export class AIController {
 
     if (scan.unclaimedCount > 5) {
       const existingExpand = nation.waves.find((w) => w.targetOwnerId === 0);
-      if (!existingExpand && capRatio >= arch.expandMinCap) {
+      if (!existingExpand && capRatio >= arch.expandMinCap + profile.economy.expandShift) {
         if (
           state.elapsedSeconds >= 28 &&
           capRatio >= 0.5 &&
@@ -151,7 +154,7 @@ export class AIController {
         ) {
           if (tryAINavalExpansion(state, nation, true, toast, scan.neighbors)) return;
         }
-        const ratio = pickHumanRatio(state, capRatio > 0.68 ? 0.3 : 0.25, profile, arch, 0.15, 0.45);
+        const ratio = pickHumanRatio(state, (capRatio > 0.68 ? 0.3 : 0.25) + profile.economy.expandCommit, profile, arch, 0.15, 0.45);
         // Cap sur les plaines et vallées fertiles plutôt que sur le désert ou la montagne
         const focus = isTerrainMisread(state, judgment) ? null : scan.expansionFocus;
         launchEntityAttack(state, nation, 0, focus ? focus.x : -1, focus ? focus.y : -1, ratio);
@@ -159,15 +162,16 @@ export class AIController {
       }
     }
 
-    if (nation.incomingFrom.size === 0 && capRatio >= 0.52) {
+    if (nation.incomingFrom.size === 0 && capRatio >= profile.commit.reinforceCap) {
       for (let w = 0; w < nation.waves.length; w++) {
         const wave = nation.waves[w];
         if (wave.targetOwnerId === 0) continue;
         const target = state.getEntity(wave.targetOwnerId);
         if (!target || !target.alive) continue;
         const perceivedEnemy = knownTroops(state, nation, target);
-        if (perceivedEnemy < nation.troops * 0.65) {
-          const ratio = pickHumanRatio(state, 0.25, profile, arch, 0.15, 0.4);
+        if (perceivedEnemy < nation.troops * profile.commit.reinforceEdge) {
+          const ratio = keepReserve(nation, pickHumanRatio(state, 0.25 + profile.commit.shift, profile, arch, 0.15, 0.4), profile);
+          if (ratio === 0) return;
           launchEntityAttack(state, nation, target.id, target.labelX, target.labelY, ratio, 0, toast);
           return;
         }
@@ -207,10 +211,12 @@ export class AIController {
       const troopRatio = nation.troops / Math.max(180, perceivedTroops + deter);
       const targetCapRatio = target.maxTroops > 0 ? perceivedTroops / target.maxTroops : 1;
       const distraction = computeDistractionScore(state, target, nation.id);
-      const vulnerableBonus = (targetCapRatio < 0.34 ? 0.25 : 0) + distraction;
+      const { opportunism, discernment } = profile.timing;
+      // Pays dégarni : chaque case y coûte peu. Armée au complet : mieux vaut attendre
+      const momentBonus = ((targetCapRatio < 0.34 ? 0.25 : 0) + distraction) * opportunism + (0.5 - targetCapRatio) * discernment;
 
       // Lecture du terrain seulement pour un voisin à portée : on attaque par le secteur le plus praticable
-      if (troopRatio < (target.type === 'bot' ? 1.32 : 0.95)) continue;
+      if (troopRatio < (target.type === 'bot' ? profile.economy.tribeEdge : 0.95)) continue;
       const sector = pickAttackSector(state, nation, target, judgment);
       const avgDef = sector ? sector.avgDef : info.costSum / info.count;
       const terrainFactor = terrainFactorFor(avgDef, isStagnant);
@@ -228,12 +234,12 @@ export class AIController {
         const dipShift = getDiplomacyThresholdShift(state, nation, target);
         const effectiveThreshold = Math.max(0.95, baseThreshold + dipShift - restlessnessDiscount * drive.restless + drive.threshold)
           + computeRivalRestraint(state, nation, target, profile);
-        const effectiveStrength = troopRatio * terrainFactor + vulnerableBonus * 0.34;
+        const effectiveStrength = troopRatio * terrainFactor + momentBonus;
         if (effectiveStrength >= effectiveThreshold) {
           const balanceBias = targetIsHegemon ? 0.18 : 0;
           const score = effectiveStrength + balanceBias + Math.min(1.0, info.count * 0.014) + richBonus + drive.rivalry;
           if (score > bestScore) { bestScore = score; bestTargetId = neighborId; bestInfo = info; bestSector = sector; }
-        } else if (troopRatio * 1.05 + vulnerableBonus * 0.34 >= effectiveThreshold) {
+        } else if (troopRatio * 1.05 + momentBonus >= effectiveThreshold) {
           terrainBlockedId = neighborId;
         }
       }
@@ -265,7 +271,9 @@ export class AIController {
           : isStagnant
             ? 0.3
             : 0.25;
-      const commitRatio = pickHumanRatio(state, baseCommit, profile, arch, 0.15, 0.5);
+      const wanted = pickHumanRatio(state, baseCommit + profile.commit.shift, profile, arch, 0.15, 0.5);
+      const commitRatio = keepReserve(nation, wanted, profile);
+      if (commitRatio === 0) return;
       nation.restlessness = 0;
       launchEntityAttack(state, nation, bestTargetId, midX, midY, commitRatio, 0, toast);
       return;

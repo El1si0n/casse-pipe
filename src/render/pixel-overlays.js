@@ -1,5 +1,5 @@
 /**
- * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, aplats et liserés de la vue Politique, chaleur combat, navires, contingents et émissaires).
+ * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, poches encerclées hachurées, aplats et liserés de la vue Politique, chaleur combat, navires, contingents et émissaires).
  * Exports : paintTerritoryOverlay, createUnitTrace, paintUnitOverlay.
  * Dépendances : src/core/format.js, src/render/unit-sprites.js, src/render/political-marks.js.
  */
@@ -11,6 +11,9 @@ import { buildPoliticalMarks, politicalBorderColor, POLITICAL_HATCH_STEP } from 
 // Vue Politique : nations en aplats francs, tribus plus pâles à liseré pointillé
 const POLITICAL_FILL_NATION = 214;
 const POLITICAL_FILL_TRIBE = 180;
+// Poche encerclée : une diagonale sombre toutes les 3 cases
+const POCKET_HATCH = packRGBA(9, 12, 17, 150);
+const POCKET_HATCH_STEP = 3;
 
 const COMBAT_HEAT_LUT = (() => {
   const stops = [
@@ -89,6 +92,7 @@ function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
   const owner = engine.ownerGrid;
   const frontHeat = engine.frontHeat;
   const clashGrid = engine.clashGrid;
+  const pocketGrid = engine.pockets.grid;
   const { fillLUT, borderLUT, waveLUT, tribeMask, political } = luts;
 
   for (let y = y0; y < y1; y++) {
@@ -118,6 +122,8 @@ function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
         if (heat > 40) territoryU32[idx] = waveLUT[id];
         else if (political) territoryU32[idx] = politicalBorder(political, owner, width, height, x, y, idx, id, tribeMask, luts);
         else territoryU32[idx] = borderLUT[id];
+      } else if (pocketGrid[idx] !== 0 && (x + y) % POCKET_HATCH_STEP === 0) {
+        territoryU32[idx] = POCKET_HATCH;
       } else if (political && political.traitor[id] && (x + y) % POLITICAL_HATCH_STEP === 0) {
         territoryU32[idx] = political.hatchLUT[id];
       } else territoryU32[idx] = fillLUT[id];

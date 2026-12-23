@@ -51,7 +51,10 @@ function intelError(state, observer, target) {
 /** Force de la cible (armée ou vague en marche) telle que l'observateur la juge : la même opinion sert à toutes ses décisions. */
 export function knownForce(state, observer, target, force) {
   const error = intelError(state, observer, target);
-  return error < INTEL_EXACT ? force : force * (1 + error * drift(state, observer.id, target.id));
+  if (error < INTEL_EXACT) return force;
+  // Une nation timorée voit surtout ses adversaires plus forts qu'ils ne sont
+  const bias = observer.type === 'nation' ? getAIProfile(state, observer).estimateBias : 0;
+  return force * (1 + error * (bias + (1 - bias) * drift(state, observer.id, target.id)));
 }
 
 /** Effectif de la cible tel que l'observateur le connaît. */

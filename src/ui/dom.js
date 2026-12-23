@@ -62,6 +62,7 @@ export function queryDom() {
     legendList: document.getElementById('legend-list'),
 
     spawnPrompt: document.getElementById('spawn-prompt'),
+    btnFound: document.getElementById('btn-found'),
     linkStatus: document.getElementById('link-status'),
     matchControls: document.getElementById('match-controls'),
     timerReadout: document.getElementById('timer-readout'),

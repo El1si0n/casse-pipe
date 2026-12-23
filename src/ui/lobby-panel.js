@@ -1,12 +1,13 @@
 /**
  * Rôle : Fenêtre flottante « À plusieurs » ouverte au-dessus du titre : nom du joueur, création ou code d'un salon, puis joueurs présents.
  * Exports : createLobbyPanel.
- * Dépendances : src/config/factions.js (couleurs), src/config/network.js, src/ui/floating-window.js.
+ * Dépendances : src/config/factions.js (couleurs), src/config/network.js, src/ui/floating-window.js, src/ui/screen-mode.js.
  */
 
 import { getPlayerPalette } from '../config/factions.js';
 import { MAX_PLAYERS, PLAYER_NAME_MAX, ROOM_CODE_LENGTH } from '../config/network.js';
 import { createFloatingWindow } from './floating-window.js';
+import { isTouchDevice } from './screen-mode.js';
 
 function node(tag, className, text) {
   const n = document.createElement(tag);
@@ -34,7 +35,7 @@ function field(key, ...content) {
   return line;
 }
 
-/** on : { name(nom), comeBack(), create(), join(code), leave(), copy(code) → promesse, vraie si copié } ; la fenêtre n'affiche que ce que render() lui donne. */
+/** on : { name(nom), comeBack(), create(), join(code), play(), leave(), copy(code) → promesse, vraie si copié } ; la fenêtre n'affiche que ce que render() lui donne. */
 export function createLobbyPanel({ dom, name, on }) {
   const openBtn = dom.btnMultiplayer;
   const status = node('p', 'lobby-status');
@@ -66,8 +67,10 @@ export function createLobbyPanel({ dom, name, on }) {
   room.append(codeRow, title, list);
 
   const foot = node('div', 'lobby-foot');
+  // Sur téléphone, la fenêtre couvre le bouton Jouer : elle en porte le double (styles/menu-compact.css)
+  const playBtn = node('button', 'lobby-btn is-wide is-strong lobby-play');
   const leaveBtn = node('button', 'lobby-btn is-wide lobby-leave', 'Quitter le salon');
-  foot.append(status, leaveBtn);
+  foot.append(status, playBtn, leaveBtn);
 
   dom.lobbyBody.append(entry, room, foot);
 
@@ -80,7 +83,7 @@ export function createLobbyPanel({ dom, name, on }) {
     dragHandle: dom.lobbyHead,
     closeBtn: dom.btnLobbyClose,
     anchor: { el: dom.titleHero, align: 'start', gap: 20 },
-    size: { w: 300 },
+    size: { w: 260, fitsWidth: true }, // champ « Code » à peine plus large que ses 5 caractères et que son texte d'aide
     onClose: () => markOpen(false),
   });
 
@@ -137,13 +140,15 @@ export function createLobbyPanel({ dom, name, on }) {
     copiedTimer = setTimeout(resetCopy, 2000);
   }
 
-  /** view : { room, isBusy, message, canComeBack } */
-  function render({ room: current, isBusy, message, canComeBack }) {
+  /** view : { room, isBusy, message, canComeBack, play : { label, isReady } } */
+  function render({ room: current, isBusy, message, canComeBack, play }) {
     const isEntering = current !== null && !isInRoom;
     isInRoom = current !== null;
     entry.classList.toggle('is-hidden', isInRoom);
     room.classList.toggle('is-hidden', !isInRoom);
-    leaveBtn.hidden = !isInRoom;
+    playBtn.hidden = leaveBtn.hidden = !isInRoom;
+    playBtn.textContent = play.label;
+    playBtn.disabled = !play.isReady;
     backBtn.hidden = !canComeBack;
     isCreateFirst = !canComeBack;
     backBtn.disabled = createBtn.disabled = nameInput.disabled = codeInput.disabled = isBusy;
@@ -162,6 +167,7 @@ export function createLobbyPanel({ dom, name, on }) {
     status.classList.toggle('is-hidden', !message);
     foot.classList.toggle('is-hidden', !message && !isInRoom);
     if (isEntering) open();
+    lobbyWindow.refit(); // un nom plus long ou plus court change la largeur
   }
 
   openBtn.addEventListener('click', (e) => {
@@ -171,7 +177,8 @@ export function createLobbyPanel({ dom, name, on }) {
       return;
     }
     open();
-    if (!isInRoom) (nameInput.value ? codeInput : nameInput).focus();
+    // Au doigt, le clavier de l'écran couvrirait la fenêtre avant qu'on l'ait lue
+    if (!isInRoom && !isTouchDevice()) (nameInput.value ? codeInput : nameInput).focus();
   });
   nameInput.addEventListener('change', () => on.name(nameInput.value));
   backBtn.addEventListener('click', () => on.comeBack());
@@ -187,6 +194,7 @@ export function createLobbyPanel({ dom, name, on }) {
   }
   joinBtn.addEventListener('click', join);
   codeBtn.addEventListener('click', copy);
+  playBtn.addEventListener('click', () => on.play());
   leaveBtn.addEventListener('click', () => on.leave());
   codeInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') join();

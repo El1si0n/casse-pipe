@@ -1,6 +1,6 @@
 /**
- * Rôle : Matrice d'hostilité territoriale, départ heuristique de repli (frontière/côte) et point d'arrivée des contingents.
- * Exports : isWaterTile, classifyTileHostility, buildOwnerCostLUT, findContingentDeparture, findContingentDestination.
+ * Rôle : Matrice d'hostilité territoriale, départ heuristique de repli (frontière/côte) et point d'arrivée des contingents, dans une poche encerclée s'ils la visent.
+ * Exports : isWaterTile, classifyTileHostility, buildOwnerCostLUT, findContingentDeparture, findAimedPocket, findContingentDestination.
  * Dépendances : config/terrain.js, state/diplomacy-store.js, game/diplomacy.js, det-math.js.
  */
 
@@ -99,7 +99,35 @@ function snapToEntityTile(state, entityId, rawX, rawY) {
   return { x: cx, y: cy };
 }
 
-export function findContingentDestination(state, receiver, refX, refY) {
+/** Poche encerclée de receiver visée en aim (case { x, y }), même si le front a bougé un peu ; null s'il n'y en a pas ou plus. */
+export function findAimedPocket(state, receiver, aim) {
+  if (!aim || receiver.cutTiles === 0) return null;
+  const tile = snapToEntityTile(state, receiver.id, aim.x, aim.y);
+  const garrison = state.pockets.garrisonAt(receiver, tile.y * state.map.width + tile.x);
+  return garrison === receiver ? null : garrison;
+}
+
+// Case de la poche la plus proche de (refX, refY)
+function nearestPocketTile(state, receiver, pocket, refX, refY) {
+  const { width } = state.map;
+  const { grid } = state.pockets;
+  let best = null;
+  let bestD2 = Infinity;
+  for (let y = receiver.minY; y <= receiver.maxY; y++) {
+    for (let x = receiver.minX; x <= receiver.maxX; x++) {
+      if (grid[y * width + x] !== pocket.id) continue;
+      const d2 = DMath.sq(x - refX) + DMath.sq(y - refY);
+      if (d2 < bestD2) { bestD2 = d2; best = { x, y }; }
+    }
+  }
+  return best;
+}
+
+// aim : case visée par l'envoyeur, qui ne compte que si elle est dans une poche encerclée
+export function findContingentDestination(state, receiver, refX, refY, aim = null) {
+  const pocket = findAimedPocket(state, receiver, aim);
+  if (pocket) return nearestPocketTile(state, receiver, pocket, refX, refY);
+
   let bestX = receiver.labelX || receiver.centerX;
   let bestY = receiver.labelY || receiver.centerY;
   let bestD2 = Infinity;

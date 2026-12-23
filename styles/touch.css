@@ -1,0 +1,244 @@
+/**
+ * Rôle : Confort au doigt sur tout l'écran : gestes du navigateur neutralisés, zones d'appui agrandies, raccourcis clavier masqués.
+ * Portée : html, champs de saisie et boutons de toutes les feuilles précédentes, sous @media (pointer: coarse).
+ * Dépendances : toutes les feuilles de composants (chargée après elles), src/ui/touch-input.js.
+ */
+
+/* Ni zoom de page, ni rebond, ni loupe de sélection : les listes gardent leur propre défilement */
+html,
+body {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@media (pointer: coarse) {
+  .menu-shortcut {
+    display: none;
+  }
+
+  /* Safari agrandit la page quand un champ fait moins de 16 px */
+  .seed-chip-input,
+  .lobby-input {
+    font-size: 16px;
+  }
+
+  /* Écran titre */
+  .hero-play-btn,
+  .hero-ghost-btn,
+  .outcome-ghost-btn,
+  .outcome-link-btn {
+    height: 46px;
+  }
+
+  .hero-circle-btn {
+    width: 46px;
+    height: 46px;
+  }
+
+  .seed-chip,
+  .outcome-seed-btn {
+    height: 42px;
+  }
+
+  .seed-chip-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  button.title-version {
+    padding: 14px 12px;
+    margin: -14px -12px;
+  }
+
+  .patch-notes-arrow {
+    width: 40px;
+    height: 40px;
+  }
+
+  .atlas-tab,
+  .atlas-cycle-btn {
+    height: 40px;
+    padding: 0 14px;
+    font-size: 13.5px;
+  }
+
+  .player-color-picker,
+  .color-picker-shell {
+    height: 46px;
+  }
+
+  .player-color-picker {
+    width: 46px;
+  }
+
+  .color-picker-current {
+    width: 44px;
+    height: 44px;
+  }
+
+  .color-picker-drawer,
+  .color-picker-track {
+    height: 44px;
+  }
+
+  .color-swatch {
+    width: 26px;
+    height: 26px;
+  }
+
+  .player-color-picker.is-open .color-picker-drawer {
+    width: calc(var(--swatch-count, 8) * 26px + (var(--swatch-count, 8) - 1) * 9px + 26px);
+  }
+
+  /* Fenêtres flottantes */
+  .win-head,
+  .lobby-window .win-head {
+    height: 54px;
+  }
+
+  .win-tab,
+  .win-seg-btn,
+  .win-action {
+    height: 36px;
+  }
+
+  .win-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .lobby-input,
+  .lobby-btn {
+    height: 42px;
+  }
+
+  .stats-chip {
+    height: 34px;
+  }
+
+  /* Un doigt qui longe le graphique lit la courbe */
+  .stats-chart-host {
+    touch-action: none;
+  }
+
+  /* En partie */
+  .brand-menu-btn,
+  .rank-pill-btn,
+  .hud-top-left .icon-btn,
+  .pill-btn {
+    height: 36px;
+  }
+
+  .hud-top-left .icon-btn,
+  .pill-icon-btn {
+    width: 36px;
+  }
+
+  .hud-top-center {
+    height: 46px;
+  }
+
+  .view-toggle {
+    height: 36px;
+  }
+
+  .view-toggle-btn {
+    height: 30px;
+  }
+
+  .lens-switch {
+    top: 70px;
+    height: 40px;
+  }
+
+  .lens-btn {
+    height: 34px;
+    padding: 0 12px;
+  }
+
+  .side-popover {
+    top: 70px;
+  }
+
+  .legend-tab {
+    height: 34px;
+  }
+
+  .legend-key-row {
+    min-height: 34px;
+  }
+
+  .side-popover.compact-menu {
+    width: 232px;
+  }
+
+  .menu-action-item,
+  .ctx-menu-item {
+    height: 44px;
+    font-size: 14px;
+  }
+
+  .ctx-item-meta {
+    font-size: 12.5px;
+  }
+
+  .rank-row {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+
+  .dip-offer-btn {
+    height: 40px;
+    font-size: 13px;
+  }
+
+  .dock-actions .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Curseur : trait fin, mais toute sa hauteur se saisit */
+  .ratio-control {
+    height: 30px;
+    margin: -6px 0;
+  }
+
+  .apple-slider {
+    height: 30px;
+    background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)) center / 100% 4px no-repeat;
+  }
+
+  .apple-slider::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+  }
+
+  .apple-slider::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+  }
+
+  .cursor-hint {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  /* Le journal n'arrête pas les gestes sur la carte ; agrandi en pause, il se fait défiler */
+  .match-log:not(.is-expanded) {
+    pointer-events: none;
+  }
+
+  .match-log-line {
+    font-size: 11px;
+    line-height: 15px;
+  }
+}

@@ -1,0 +1,384 @@
+/**
+ * Rôle : HUD en partie sur écrans étroits (tablette) et petits (téléphone droit ou couché) : barres, inspecteur, dock, notifications et journal replacés.
+ * Portée : .hud-*, .found-btn, .lens-switch, .side-popover, .notice-column, .match-log, sous media queries (seuils du téléphone repris dans src/ui/screen-mode.js).
+ * Dépendances : styles/tokens.css (--safe-*), feuilles du HUD, styles/touch.css.
+ */
+
+.hud-menu-icon {
+  display: none;
+}
+
+/* Bouton de confirmation du départ, à la place du dock */
+.found-btn {
+  bottom: calc(24px + var(--safe-bottom));
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+/* Dépêches au-dessus du dock dès qu'elles le toucheraient */
+@media (max-width: 1160px) {
+  .notice-column {
+    bottom: 84px;
+  }
+}
+
+/* L'inspecteur passe sous la barre haute, où il a toute la largeur */
+@media (max-width: 1100px) {
+  .hud-top-right {
+    top: 70px;
+    right: 16px;
+    max-width: calc(100vw - 32px);
+  }
+
+  .game-hud:has(.lens-switch:not(.is-hidden)) .hud-top-right {
+    top: 118px;
+  }
+}
+
+/* Plus la place de centrer : la barre de partie se range à droite */
+@media (max-width: 1000px) {
+  .hud-top-center,
+  .lens-switch {
+    left: auto;
+    right: calc(16px + var(--safe-right));
+    transform: none;
+  }
+
+  .game-hud.is-hidden .hud-top-center {
+    transform: translate(0, -12px);
+  }
+
+  .lens-switch.is-hidden,
+  .game-hud.is-hidden .lens-switch {
+    transform: translate(0, -6px);
+  }
+
+  .link-status {
+    left: auto;
+    right: 0;
+    transform: none;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+  }
+
+  .game-hud:has(.lens-switch:not(.is-hidden)) .link-status {
+    top: calc(100% + 54px);
+  }
+}
+
+@media (max-width: 780px) {
+  .hud-dock {
+    padding: 8px 12px;
+    gap: 10px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .hud-dock .apple-slider {
+    width: 74px;
+  }
+}
+
+/* Tablette : curseur offensif assez long pour viser au doigt un palier de 5 % */
+@media (min-width: 641px) and (pointer: coarse) {
+  .hud-dock .apple-slider {
+    width: 170px;
+  }
+}
+
+/* Téléphone */
+@media (max-width: 640px), (max-height: 500px) {
+  .game-hud {
+    --edge-top: calc(8px + var(--safe-top));
+    --edge-right: calc(8px + var(--safe-right));
+    --edge-bottom: calc(8px + var(--safe-bottom));
+    --edge-left: calc(8px + var(--safe-left));
+    /* Bas des barres hautes et haut du dock : tout le reste se cale dessus */
+    --below-bars: calc(var(--edge-top) + 54px);
+    --above-dock: calc(var(--edge-bottom) + 68px);
+  }
+
+  .hud-top-left {
+    top: var(--edge-top);
+    left: var(--edge-left);
+    height: 46px;
+    gap: 4px;
+  }
+
+  .hud-top-center {
+    top: var(--edge-top);
+    right: var(--edge-right);
+    height: 46px;
+  }
+
+  .hud-brand-name,
+  .brand-menu-btn > svg:not(.hud-menu-icon) {
+    display: none;
+  }
+
+  .hud-menu-icon {
+    display: block;
+  }
+
+  .brand-menu-btn {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .lens-switch {
+    top: var(--below-bars);
+    right: var(--edge-right);
+    max-width: calc(100vw - var(--edge-left) - var(--edge-right));
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  /* Dernière lecture coupée au bord : la rangée se fait défiler */
+  .lens-btn {
+    flex-shrink: 0;
+    padding: 0 9px;
+  }
+
+  .side-popover {
+    z-index: 20;
+    top: var(--below-bars);
+    left: var(--edge-left);
+    max-width: calc(100vw - var(--edge-left) - var(--edge-right));
+    max-height: calc(100dvh - var(--below-bars) - var(--edge-bottom));
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .legend-list,
+  .legend-list.is-terrains {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Décisions et dépêches sous les barres : le bas reste au pouce et à la carte */
+  .notice-column {
+    top: var(--below-bars);
+    bottom: auto;
+    right: var(--edge-right);
+    width: min(286px, calc(100vw - var(--edge-left) - var(--edge-right)));
+    justify-content: flex-start;
+  }
+
+  .game-hud:has(.lens-switch:not(.is-hidden)) .notice-column {
+    top: calc(var(--below-bars) + 46px);
+  }
+
+  .game-hud:has(.link-status:not([hidden])) .notice-column {
+    translate: 0 40px;
+  }
+
+  .hud-dock {
+    bottom: var(--edge-bottom);
+    max-width: calc(100vw - var(--edge-left) - var(--edge-right));
+    border-radius: 22px;
+  }
+
+  .found-btn {
+    bottom: calc(var(--edge-bottom) + 12px);
+  }
+
+  /* Case touchée : juste au-dessus du dock, à la place du journal le temps de la lire */
+  .hud-top-right,
+  .game-hud:has(.lens-switch:not(.is-hidden)) .hud-top-right {
+    top: auto;
+    right: auto;
+    bottom: var(--above-dock);
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: calc(100vw - var(--edge-left) - var(--edge-right));
+    border-radius: 18px;
+    pointer-events: none;
+  }
+
+  .match-log {
+    left: calc(var(--edge-left) + 4px);
+    bottom: var(--above-dock);
+    max-height: 55px;
+  }
+
+  .match-log.is-expanded {
+    max-height: min(200px, 34dvh);
+  }
+
+  .game-hud:has(.hud-top-right.is-visible) .match-log {
+    opacity: 0;
+  }
+}
+
+/* Téléphone couché : tout tient sur une rangée, curseur offensif allongé */
+@media (min-width: 641px) and (max-height: 500px) {
+  .hud-dock .apple-slider {
+    width: clamp(120px, 24vw, 220px);
+  }
+}
+
+/* Téléphone tenu droit : vues sur une seconde rangée, dock sur deux */
+@media (max-width: 640px) {
+  .game-hud {
+    --above-dock: calc(var(--edge-bottom) + 114px);
+  }
+
+  .game-hud:has(.match-controls:not(.is-hidden)) {
+    --below-bars: calc(var(--edge-top) + 96px);
+  }
+
+  /* Chrono et saison l'un sur l'autre */
+  .match-controls:not(.is-hidden) {
+    display: grid;
+    grid-template: auto auto / auto auto auto;
+    align-content: center;
+    align-items: center;
+    gap: 3px 5px;
+  }
+
+  .season-readout {
+    grid-row: 2;
+  }
+
+  #btn-pause {
+    grid-column: 2;
+  }
+
+  #btn-speed {
+    grid-column: 3;
+  }
+
+  .timer-readout,
+  .season-readout {
+    grid-column: 1;
+    height: auto;
+    padding: 0 4px 0 8px;
+  }
+
+  .season-readout {
+    padding-bottom: 4px;
+    font-size: 10.5px;
+  }
+
+  .season-readout::after {
+    left: 8px;
+    right: 4px;
+    bottom: 0;
+  }
+
+  .match-controls .pill-btn {
+    grid-row: 1 / 3;
+  }
+
+  .view-toggle {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    height: 38px;
+    padding: 3px;
+    background: var(--surface-glass-strong);
+    box-shadow: var(--shadow-hud);
+  }
+
+  .view-toggle-btn {
+    padding: 0 12px;
+  }
+
+  /* Menu ouvert : il couvrirait les dépêches, dont la consigne d'appui long pour abandonner */
+  .game-hud:has(.compact-menu:not(.is-hidden)) .notice-column {
+    top: auto;
+    bottom: calc(var(--above-dock) + 4px);
+    justify-content: flex-end;
+  }
+
+  /* Message de connexion sous les vues, puis sous les lectures de la Géographie */
+  .game-hud:has(.match-controls:not(.is-hidden)) .link-status {
+    top: calc(100% + 50px);
+  }
+
+  .game-hud:has(.match-controls:not(.is-hidden)):has(.lens-switch:not(.is-hidden)) .link-status {
+    top: calc(100% + 96px);
+  }
+
+  .spawn-prompt {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+    font-size: 12.5px;
+  }
+
+  .hud-top-left {
+    max-width: 170px;
+  }
+
+  .hud-top-center:has(.spawn-prompt:not(.is-hidden)) {
+    max-width: calc(100vw - 190px);
+  }
+
+  .inspector-body {
+    flex-wrap: wrap;
+    gap: 2px 11px;
+  }
+
+  .hud-dock {
+    width: calc(100vw - var(--edge-left) - var(--edge-right));
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 8px 18px;
+    padding: 12px 10px 8px 16px;
+  }
+
+  .hud-dock .dock-divider {
+    display: none;
+  }
+
+  /* Le curseur occupe toute la rangée du bas, sous les chiffres */
+  .hud-dock .dock-metric:has(.ratio-control) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding-right: 6px;
+  }
+
+  .hud-dock .ratio-control {
+    flex: 1;
+    margin: 0;
+  }
+
+  .hud-dock .apple-slider {
+    width: 100%;
+  }
+
+  .hud-dock .dock-metric:has(.ratio-control) .dock-sub {
+    min-width: 74px;
+  }
+}
+
+/* Très petit téléphone : le rang perd son icône, les boutons se resserrent */
+@media (max-width: 350px) {
+  .hud-top-left .rank-pill-btn > svg {
+    display: none;
+  }
+
+  .hud-top-left .rank-pill-btn {
+    padding: 0 7px;
+  }
+
+  .hud-top-left {
+    gap: 2px;
+    padding: 0 4px;
+  }
+
+  .brand-menu-btn {
+    width: 32px;
+  }
+
+  .hud-top-center {
+    padding: 0 4px;
+  }
+}

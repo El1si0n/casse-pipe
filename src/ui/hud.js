@@ -1,7 +1,7 @@
 /**
  * Rôle : Synchronisation du HUD en partie, inspecteur contextuel (unités, en-tête du territoire, ligne propre à la vue via tile-readout) et contrôles de dock.
  * Exports : createHudController.
- * Dépendances : src/config/constants.js, src/config/seasons.js, src/config/terrain.js, src/core/format.js, src/game/intel.js, src/game/seasons.js, src/ui/tile-readout.js.
+ * Dépendances : src/config/constants.js, src/config/seasons.js, src/config/terrain.js, src/core/format.js, src/game/intel.js, src/game/seasons.js, src/ui/screen-mode.js, src/ui/tile-readout.js.
  */
 
 import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN, ATTACK_RATIO_STEP, SPEED_STEPS } from '../config/constants.js';
@@ -10,6 +10,7 @@ import { getClimateColor, getTerrainMeta } from '../config/terrain.js';
 import { formatClock, formatTroops } from '../core/format.js';
 import { troopsLabel } from '../game/intel.js';
 import { computeSeasonState } from '../game/seasons.js';
+import { isCompactScreen } from './screen-mode.js';
 import { describeFreeTile, describeOwnedTile } from './tile-readout.js';
 
 const SEASON_HINTS = {
@@ -50,9 +51,10 @@ export function createHudController({
   // À plusieurs, l'invite donne le temps restant, puis l'attente des autres une fois sa capitale posée
   function syncSpawnPrompt() {
     const p = engine.inspectPlacement();
-    let text = 'Choisissez un emplacement de départ';
+    const isCompact = isCompactScreen();
+    let text = isCompact ? 'Choisissez votre départ' : 'Choisissez un emplacement de départ';
     if (p) {
-      if (p.founded) text = `En attente des autres joueurs · ${p.ready} / ${p.total}`;
+      if (p.founded) text = `${isCompact ? 'En attente' : 'En attente des autres joueurs'} · ${p.ready} / ${p.total}`;
       text += ` · ${Math.ceil(p.remaining)} s`;
     }
     const label = dom.spawnPrompt.firstElementChild;
@@ -81,6 +83,7 @@ export function createHudController({
 
     dom.spawnPrompt.classList.toggle('is-hidden', !inSpawn);
     if (inSpawn) syncSpawnPrompt();
+    if (!inSpawn || !app.hoverTile || engine.player.alive) dom.btnFound.hidden = true;
     dom.matchControls.classList.toggle('is-hidden', !inPlay);
     dom.hudDock.classList.toggle('is-hidden', !inPlay || app.outcomeOpen);
     if (matchLog) {
@@ -311,8 +314,7 @@ export function createHudController({
 
     const capRatio = p.maxTroops > 0 ? p.troops / p.maxTroops : 0;
     const inSweetSpot = capRatio >= 0.3 && capRatio <= 0.65 && p.troops < p.maxTroops;
-    // Jauge éteinte pendant un siège : aucun renfort n'arrive
-    const activeCount = p.besiegedBy !== 0 ? 0 : Math.max(1, Math.min(5, Math.round(p.growthEfficiency * 5)));
+    const activeCount = Math.max(1, Math.min(5, Math.round(p.growthEfficiency * 5)));
 
     dom.growthSegments.forEach((seg, idx) => {
       seg.classList.remove('is-blue', 'is-amber');

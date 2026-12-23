@@ -14,6 +14,7 @@ import { formatTroops } from '../core/format.js';
 import { adjustRelation, areAllied, dirKey, isDiplomaticNation } from '../state/diplomacy-store.js';
 import {
   classifyTileHostility,
+  findAimedPocket,
   findContingentDestination,
   isWaterTile,
 } from './contingent-endpoints.js';
@@ -86,7 +87,7 @@ export function getContingentAt(state, wx, wy, maxDist = 3.2) {
   return best;
 }
 
-export function inspectReinforceTarget(state, sender, target, ratio = state.attackRatio) {
+export function inspectReinforceTarget(state, sender, target, ratio = state.attackRatio, aim = null) {
   if (!isDiplomaticNation(sender) || !isDiplomaticNation(target) || sender.id === target.id) {
     return { ok: false, shortReason: 'Indisponible' };
   }
@@ -98,7 +99,8 @@ export function inspectReinforceTarget(state, sender, target, ratio = state.atta
   if (countActiveContingents(dip, sender.id) >= MAX_CONTINGENTS_PER_ENTITY) {
     return { ok: false, shortReason: `Max ${MAX_CONTINGENTS_PER_ENTITY}` };
   }
-  if (target.maxTroops > 0 && target.troops >= target.maxTroops * 0.96) {
+  const garrison = findAimedPocket(state, target, aim) || target;
+  if (garrison.maxTroops > 0 && garrison.troops >= garrison.maxTroops * 0.96) {
     return { ok: false, shortReason: 'Effectif plein' };
   }
   const budget = Math.floor(sender.troops * ratio);
@@ -106,8 +108,9 @@ export function inspectReinforceTarget(state, sender, target, ratio = state.atta
   return { ok: true, budget, delivered: Math.floor(budget * REINFORCE_EFFICIENCY) };
 }
 
-export function sendContingent(state, sender, target, ratio, toast = null) {
-  const check = inspectReinforceTarget(state, sender, target, ratio);
+/** aim : case { x, y } visée chez l'allié ; dans une poche encerclée, c'est elle qui reçoit les renforts. */
+export function sendContingent(state, sender, target, ratio, toast = null, aim = null) {
+  const check = inspectReinforceTarget(state, sender, target, ratio, aim);
   if (!check.ok) {
     if (sender && sender.isPlayer && toast && check.shortReason) {
       toast(`Contingent impossible · ${check.shortReason}`, { tone: 'warning', feedback: true });
@@ -120,9 +123,9 @@ export function sendContingent(state, sender, target, ratio, toast = null) {
   sender.troops -= budget;
   dip.aidCooldowns.set(dirKey(sender.id, target.id), state.elapsedSeconds + REINFORCE_COOLDOWN);
 
-  const roughDest = findContingentDestination(state, target, sender.labelX || sender.centerX, sender.labelY || sender.centerY);
+  const roughDest = findContingentDestination(state, target, sender.labelX || sender.centerX, sender.labelY || sender.centerY, aim);
   const start = findContingentOrigin(state, sender, target, roughDest.x, roughDest.y);
-  const dest = findContingentDestination(state, target, start.x, start.y);
+  const dest = findContingentDestination(state, target, start.x, start.y, aim);
   const path = findContingentPath(state, sender, target, start.x, start.y, dest.x, dest.y);
   const nextPt = path[1] || dest;
   const dist = Math.max(1, DMath.hypot(nextPt.x - start.x, nextPt.y - start.y));
@@ -131,7 +134,7 @@ export function sendContingent(state, sender, target, ratio, toast = null) {
     id: dip._nextContingentId++, fromId: sender.id, toId: target.id,
     fromName: sender.name, toName: target.name, palette: sender.palette,
     troops: budget, startX: start.x, startY: start.y, x: start.x, y: start.y,
-    targetX: dest.x, targetY: dest.y, path, segIdx: 0,
+    aim, targetX: dest.x, targetY: dest.y, path, segIdx: 0,
     dirX: (nextPt.x - start.x) / dist, dirY: (nextPt.y - start.y) / dist,
     mode: isWaterTile(sampleTerrain(state, start.x, start.y)) ? 'sea' : 'land',
     pauseTimer: 0, pauseTotal: 1, gather: 0, phase: 0,
@@ -201,7 +204,7 @@ export function updateContingents(state, stepDt, toast = null) {
     c.replanTimer -= stepDt;
     if (c.replanTimer <= 0) {
       c.replanTimer = 1.6;
-      const nextDest = c.returning ? findHomeTile(state, dest, c.x, c.y) : findContingentDestination(state, dest, c.x, c.y);
+      const nextDest = c.returning ? findHomeTile(state, dest, c.x, c.y) : findContingentDestination(state, dest, c.x, c.y, c.aim);
       const moved = DMath.hypot(nextDest.x - c.targetX, nextDest.y - c.targetY);
       if (moved > 14 || c.iceReplan || pathAheadThreatened(state, c, sender, receiver)) {
         c.iceReplan = false;

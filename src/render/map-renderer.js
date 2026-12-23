@@ -153,10 +153,11 @@ export class MapRenderer {
   }
 
   /** Pastille de front sous le point d'écran (x, y), ou null. */
-  getFrontPillAt(x, y) {
+  // slack : marge (px) autour de la pastille, pour un doigt
+  getFrontPillAt(x, y, slack = 0) {
     for (let i = this.frontPillHits.length - 1; i >= 0; i--) {
       const h = this.frontPillHits[i];
-      if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+      if (x >= h.x - slack && x <= h.x + h.w + slack && y >= h.y - slack && y <= h.y + h.h + slack) return h;
     }
     return null;
   }

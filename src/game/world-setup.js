@@ -104,6 +104,7 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
 
   state.ownerGrid.fill(0);
   state.heat.clear();
+  state.pockets.clear();
   state.ships = [];
 
   const { width, height } = state.map;

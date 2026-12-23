@@ -1,5 +1,5 @@
 /**
- * Rôle : Design tokens Apple Dark (surfaces, bordures, accents, typographie, rayons, ombres et transitions).
+ * Rôle : Design tokens Apple Dark (surfaces, bordures, accents, typographie, rayons, marges d'écran, ombres et transitions).
  * Portée : Variables CSS globales (:root).
  * Dépendances : aucune.
  */
@@ -51,6 +51,12 @@
   --shadow-hud:
     0 12px 32px rgba(0, 0, 0, 0.48),
     0 2px 8px rgba(0, 0, 0, 0.28);
+
+  /* Encoche, coins arrondis et barre du système (téléphones, tablettes) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 
   /* Motion */
   --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);

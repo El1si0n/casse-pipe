@@ -56,6 +56,7 @@ export class GameEngine {
   get ownerGrid() { return this.world.ownerGrid; }
   get frontHeat() { return this.world.frontHeat; }
   get clashGrid() { return this.world.clashGrid; }
+  get pockets() { return this.world.pockets; }
   get entities() { return this.world.entities; }
   get player() { return this.world.player; }
   get humans() { return this.world.humans; }
@@ -269,8 +270,8 @@ export class GameEngine {
   }
 
   /** Clic gauche sur une unité du joueur en route : demi-tour, ou reprise de la route ; true si le clic en a visé une. */
-  recallPlayerUnitAt(wx, wy) {
-    const hit = this.isMatchInProgress() ? findPlayerUnitAt(this.world, wx, wy) : null;
+  recallPlayerUnitAt(wx, wy, reach = 0) {
+    const hit = this.isMatchInProgress() ? findPlayerUnitAt(this.world, wx, wy, reach) : null;
     if (hit) this.command({ type: 'recall', unit: hit.unit, id: hit.id });
     return Boolean(hit);
   }
@@ -360,13 +361,14 @@ export class GameEngine {
     return getTraitorRemaining(this.world.diplomacy, entityId, this.world.elapsedSeconds);
   }
 
-  inspectReinforceTarget(targetId) {
+  // tile : case visée chez l'allié ; dans une poche encerclée, c'est elle qui reçoit les renforts
+  inspectReinforceTarget(targetId, tile) {
     const target = this.world.getEntity(targetId);
-    return inspectReinforceTarget(this.world, this.world.player, target, this.world.attackRatio);
+    return inspectReinforceTarget(this.world, this.world.player, target, this.world.attackRatio, tile);
   }
 
-  sendPlayerContingent(targetId) {
-    return this.command({ type: 'contingent', targetId, ratio: this.world.attackRatio });
+  sendPlayerContingent(targetId, { x, y }) {
+    return this.command({ type: 'contingent', x, y, targetId, ratio: this.world.attackRatio });
   }
 
   update(dt) {

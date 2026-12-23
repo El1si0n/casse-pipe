@@ -2,129 +2,199 @@
 
 # Casse-Pipe
 
-**Jeu de conquête territoriale en temps réel, dans le navigateur, sur cartes procédurales.**
+**Conquête territoriale en temps réel, dans le navigateur.**<br>
+Un monde généré avec sa géologie, son climat et ses saisons. Des nations qui négocient, trahissent et s'épuisent.
 
 [![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://cassepipe.elision.dev/)
-![Version](https://img.shields.io/badge/version-0.10.60-f5f5f7?style=for-the-badge&labelColor=090c11)
+![Version](https://img.shields.io/badge/version-0.10.75-f5f5f7?style=for-the-badge&labelColor=090c11)
 ![Stack](https://img.shields.io/badge/Vanilla%20JS-sans%20build-f5f5f7?style=for-the-badge&labelColor=090c11)
+
+![Une partie en cours : votre pays en bleu, un allié à l'est, une guerre à l'ouest](docs/images/partie.jpg)
 
 </div>
 
-Placez votre capitale, gérez votre croissance, exploitez le relief, lancez des débarquements et jouez la diplomatie pour contrôler **90 %** des terres ou éliminer toutes les autres factions.
+**But du jeu :** tenir 90 % des terres, ou être la dernière faction debout. Pas d'or ni de bâtiments : vos seules ressources sont vos troupes, le terrain et votre parole.
 
-## Fonctionnalités
+| Comprendre | Conquérir | Négocier | Référence |
+| :--- | :--- | :--- | :--- |
+| [Vous venez d'OpenFront ?](#vous-venez-dopenfront-) | [Troupes](#troupes) | [Diplomatie](#diplomatie) | [Commandes](#commandes) |
+| [Premiers pas](#premiers-pas) | [Combat](#combat) | [Les bots](#les-bots) | [Paramètres de partie](#paramètres-de-partie) |
+| [Le monde](#le-monde) | [Encerclement](#encerclement) | [Espions](#effectifs-estimés-et-espions) | [Jouer à plusieurs](#jouer-à-plusieurs) |
+| [Saisons](#saisons) | [Terrain](#terrain) · [Mer](#mer) | | [Installer](#installer-et-héberger) |
 
-- **4 archétypes** (Continents, Archipel, Pangée, Fjords), **4 tailles**, graine partageable : même graine et mêmes réglages du monde, même carte.
-- **Départ équitable** : 135 tuiles et 1 000 troupes pour tous, sans bonus caché pour l'IA.
-- **Tectonique des plaques** : chaînes de collision et hauts plateaux, cordillères sur les côtes que leur continent fait avancer, rifts, arcs d'îles volcaniques et vieux massifs érodés, avec une majorité de basses terres comme sur Terre.
-- **Érosion et fleuves** : les cours d'eau creusent vallées et gorges ; les grands fleuves s'élargissent jusqu'à 3 tuiles vers l'aval (lignes de défense) et finissent en deltas marécageux sur les côtes basses.
-- **Océans, côtes et climat** : circulation atmosphérique en 3 cellules (déserts tropicaux, ceintures pluvieuses équatoriales et tempérées), courants froids et chauds sur les façades océaniques, fonds marins réalistes (plateau continental large sur les marges calmes et devant les grands fleuves, étroit au pied des cordillères, talus, plaines abyssales, fosses de subduction, dorsales, monts et canyons sous-marins), fjords sous les hautes latitudes montagneuses, rias, lacs nés des cuvettes du relief.
-- **Vue Géographie** (`V`) : six lectures de la carte (`Maj+V` ou le sélecteur sous la barre). Biomes : aplats, hachures sur les terrains qui usent les troupes (désert, jungle, marais, toundra, glacier), semis de points clairs sur les terres fertiles, mers froides ou chaudes. Altitude : teintes du rivage aux neiges, courbes de niveau, ombrage marqué et fonds marins en mètres avec isobathes (200, 1 000, 2 000, 5 000 et 6 500 m). Température (isothermes) et Humidité (isohyètes). Vents : vents dominants des 3 cellules et courants côtiers (froids en bleu, chauds en ocre), seule lecture à dessiner ces flèches. Plaques : frontières de convergence, divergence ou coulissement et sens de déplacement. L'inspecteur y donne le climat de la tuile (et son altitude en lecture Altitude), son bonus de fertilité, l'effet de la saison en cours et ses effets chiffrés (défense, vitesse de marche, usure). Les archipels ont un climat maritime tropical, dominé par la jungle.
-- **Climat et biomes** : latitude, altitude, vents dominants et ombre pluviométrique dessinent forêts, steppes, déserts, jungles, marais, taïga, toundra et glaciers, chacun avec sa défense, sa capacité, sa vitesse et son usure.
-- **Fertilité et saisons** : les plaines alluviales, deltas et oasis nourrissent davantage de troupes ; hiver, mousson et saison sèche rythment l'année et décident du bon moment pour attaquer.
-- **Combat** : curseur offensif, chocs frontaux, enclaves absorbées, siège puis capitulation des poches encerclées, lassitude des peuples en guerre.
-- **Guerre navale** : navires, têtes de pont, débarquements sur côte libre ou ennemie. La mer a ses périls : les fonds règlent la vitesse, et tempêtes et naufrages guettent navires, contingents et émissaires au large.
-- **Diplomatie** : émissaires escortés (3 % des troupes, de 40 à 600 hommes, rendus s'ils rentrent vivants), alliances, trêves, trahisons, contingents de renfort, devoir d'assistance entre alliés, relations dynamiques. L'émissaire remet sa demande puis revient au pays (un clic dessus le rappelle avant la remise, un second clic le renvoie), exposé à l'aller comme au retour aux interceptions, à l'usure du terrain, au front et à la mer.
-- **IA** à 3 difficultés et 4 tempéraments, qui lit le terrain : elle attaque par le secteur le plus praticable, contourne montagnes et grands fleuves (au besoin par la mer), s'étend vers les terres riches et riposte avec moins de troupes derrière une barrière naturelle. Comme un humain, elle se trompe parfois : environ 13 % des lectures en Calme, 7 % en Équilibrée et 3 % en Impitoyable (davantage chez les impulsifs, moins chez les prudents). En Calme, les nations attendent environ 6 minutes avant de s'attaquer entre elles, joueur compris, exigent un plus gros avantage et évitent de s'acharner à plusieurs sur la même cible.
-- **À plusieurs** : salons privés de 2 à 8 joueurs, ouverts et rejoints par un code de 5 caractères, avec nations et tribus de l'IA sur la même carte.
-- **Statistiques de fin de partie** : évolution, frise d'événements, bilan, rejeu de la graine. L'écran de fin se rouvre depuis le menu quand on continue ou observe.
-- **Abandon** : « Abandonner » dans le menu en partie (appui long) mène à l'écran de fin. L'IA gouverne alors le pays, et l'on peut observer la suite ; à plusieurs, la partie continue pour les autres et l'abandon est définitif.
+---
 
-## Jouer
+## Vous venez d'OpenFront ?
 
-En ligne : **https://cassepipe.elision.dev/**
+Le principe est le même : une capitale, un curseur de troupes, des voisins. Le reste change.
 
-En local, sans bundler ni Node.js :
+| | OpenFront | Casse-Pipe |
+| :--- | :--- | :--- |
+| **Ressources** | troupes et [or](https://openfront.miraheze.org/wiki/Gold) | troupes seulement |
+| **Constructions** | [villes, ports, postes de défense, silos, bombes](https://openfront.miraheze.org/wiki/Gold) | aucune : la montagne est votre forteresse, le fleuve votre muraille |
+| **Cartes** | [liste de cartes](https://openfront.miraheze.org/wiki/Maps), souvent des lieux réels | monde neuf à chaque graine, partageable |
+| **Terrains** | [3 types](https://openfront.miraheze.org/wiki/Terrain) | 13 terrains, plus la fertilité des sols |
+| **Victoire** | [80 % des terres](https://openfront.miraheze.org/wiki/OpenFront.io) | 90 %, réglable de 50 % à la dernière faction |
+| **Meilleur remplissage de l'armée** | [environ 42 %](https://openfront.miraheze.org/wiki/Attacking_Guide) | 40 à 60 % |
+| **Traître** | [30 s, défense réduite de moitié](https://openfront.miraheze.org/wiki/Traitor) | 60 s sans aucun allié possible, et une rancune durable |
 
-```bash
-python serveur.py
-```
+**Cinq réflexes à prendre :**
 
-Puis ouvrir `http://localhost:8123` (sous Windows, `start.bat` lance le serveur et ouvre la page).
+1. **Lisez la carte avant de poser votre capitale.** Un bon fleuve vaut une armée.
+2. **Coupez, n'écrasez pas.** Une région isolée du reste du pays finit par se rendre.
+3. **Surveillez la saison.** Attaquer dans la neige peut coûter presque deux fois plus cher.
+4. **Prévoyez le trajet.** Une demande d'alliance est un convoi qui peut être intercepté.
+5. **Finissez vos guerres.** Un peuple qui se bat trop longtemps recrute et défend moins bien.
 
-### À plusieurs
+---
 
-« À plusieurs » sur l'écran titre ouvre un salon et donne son code à partager. L'hôte règle la carte et lance la partie ; les invités voient ses réglages.
+## Premiers pas
 
-- Chacun a 45 secondes pour poser sa capitale, sinon elle est placée au hasard. En attendant, le drapeau de chaque joueur, à sa couleur et avec son nom, se déplace en direct sur la carte des autres. Il n'y a qu'un vainqueur.
-- En nombre automatique, chaque joueur en plus prend la place d'une nation.
-- L'hôte seul règle la pause et la vitesse, qui valent pour tous. S'il part, le joueur suivant le remplace.
-- Après une coupure ou un rechargement de la page, le joueur revient de lui-même dans la partie. Si l'absence dépasse 20 secondes, l'IA gouverne son pays jusqu'à son retour. Celui qui quitte volontairement ne peut pas revenir.
-- Après un rechargement, le navigateur recalcule la partie depuis le début : environ 30 secondes pour 10 minutes de jeu, selon l'ordinateur.
-- Toutes les 10 secondes de jeu, les machines comparent leur partie. Celle qui s'écarte des autres la recalcule.
+![Choix de la capitale sur une carte neuve](docs/images/capitale.jpg)
 
-Chaque navigateur calcule toute la partie : seuls les ordres passent par le relais. En local, le salon se partage entre les onglets d'un même navigateur, sans relais en ligne.
+1. **Fondez votre capitale** sur une plaine près d'une rivière, dos à la mer ou à une montagne.
+2. **Cliquez sur une terre libre** pour vous étendre. Vos troupes prennent d'abord le terrain facile.
+3. **Réglez le curseur offensif** : c'est la part de l'armée engagée à chaque clic.
+4. **Gardez votre armée à moitié pleine**, c'est là qu'elle recrute le plus vite.
+5. **Clic droit sur un voisin** pour proposer une alliance avant qu'il ne choisisse sa cible.
 
-## Règles clés
+Toutes les nations commencent comme vous, avec 135 cases et 1 000 troupes. Les tribus sont plus petites.
 
-| Sujet | Valeur |
+---
+
+## Troupes
+
+![Vitesse de recrutement selon le remplissage de l'armée](docs/images/schema-croissance.svg)
+
+- **Le plafond dépend de vos terres** : 2 000, plus 9 par case, corrigé par le terrain. Une plaine irriguée nourrit bien plus qu'un désert.
+- **Une armée pleine ne grandit plus.** Dépensez avant d'arriver au plafond.
+- **Chaque guerre ralentit le recrutement** : environ 6 % dès le premier front, davantage à chaque front ajouté. Riposter à un agresseur pèse trois fois moins que d'ouvrir un front.
+
+> [!IMPORTANT]
+> **Lassitude de guerre.** Elle monte tant que vous combattez une autre nation et atteint son maximum en 7 minutes, plus vite sur plusieurs fronts ou en recul. À fond : **−40 % de recrutement, −20 % de défense**. Il suffit de 75 secondes de paix pour l'effacer.
+
+---
+
+## Combat
+
+![Un front en rouge et sa pastille](docs/images/front.jpg)
+
+Un clic envoie une vague qui avance case par case. Trois choses fixent le prix de chaque case :
+
+- **le terrain**, qui ralentit l'attaquant et protège le défenseur ;
+- **la densité adverse** : peu de troupes sur un grand pays, c'est un pays qui s'ouvre ;
+- **vos autres guerres** : chaque front en plus coûte 14 % de troupes et 12 % de vitesse.
+
+| Situation | Ce qui se passe |
 | :--- | :--- |
-| Victoire | 90 % des terres ou dernière faction (seuil réglable) ; une autre faction qui atteint le seuil la première l'emporte |
-| Vitesse | 0.5×, 1×, 2× et pause |
-| Plafond d'effectifs | 2 000 + 9 par tuile pondérée par le terrain |
-| Zone de croissance optimale | 40 % à 50 % du plafond |
-| Offensive | 5 % à 95 % des troupes, minimum 25 |
-| Encerclement | une faction de 360 tuiles ou moins, attaquée et enfermée par un seul voisin sans accès à la mer, est assiégée : plus de croissance, 2,5 % des troupes perdues par seconde ; elle capitule sous 150 troupes + 1,2 par tuile. Une poche plus faible que ce seuil tombe aussitôt |
-| Lassitude de guerre | monte tant qu'une nation combat une autre nation (pleine en 7 min pour une guerre à l'équilibre, plus vite sur plusieurs fronts ou en recul), retombe en 75 s de paix ; à son maximum : croissance −40 %, défense −20 %, plus grande envie de trêve |
-| Navires | 60 troupes minimum, 3 simultanés par faction (réglable) |
-| Alliances | 2 maximum, 150 s (réglables), renouvelables dans les 30 dernières secondes ; même tirage selon les chances estimées et même délai de 30 s après un refus pour le joueur et les IA |
-| Appel à l'aide | un allié agressé compte sur vous pendant 35 s : attaquer l'agresseur, faire voile contre lui ou envoyer un contingent (un toutes les 15 s vers le même allié). Ne rien faire coûte 12 points de relation, sauf si vous êtes vous-même attaqué par une nation ou sous 30 % de vos effectifs |
-| Trahison | marque de Traître pendant 60 s (réglable) |
-| Trêve | demandée par émissaire en guerre ou dans les 30 s après les combats, 45 s ; on ne redemande la paix au même ennemi qu'après 90 s (depuis l'envoi ou le refus), même délai pour le joueur et les IA ; chaque nation IA est fière (45 %), mesurée (40 %) ou conciliante (15 %) : une fière demande et accepte beaucoup moins souvent la paix |
+| **Deux vagues se heurtent** | si celle d'en face atteint 72 % de la vôtre, vous n'avancez plus : les armées s'usent, la plus nombreuse et la mieux placée perd moins |
+| **Attaque écrasante** | aucun front ne dépasse 6 cases par seconde : le surplus élargit l'assaut, il ne l'accélère pas |
+| **Vous annulez** | une expansion rend tout, une offensive rend 75 % des troupes restantes |
+| **Vous achevez une nation** | une partie de son armée rejoint la vôtre, jusqu'à 14 % de votre plafond |
 
-### Paramètres de partie
+La **pastille** posée sur chaque front donne l'écart entre les deux vagues : vert, vous dominez ; rouge, vous cédez ; ivoire, c'est l'équilibre. Un appui long dessus arrête l'offensive.
 
-Le bouton à curseurs, à droite du dock de l'écran titre, ouvre la fenêtre des paramètres de partie. Les choix sont mémorisés et conservés par « Nouvelle carte » et « Rejouer la graine ». Les valeurs en gras donnent la partie classique.
+---
 
-| Réglage | Valeurs |
+## Encerclement
+
+La manœuvre la plus rentable du jeu.
+
+![Une région de Terranera, hachurée, coupée de son pays](docs/images/encerclement.jpg)
+
+![Les trois temps d'un encerclement](docs/images/schema-encerclement.svg)
+
+- **Quand ?** La poche est attaquée et sans issue : ni terre libre, ni eau navigable, ni allié, ni trêve. Elle fait au plus un quart du pays, ou 260 cases.
+- **La poche se bat seule** : elle garde sa part des troupes, recrute sur ses terres et peut attaquer pour percer.
+- **Reddition** à 1,2 troupe par case, au profit de l'assiégeant qui l'entoure le plus. Sous 40 cases, ou presque vide, elle tombe aussitôt si un seul ennemi la ferme.
+- **Vous êtes encerclé ?** Rétablissez le contact, ou demandez à un allié d'y envoyer un contingent.
+
+> [!TIP]
+> Une côte suffit à empêcher l'encerclement. Pour enfermer un ennemi, visez l'intérieur des terres.
+
+---
+
+## Terrain
+
+![Coût en troupes d'une case selon le terrain](docs/images/schema-terrain.svg)
+
+| À retenir | |
 | :--- | :--- |
-| Nations | **auto** (selon la taille de carte), ou 0 à 40 |
-| Tribus | **auto**, ou 0 à 150 (toujours au moins un adversaire) |
-| Espacement des départs | serré (nations groupées par trois sur une même terre), **normal**, large (chaque nation au plus loin des autres) |
-| Agressivité de l'IA | faible, **selon le niveau**, forte : rapport de force exigé pour attaquer une nation (+0.6 ou −0.4), réserves gardées et impatience ; une IA forte préfère les nations aux tribus et mène deux offensives de front, sans changer l'habileté |
-| Tempérament dominant | **varié**, prudent, impulsif, expansionniste : donné d'office à 70 % des nations, les autres tirent au sort |
-| Niveaux mélangés | **non**, oui : chaque nation tire son niveau, celui du menu une fois sur deux ; il reste caché |
-| Capitale | **choisie**, au hasard (la partie démarre aussitôt) |
-| Effectifs étrangers | **exacts**, estimés (voir ci-dessous) |
-| Troupes de départ (joueur et nations) | 500, **1 000**, 1 500, 2 000 |
-| Vigueur des tribus | passives (croissance ×0.7, sans expansion ni raid), **normales** (×0.85), féroces (×1.05, plus étendues, raids aussi sur les nations après 1 min) |
-| Part des terres | océanique (environ 40 % de terres en moins, côtes basses noyées), **normale**, continentale (environ un tiers de terres en plus) |
-| Climat | glaciaire, froid, **naturel**, chaud, aride : change les biomes, les neiges et la banquise, jamais le relief ni les côtes |
-| Fertilité des sols | pauvre (×0.4), **normale**, riche (×1.7), toujours plafonnée à +70 % de capacité |
-| Saison de départ | **au hasard**, printemps, été, automne, hiver |
-| Durée de l'année | 10, 15, **25**, 40 min, ou figée au cœur de la saison |
-| Rigueur | aucune, douce (×0.5), **normale**, extrême (×1.5) : neige, banquise, mousson, saison sèche et tempêtes |
-| Banquise | non, **oui** |
-| Débarquements | non, **oui** ; les contingents et émissaires passent toujours par la mer |
-| Navires par faction | 1, **3**, 5, 8 en mer au même moment |
-| Tempêtes et naufrages | aucun, rares (×0.5), **normaux**, fréquents (×2) |
-| Alliances | non, **oui** |
-| Alliés maximum | 1, **2**, 3, 4 |
-| Durée d'une alliance | 90, **150**, 300 s, ou illimitée (jusqu'au duel final) |
-| Poids d'une trahison | léger (30 s, rancune ×0.5), **normal** (60 s), lourd (120 s, ×1.5) |
-| Trêves négociées | non, **oui** |
-| Croissance des troupes | 0.75×, **1×**, 1.5×, 2×, pour toutes les factions |
-| Victoire | 50, 60, 75, **90 %** des terres, ou dernière faction en vie |
-| Limite de temps | **aucune**, 5, 15, 30, 45 min de jeu : la plus grande faction l'emporte |
+| **Montagnes, collines** | la meilleure frontière. Peu peuplées, mais ruineuses à prendre |
+| **Rivières** | elles freinent l'assaut et nourrissent les terres voisines : à tenir des deux côtés |
+| **Fleuves et lacs** | infranchissables à pied, mais on y navigue pour débarquer en face |
+| **Plaines, littoral** | riches et rapides à prendre, donc rapides à perdre |
+| **Déserts, glaciers, toundra** | presque vides, et ils tuent les colonnes qui les traversent |
+| **Sommets** | personne ne passe |
 
-### Effectifs estimés
+**Fertilité.** À moins de 7 cases d'une eau douce, le sol peut nourrir **jusqu'à 70 % de troupes en plus**. Les vallées et les deltas sont les vrais trésors de la carte ; en vue Géographie, ils portent un semis de points clairs.
 
-Avec le réglage « Effectifs étrangers : estimés », personne ne connaît les troupes exactes d'une faction étrangère, IA comprises. Un effectif estimé s'affiche arrondi et précédé de `≈`, et son erreur dérive lentement : regarder plus souvent n'apprend rien de plus.
+<details>
+<summary><b>Toutes les valeurs par terrain</b></summary>
 
-| Relation | Erreur maximale |
-| :--- | :---: |
-| Allié | aucune, dans les deux sens |
-| Combats en cours | ±10 % |
-| Frontière commune | ±20 % |
-| Autre faction | ±40 % |
+<br>
 
-L'erreur des IA est multipliée par 1,3 en Calme et par 0,6 en Impitoyable.
+*Capacité* : poids dans le plafond de troupes. *Progression* : coût et lenteur des vagues. *Marche*, *route* et *usure* : contingents, émissaires et espions.
 
-- **Émissaire** : reçu à la cour puis rentré vivant, il rapporte l'effectif du pays à ±5 %.
-- **Espion** (clic droit sur une nation) : 1 % des troupes, de 20 à 150 hommes, rendus s'il rentre vivant. Il fait le même trajet qu'un émissaire, de votre frontière à celle du pays visé puis retour, avec une couleur un peu plus terne. À l'arrivée, il risque d'être démasqué et tué : 70 % en guerre (ou dans les 30 s après les derniers combats), 50 % si la relation est à -20 ou moins, 30 % sinon. L'effectif exact qu'il a relevé n'est connu qu'à son retour. Démasqué par la nation visée, il coûte 14 points de relation. Mêmes règles pour les IA. Un espion étranger reste invisible.
-- **Vieillissement** : un renseignement reste net 20 s (comptées depuis l'observation pour un espion), puis s'émousse et ne vaut plus rien après 90 s. Un ancien allié connaît donc encore vos forces au moment où il vous trahit.
+| Terrain | Défense | Capacité | Progression | Marche | Route | Usure par s |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Steppe | ×0,85 | ×0,9 | ×0,85 | ×1,1 | ×0,95 | |
+| Plaine | ×1 | ×1,15 | ×1 | ×1 | ×1 | |
+| Littoral | ×0,9 | ×1,05 | ×1 | ×1 | ×1 | |
+| Forêt | ×1,25 | ×1 | ×1,2 | ×0,82 | ×1,18 | |
+| Taïga | ×1,35 | ×0,7 | ×1,45 | ×0,72 | ×1,35 | 0,4 % |
+| Toundra | ×0,95 | ×0,45 | ×1,3 | ×0,8 | ×1,3 | 1 % |
+| Désert | ×0,8 | ×0,4 | ×1,5 | ×0,78 | ×1,8 | 2 % |
+| Collines | ×1,7 | ×0,85 | ×1,85 | ×0,62 | ×1,45 | |
+| Jungle | ×1,6 | ×0,75 | ×2,2 | ×0,5 | ×2 | 0,8 % |
+| Marais | ×1,4 | ×0,65 | ×2,4 | ×0,46 | ×2,2 | 1,2 % |
+| Rivière | ×1,8 | ×1,1 | ×2,6 | ×0,52 | ×1,6 | |
+| Glacier | ×1,3 | ×0,2 | ×3,4 | ×0,4 | ×4 | 3 % |
+| Montagne | ×3 | ×0,55 | ×4 | ×0,38 | ×2,6 | |
+| Banquise (hiver) | ×0,7 | ×0,05 | ×1,1 | ×0,75 | ×2,4 | 0,6 % |
 
-### Cartes
+</details>
+
+---
+
+## Le monde
+
+Rien n'est dessiné à la main, et rien n'est posé au hasard : une chaîne de montagnes est là parce que deux plaques s'y heurtent, et le désert est derrière parce qu'elle arrête la pluie.
+
+![Les étapes de création d'une carte](docs/images/schema-carte.svg)
+
+### Quatre géographies
+
+![Continents, Archipel, Pangée, Fjords](docs/images/cartes.jpg)
+
+| | Terres | Style de partie |
+| :--- | :---: | :--- |
+| **Continents** | 34 % | guerres terrestres, puis débarquements entre blocs |
+| **Archipel** | 25 % | tropical, naval, jamais de glace |
+| **Pangée** | 41 % | tout le monde se touche : diplomatie obligatoire |
+| **Fjords** | 32 % | côtes découpées, montagnes, hivers rudes et banquise |
+
+La **graine** affichée en haut de l'écran titre recrée le même monde, avec les mêmes réglages. Partagez-la.
+
+### Lire la carte : la vue Géographie
+
+`V` change de vue, `Maj + V` change de lecture. L'inspecteur détaille la case survolée.
+
+![Les six lectures de la géographie](docs/images/geographie.jpg)
+
+| Lecture | Ce qu'elle vous apprend |
+| :--- | :--- |
+| **Biomes** | où s'étendre ; hachures = terrain qui use les troupes, points = sol fertile |
+| **Altitude** | les cols, les crêtes, et la profondeur des mers |
+| **Température** | ce qui gèlera cet hiver |
+| **Humidité** | ce qui deviendra boue à la mousson, ou sec en hiver |
+| **Vents et courants** | pourquoi une côte est verte et l'autre désertique |
+| **Plaques** | l'origine des chaînes, des rifts et des fosses |
+
+<details>
+<summary><b>Tailles de carte</b></summary>
+
+<br>
 
 | Taille | Dimensions | Nations | Tribus |
 | :--- | :---: | :---: | :---: |
@@ -133,107 +203,284 @@ L'erreur des IA est multipliée par 1,3 en Calme et par 0,6 en Impitoyable.
 | Vaste | 1400 × 896 | 24 | 106 |
 | Immense | 1700 × 1088 | 30 | 136 |
 
-### Terrains
+</details>
 
-Le coût de progression ralentit les vagues d'assaut et consomme leurs troupes. La marche règle la vitesse des contingents et des émissaires, le coût de route oriente leur itinéraire, et l'usure retire une part des troupes d'un contingent ou d'une escorte d'émissaire chaque seconde passée sur le biome.
+---
 
-| Terrain | Défense | Capacité | Coût de progression | Marche | Coût de route | Usure /s |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Steppe | ×0.85 | ×0.9 | ×0.85 | ×1.1 | ×0.95 | 0 |
-| Plaine | ×1.0 | ×1.15 | ×1.0 | ×1.0 | ×1.0 | 0 |
-| Littoral | ×0.9 | ×1.05 | ×1.0 | ×1.0 | ×1.0 | 0 |
-| Forêt | ×1.25 | ×1.0 | ×1.2 | ×0.82 | ×1.18 | 0 |
-| Taïga | ×1.35 | ×0.7 | ×1.45 | ×0.72 | ×1.35 | 0,4 % |
-| Toundra | ×0.95 | ×0.45 | ×1.3 | ×0.8 | ×1.3 | 1 % |
-| Désert | ×0.8 | ×0.4 | ×1.5 | ×0.78 | ×1.8 | 2 % |
-| Collines | ×1.7 | ×0.85 | ×1.85 | ×0.62 | ×1.45 | 0 |
-| Jungle | ×1.6 | ×0.75 | ×2.2 | ×0.5 | ×2.0 | 0,8 % |
-| Marais | ×1.4 | ×0.65 | ×2.4 | ×0.46 | ×2.2 | 1,2 % |
-| Rivière | ×1.8 | ×1.1 | ×2.6 | ×0.52 | ×1.6 | 0 |
-| Glacier | ×1.3 | ×0.2 | ×3.4 | ×0.4 | ×4.0 | 3 % |
-| Banquise (hiver) | ×0.7 | ×0.05 | ×1.1 | ×0.75 | ×2.4 | 0,6 % |
-| Montagne | ×3.0 | ×0.55 | ×4.0 | ×0.38 | ×2.6 | 0 |
-| Sommet alpin, lac, fleuve | infranchissable | 0 | bloqué | | | |
+## Saisons
 
-Les lacs et les fleuves (rivières de 3 px de large) sont de l'eau navigable : on y envoie des navires pour débarquer sur l'autre rive, mais ils ne se capturent pas.
+![La même carte en été et en hiver](docs/images/saisons.jpg)
 
-Les nations s'installent de préférence sur les terres fertiles et praticables (plaine, forêt, littoral), et l'IA évite de coloniser par la mer les déserts et les glaciers.
+![Intensité des saisons au fil de l'année](docs/images/schema-saisons.svg)
 
-### Fertilité
+La saison de départ est tirée au hasard, et chaque case réagit selon son climat : l'hiver ne gêne pas les tropiques, la mousson ne touche pas le nord.
 
-Chaque tuile terrestre a une fertilité de 0 à 1. Elle vient surtout de l'eau douce : les terres à moins de 7 tuiles d'une rivière, d'un fleuve ou d'un lac sont des plaines de crue, très fertiles en plaine, marais, steppe et oasis, beaucoup moins en forêt, en colline, en taïga ou en montagne. Les plaines, steppes et forêts bien arrosées gagnent aussi un peu de fertilité grâce à la pluie. Le froid annule la fertilité.
+### La mer gèle
 
-Une terre pleinement fertile apporte **jusqu'à +70 %** de sa capacité au plafond de troupes de son propriétaire. Les grands fleuves deviennent ainsi des berceaux de civilisation que l'on se dispute. L'IA en tient compte quand elle choisit où s'étendre et où débarquer.
+L'hiver, les détroits, fjords et baies des mers froides se couvrent de glace. Un passage à pied s'ouvre, un port se ferme.
 
-### Mer
+- **La glace se traverse** comme une terre, sans nourrir presque personne.
+- **Un navire pris dans les glaces** reste bloqué et perd des hommes jusqu'au dégel.
+- **Au dégel, la glace cède** : une armée qui s'y trouve perd 35 % de ses troupes.
 
-La profondeur de chaque case de mer découle des plaques : plateau continental large sur une marge calme (et plus encore devant un grand fleuve), étroit sur une marge active, puis talus, glacis et plaine abyssale, fosses de subduction et dorsales. Les eaux côtières s'arrêtent au rebord du plateau (200 m).
+> [!TIP]
+> Une île au nord n'est à l'abri qu'une partie de l'année. Un voisin sans terre libre peut venir à pied.
 
-| Zone | Profondeur | Vitesse en mer | Tempête par 100 px | Naufrage par 100 px |
-| --- | --- | --- | --- | --- |
-| Plateau continental | jusqu'à 200 m | ×0.85 | 0.2 % | 0 |
-| Talus | 200 à 2 500 m | ×1 | 1.2 % | 0.15 % |
-| Haute mer | au-delà de 2 500 m | ×1.15 | 2.6 % | 0.45 % |
-| Au-dessus des fosses | au-delà de 5 500 m | ×1.15 | 3.6 % | 0.7 % |
+---
 
-Une tempête emporte 10 à 30 % des troupes d'un navire ou d'un contingent ; un naufrage les perd tous. L'escorte d'un émissaire subit aussi les tempêtes ; un naufrage emporte émissaire et escorte. Les risques montent jusqu'à ×2.6 en hiver sur les mers froides et ×2.3 à la saison des pluies sur les mers tropicales. Navires et colonnes embarquées vont aussi vite que la mer le permet et préfèrent le large pour les longues traversées ; l'IA estime (imparfaitement) le risque d'une route et renonce aux traversées trop périlleuses. Lacs et fleuves restent des eaux calmes.
+## Mer
 
-### Saisons
+![Des navires de plusieurs nations en mer](docs/images/mer.jpg)
 
-Sauf réglage contraire dans les paramètres de partie, une année dure 25 minutes, soit 6 min 15 s par saison, et la saison d'ouverture est tirée au hasard à chaque partie (même en rejouant une graine). Elle est annoncée au journal. Les effets montent et retombent progressivement autour du cœur de chaque saison, et dépendent du climat de chaque tuile :
+`Clic droit` puis **Bateau** pour débarquer. Il faut 60 troupes, et vous pouvez avoir 3 navires en mer.
 
-| Saison | Terres touchées | Coût de progression des vagues | Marche des colonnes | Usure /s |
-| --- | --- | --- | --- | --- |
-| Hiver | froides (taïga, toundra, hautes latitudes) | jusqu'à ×1.9 | jusqu'à -35 % | jusqu'à +1.2 % |
-| Hiver (saison sèche) | chaudes et arides | | | jusqu'à +1 % |
-| Été (mousson) | chaudes et humides (jungle, marais tropicaux) | jusqu'à ×1.5 | jusqu'à -25 % | |
+![Coupe des fonds marins, vitesse et risques](docs/images/schema-mer.svg)
 
-La neige gagne tuile par tuile les terres froides en hiver et les tropiques s'assombrissent sous la mousson. Le journal annonce chaque changement de saison, et l'IA évite de s'étendre dans la neige ou la boue.
+- **Une tempête** emporte 10 à 30 % des troupes, **un naufrage** les prend toutes.
+- **La saison compte** : jusqu'à 2,6 fois plus de risques en hiver sur les mers froides, 2,3 fois à la mousson sur les mers chaudes.
+- **Un gros convoi est lent**, jusqu'à deux fois plus qu'un petit.
+- **Débarquer chez l'ennemi coûte cher** : 15 % de pertes à l'accostage, puis des cases 35 % plus chères. Sur une côte libre, 3 % seulement.
+- **La tête de pont grandit avec l'armée**, jusqu'à 20 cases (10 000 hommes sur une côte libre, 80 000 chez l'ennemi).
 
-### Banquise
+Un clic sur l'un de vos navires lui fait faire demi-tour.
 
-L'hiver, quelques zones abritées des mers froides gèlent peu à peu : détroits, fjords et baies d'abord, là où la glace ouvre un passage à pied ou ferme un port. Chacune prend à son propre moment, des eaux les plus froides aux plus douces, et la glace ne couvre jamais plus de 5,5 % de la mer. Les Fjords en comptent plusieurs, la Pangée quelques-unes au bord des terres polaires, les Continents une ou deux au plus ; les Archipels tropicaux ne gèlent jamais. Le grand large, les lacs et les fleuves restent libres.
+---
 
-- **À pied sur la glace** : la banquise se traverse et s'occupe comme une terre, mais elle ne nourrit presque personne. Une expansion ne s'y aventure que si l'on vise la glace ou une terre située de l'autre côté. La glace déserte ne compte pas dans les parts de terres.
-- **Navires** : un bateau pris par le gel reste immobile et perd 0,15 % de ses hommes par seconde jusqu'au dégel. Ceux dont la route se ferme contournent la glace, ou rentrent au port le plus proche.
-- **Débâcle** : au dégel, les tuiles de glace occupées sont perdues. Une vague ou un contingent surpris sur la glace qui cède perd 35 % de ses troupes ; le reste du contingent poursuit en mer.
-- **IA** : ses nations traversent un bras de mer gelé quand elles n'ont plus de terre libre et qu'elles en voient une sur l'autre rive.
+## Diplomatie
 
-### Difficulté de l'IA
+### Tout passe par des messagers
 
-| Difficulté | Erreur d'estimation |
+![Trajet d'un émissaire et périls rencontrés](docs/images/schema-emissaire.svg)
+
+Un voisin direct répond vite. Une nation lointaine, derrière un pays en guerre contre vous, ne recevra peut-être jamais votre offre.
+
+### Ce que vous pouvez signer
+
+| | Durée | À savoir |
+| :--- | :---: | :--- |
+| **Alliance** | 150 s | 2 au maximum, renouvelable dans les 30 dernières secondes. Après un refus, attendez 30 s |
+| **Trêve** | 45 s | se demande en guerre ou juste après. Attaquer pendant que l'émissaire voyage la fait échouer |
+| **Contingent** | trajet réel | renfort envoyé à un allié : 88 % des hommes sont remis, moins les pertes de la route |
+
+**Ce qui convainc une nation :** de bonnes relations, un ennemi commun, une guerre en cours, des forces proches des vôtres. **Ce qui la refroidit :** un pays qui tient déjà un quart des terres, un passé de traître, ou le besoin de s'étendre chez vous.
+
+### Un allié vous appelle
+
+Quand un allié est agressé, vous avez **35 secondes** pour attaquer l'agresseur, faire voile contre lui ou envoyer un contingent. Ne rien faire coûte 12 points de relation, sauf si vous êtes vous-même attaqué ou à court d'hommes.
+
+### Trahir
+
+Possible à tout moment, jamais gratuit : une trêve forcée de 15 s vous empêche de frapper aussitôt, personne ne s'allie avec vous pendant 60 s, la victime vous hait (−70) et toutes les autres nations s'en souviennent (−25).
+
+### Quand deux alliés se battent
+
+![Choix d'une nation dont deux alliés se font la guerre](docs/images/schema-dilemme.svg)
+
+> [!TIP]
+> Attaquer l'allié de votre allié peut vous coûter les deux. La **vue Politique** montre toutes les alliances : liseré blanc entre alliés, rouge en guerre, hachures rouges sur les traîtres.
+
+![La vue Politique](docs/images/politique.jpg)
+
+---
+
+## Les bots
+
+**Aucun bonus caché.** Les nations recrutent, se battent et voyagent avec exactement vos règles. La difficulté change leur façon de jouer, pas leurs ressources.
+
+![Ordre de décision d'une nation](docs/images/schema-bots.svg)
+
+### Ce qui les fait attaquer
+
+- **Le rapport de force.** Une nation Équilibrée attaque quand elle pense avoir environ 1,5 fois vos troupes, moins si votre pays est dégarni ou occupé ailleurs. Son estimation peut être fausse, et elle y croit pendant une minute ou deux.
+- **Vos alliés.** Un allié à sa frontière compte comme une partie de votre armée. C'est votre meilleure dissuasion.
+- **Le relief.** Elle cherche le secteur le plus facile de votre frontière. Un pays de plaine derrière un seul col reste prenable par la côte.
+- **L'ennui.** Une armée pleine et sans terre libre devient de moins en moins prudente. Ne laissez pas un voisin puissant sans autre débouché que vous.
+- **Votre taille.** Dès 24 % des terres, ce seuil tombe à environ 1,3, et les autres s'allient moins volontiers avec vous.
+
+### Quatre tempéraments
+
+| | N'attaque qu'à partir d'une armée pleine à | Signe distinctif |
+| :--- | :---: | :--- |
+| **Prudent** | 54 % | lent à s'engager, lit bien le terrain |
+| **Équilibré** | 44 % | sans point faible évident |
+| **Impulsif** | 40 % | attaque tôt, engage trop, se trompe souvent |
+| **Expansionniste** | 44 % | colonise et débarque bien plus que les autres |
+
+En Calme, toutes attendent d'être au moins à 60 %. Chaque nation a aussi son caractère propre, qui décale un peu ces seuils.
+
+### Trois niveaux
+
+| | Calme | Équilibrée | Impitoyable |
+| :--- | :--- | :--- | :--- |
+| **Réfléchit toutes les** | 3,8 à 6,2 s | 2,6 à 4,5 s | 1,6 à 2,9 s |
+| **Économie** | laisse son armée plafonner | s'étend régulièrement | s'étend tôt et largement |
+| **Voisin affaibli** | ne le remarque pas | en profite parfois | le vise |
+| **Défense** | riposte partielle | répond à la plus forte attaque | répond sur deux fronts |
+| **Réserve** | aucune | aucune | garde toujours 30 % au pays |
+| **Se trompe sur le terrain** | 13 % | 7 % | 3 % |
+| **Se trompe sur vos forces** | −5 à +25 % | ±12 % | ±3 % |
+
+En Calme, les nations attendent environ 6 minutes avant de se faire la guerre, vous compris.
+
+### Les tribus
+
+Petites, sans diplomatie, elles recrutent 15 % moins vite et plafonnent en taille. C'est votre première source de terres, et une prise rapide pour qui sait se servir avant les autres. Elles se pillent aussi entre elles.
+
+---
+
+## Effectifs estimés et espions
+
+*Option « Effectifs étrangers : estimés », désactivée par défaut.*
+
+![Menu tactique avec l'envoi d'un espion](docs/images/espion.jpg)
+
+Les armées étrangères ne sont plus connues qu'à peu près, et l'affichage le dit avec un `≈`. Les bots subissent le même flou.
+
+| Vous connaissez les troupes de… | À peu près à |
 | :--- | :---: |
-| Calme | ±20 % |
-| Équilibrée | ±12 % |
-| Impitoyable | ±5 % |
+| un allié | exactement |
+| un pays où votre émissaire est allé, puis rentré | ±5 % |
+| un ennemi au combat | ±10 % |
+| un voisin | ±20 % |
+| tous les autres | ±40 % |
 
-Chaque IA a une seule opinion par adversaire, qui évolue lentement et sert à toutes ses décisions : attaque, défense, menace dans son dos, trêve, alliance. Elle peut donc vous sous-estimer ou vous surestimer pendant une minute ou deux. Les tribus se trompent jusqu'à ±18 %, et les alliés se connaissent exactement. Avec les effectifs estimés, ces écarts sont remplacés par ceux de la section correspondante.
+**L'espion** rapporte le chiffre exact, s'il revient. Il part avec 1 % de vos troupes (20 à 150 hommes) et risque d'être démasqué : 30 % en temps normal, 50 % chez une nation hostile, 70 % en guerre. Démasqué, il coûte 14 points de relation.
+
+Un renseignement reste net 20 secondes et ne vaut plus rien après 90. **Votre ancien allié connaît donc vos forces exactes au moment où il vous trahit.**
+
+---
+
+## Jouer à plusieurs
+
+<img src="docs/images/salon.jpg" alt="La fenêtre du salon sur l'écran titre" width="620">
+
+De 2 à 8 joueurs en salon privé, avec les bots sur la même carte. Un joueur crée le salon et partage son code de 5 caractères.
+
+- **45 secondes** pour choisir sa capitale. Vous voyez le drapeau des autres se déplacer en direct.
+- **L'hôte** règle la carte, la pause et la vitesse. S'il part, le suivant prend sa place.
+- **Coupure ?** Rechargez la page, vous reprenez votre pays. L'IA le gouverne après 20 s d'absence.
+- **Abandonner est définitif**, et l'IA hérite du pays. Vous pouvez rester observer.
+- **Un seul vainqueur**, alliés ou non.
+
+---
+
+## Fin de partie
+
+![Écran de fin et statistiques](docs/images/statistiques.jpg)
+
+Courbes de territoire et de troupes, frise des alliances et des guerres, bilan détaillé : de quoi trouver la minute où tout a basculé. Vous pouvez ensuite rejouer la graine ou observer la suite.
+
+---
 
 ## Commandes
 
-| Action | Commande |
+| Action | Souris et clavier | Tactile |
+| :--- | :--- | :--- |
+| Attaquer, s'étendre, arrêter l'expansion | `Clic gauche` | Toucher |
+| Menu tactique : bateau, alliance, trêve, espion, contingent, trahir | `Clic droit` | Appui long |
+| Rappeler une unité, ou la relancer | `Clic gauche` dessus | Toucher dessus |
+| Arrêter une offensive | Appui long sur la pastille du front | Appui long sur la pastille |
+| Se déplacer, zoomer | Glisser, `Z Q S D` ou `Flèches`, `Molette` | Glisser, pincer |
+| Part de troupes engagée, ±10 % | `T` / `Y` | Curseur |
+| Pause, vitesse | `Espace` ou `P`, `1` `2` `3` | Boutons |
+| Changer de vue, de lecture géographique | `V`, `Maj + V` | Boutons |
+| Classement, retour chez soi | `Tab`, `C` | Boutons |
+| Nouvelle carte (maintenir en partie) | `R` | Menu |
+| Fermer, menu | `Échap` | |
+
+![Le jeu sur téléphone](docs/images/mobile.jpg)
+
+---
+
+## Paramètres de partie
+
+<img src="docs/images/parametres.jpg" alt="La fenêtre des paramètres, onglet Monde" width="620">
+
+Le bouton à curseurs de l'écran titre ouvre 28 réglages. Quelques idées selon l'envie :
+
+| Envie | Réglages |
 | :--- | :--- |
-| Attaquer, s'étendre, stopper l'expansion | `Clic gauche` |
-| Menu tactique (bateau, alliance, trêve, espion, contingent, trahir) | `Clic droit` |
-| Rappeler ou relancer un bateau, un contingent, un émissaire ou un espion | `Clic gauche` sur l'unité |
-| Caméra | `Glisser` ou `Z Q S D` / `Flèches`, `Molette` pour zoomer |
-| Ratio offensif (±10 %) | `T` / `Y` |
-| Pause | `Espace` ou `P` |
-| Vitesse | `1` / `2` / `3` |
-| Paysage / Politique / Géographie | `V` |
-| Lecture de la géographie (biomes, altitude, température, humidité, vents, plaques) | `Maj+V` |
-| Classement | `Tab` |
-| Centrer sur son territoire | `C` |
-| Nouvelle carte (maintenir en partie) | `R` |
-| Fermer les panneaux, menu | `Échap` |
+| **Partie courte** | victoire à 50 %, limite de 15 min, croissance ×2 |
+| **Survie** | climat glaciaire, rigueur extrême, sols pauvres |
+| **Intrigues** | effectifs estimés, trahison légère, 4 alliés au maximum |
+| **Guerre pure** | alliances et trêves désactivées |
+| **Puissance navale** | Archipel, part des terres océanique, 8 navires |
 
-## Architecture
+<details>
+<summary><b>Tous les réglages</b> (en gras, la partie classique)</summary>
 
-Vanilla HTML, CSS et ES Modules, Canvas 2D, génération de carte dans des Web Workers, partagée entre les cœurs du processeur. Couches unidirectionnelles :
+<br>
+
+| Factions | Valeurs |
+| :--- | :--- |
+| Nations | **auto**, ou 0 à 40 |
+| Tribus | **auto**, ou 0 à 150 |
+| Vigueur des tribus | passives, **normales**, féroces (elles attaquent aussi les nations) |
+| Espacement des départs | serré, **normal**, large |
+| Agressivité de l'IA | faible, **selon le niveau**, forte |
+| Tempérament dominant | **varié**, prudent, impulsif, expansionniste |
+| Niveaux mélangés | **non**, oui (le niveau de chaque nation reste caché) |
+| Alliances | non, **oui** |
+| Alliés maximum | 1, **2**, 3, 4 |
+| Durée d'une alliance | 90 s, **150 s**, 300 s, illimitée |
+| Poids d'une trahison | léger (30 s), **normal** (60 s), lourd (120 s) |
+| Trêves négociées | non, **oui** |
+
+| Monde | Valeurs |
+| :--- | :--- |
+| Part des terres | océanique, **normale**, continentale |
+| Climat | glaciaire, froid, **naturel**, chaud, aride |
+| Fertilité des sols | pauvre (×0,4), **normale**, riche (×1,7) |
+| Saison de départ | **hasard**, printemps, été, automne, hiver |
+| Durée de l'année | 10, 15, **25**, 40 min, ou figée |
+| Rigueur | aucune, douce, **normale**, extrême |
+| Banquise | non, **oui** |
+| Débarquements | non, **oui** |
+| Navires par faction | 1, **3**, 5, 8 |
+| Tempêtes et naufrages | aucun, rares, **normaux**, fréquents |
+
+| Règles | Valeurs |
+| :--- | :--- |
+| Effectifs étrangers | **exacts**, estimés |
+| Capitale | **choisie**, au hasard |
+| Troupes de départ | 500, **1 000**, 1 500, 2 000 |
+| Croissance des troupes | ×0,75, **×1**, ×1,5, ×2 |
+| Victoire | 50, 60, 75, **90 %** des terres, ou dernière faction |
+| Limite de temps | **aucune**, 5, 15, 30, 45 min : la plus grande faction l'emporte |
+
+</details>
+
+---
+
+## Installer et héberger
+
+Aucune dépendance à installer, hormis Python pour servir les fichiers :
+
+```bash
+python serveur.py
+```
+
+Ouvrez ensuite `http://localhost:8123`. Sous Windows, `start.bat` fait les deux.
+
+<details>
+<summary><b>Architecture</b></summary>
+
+<br>
+
+HTML, CSS et ES Modules sans bundler, rendu Canvas 2D, génération des cartes répartie entre plusieurs Web Workers.
 
 `config` ← `core` ← `state` ← `map` / `game` / `net` ← `render` / `ui` ← `main.js`
 
-## Déploiement
+À plusieurs, chaque navigateur calcule toute la partie et seuls les ordres circulent. Les machines comparent leur état toutes les 10 secondes de jeu ; celle qui s'écarte des autres recalcule.
 
-- **Docker / Coolify** : `Dockerfile` (`nginx:alpine`) et `nginx.conf` fournis, port `80`, endpoint `/health`, `Cache-Control: no-cache` avec `ETag` sur `.html`, `.js` et `.css`. Dans Coolify, ressource de type dépôt, build pack **Dockerfile**, port exposé `80`.
-- **Relais du jeu à plusieurs (Cloudflare)** : le dossier `relais/` est un Worker avec un Durable Object par salon, déployé à part du site. Dans Cloudflare, créer un Worker nommé `relais-cassepipe` depuis ce dépôt, avec `relais` comme répertoire racine et `npx wrangler deploy` comme commande de déploiement. Le domaine et les sites autorisés sont dans `relais/wrangler.jsonc`, l'adresse utilisée par le jeu dans `src/config/network.js`.
+</details>
+
+<details>
+<summary><b>Déploiement</b></summary>
+
+<br>
+
+- **Site (Docker, Coolify)** : `Dockerfile` et `nginx.conf` fournis, port `80`, contrôle de santé sur `/health`. Dans Coolify, choisir une ressource de type dépôt et le build pack **Dockerfile**. Les modules et les styles sont rangés dans un dossier nommé d'après leur contenu : une nouvelle version s'affiche au simple chargement de la page.
+- **Relais du jeu à plusieurs (Cloudflare)** : le dossier `relais/` est un Worker avec un Durable Object par salon, déployé à part. Créer un Worker `relais-cassepipe` depuis ce dépôt, répertoire racine `relais`, commande `npx wrangler deploy`. Domaine et sites autorisés dans `relais/wrangler.jsonc`, adresse utilisée par le jeu dans `src/config/network.js`.
+
+</details>

@@ -80,6 +80,7 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
       comeBack,
       create: () => enter(() => client.create(profile())),
       join: (code) => enter(() => client.join(code, profile())),
+      play: () => dom.btnPlay.click(),
       leave,
       copy: copyCode,
     },
@@ -298,9 +299,13 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
 
   function render() {
     const { room } = client;
-    panel.render({ room, isBusy: client.isConnected && !room, message, canComeBack: !client.isConnected && loadSeat() !== null });
-    dom.btnPlay.textContent = room ? playLabel(room) : 'Jouer';
-    dom.btnPlay.disabled = room !== null && !(client.isHost && room.players.length >= 2 && room.players.every((p) => p.ready));
+    const play = {
+      label: room ? playLabel(room) : 'Jouer',
+      isReady: room === null || (client.isHost && room.players.length >= 2 && room.players.every((p) => p.ready)),
+    };
+    panel.render({ room, isBusy: client.isConnected && !room, message, canComeBack: !client.isConnected && loadSeat() !== null, play });
+    dom.btnPlay.textContent = play.label;
+    dom.btnPlay.disabled = !play.isReady;
     lockSettings(isGuest());
   }
 

@@ -7,7 +7,7 @@
 const F64 = new Float64Array(1);
 const U32 = new Uint32Array(F64.buffer);
 
-/** Entier de 32 bits tiré des terres, des effectifs, des offensives et des unités en route ; rien de propre au joueur de cet écran. */
+/** Entier de 32 bits tiré des terres, des effectifs, des poches encerclées, des offensives et des unités en route ; rien de propre au joueur de cet écran. */
 export function hashState(state) {
   let h = 0x811c9dc5;
   const mix = (v) => {
@@ -24,6 +24,10 @@ export function hashState(state) {
     mixFloat(ent.troops);
     mix(ent.waves.length);
     mix(ent.isHuman ? 1 : 0);
+  }
+  for (const pocket of state.pockets.byId.values()) {
+    mix(pocket.tileCount);
+    mixFloat(pocket.troops);
   }
   for (const units of [ships, diplomacy.contingents, diplomacy.emissaries]) {
     mix(units.length);

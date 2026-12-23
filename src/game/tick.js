@@ -5,7 +5,7 @@
  */
 
 import { TICK_STEP } from '../config/constants.js';
-import { cleanStaleAlerts, recomputeEntityStats } from '../state/entity-store.js';
+import { cleanStaleAlerts, growPockets, recomputeEntityStats } from '../state/entity-store.js';
 import { advancePlacement } from './capitals.js';
 import { decayFrontHeat, resolveFrontlineClashes } from './combat-clash.js';
 import { advanceAllWaves } from './combat.js';
@@ -40,6 +40,7 @@ export function advanceTick(w, ai, toast, onOutcome) {
     recomputeEntityStats(w, ent);
     ent.troops = Math.min(ent.maxTroops, ent.troops + ent.growthPerSec * TICK_STEP);
   }
+  growPockets(w, TICK_STEP);
 
   ai.update(w, TICK_STEP, toast);
   let anyTileChanged = updateShips(w, TICK_STEP, toast) || iceChanged;

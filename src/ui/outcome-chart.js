@@ -263,6 +263,7 @@ export function createOutcomeChart({ host, svg, tooltip, seriesList, eventFilter
   }
 
   host.addEventListener('pointermove', onPointerMove);
+  host.addEventListener('pointerdown', onPointerMove); // au doigt : un appui suffit, sans glisser
   host.addEventListener('pointerleave', hideTooltip);
   // Un seul rendu par image, même pendant l'animation d'agrandissement de la fenêtre
   let frame = 0;

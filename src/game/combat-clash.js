@@ -94,21 +94,21 @@ function consolidateCombatWaves(state, sectorCache) {
 
       const defender = state.getEntity(wave.targetOwnerId);
       if (!defender || !defender.alive) {
-        ent.troops = Math.min(ent.maxTroops, ent.troops + wave.remainingTroops);
+        state.pockets.giveBack(ent, wave.pocket, wave.remainingTroops);
         ent.waves.splice(w, 1);
         continue;
       }
 
       const { sectors, aIsSideA } = getCachedSectors(state, sectorCache, ent, defender);
       if (sectors.length === 0) {
-        ent.troops = Math.min(ent.maxTroops, ent.troops + wave.remainingTroops);
+        state.pockets.giveBack(ent, wave.pocket, wave.remainingTroops);
         ent.waves.splice(w, 1);
         continue;
       }
 
       const sIdx = assignWaveToSector(wave, sectors, aIsSideA, width);
       if (sIdx < 0) {
-        ent.troops = Math.min(ent.maxTroops, ent.troops + wave.remainingTroops);
+        state.pockets.giveBack(ent, wave.pocket, wave.remainingTroops);
         ent.waves.splice(w, 1);
         continue;
       }

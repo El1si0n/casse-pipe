@@ -13,14 +13,14 @@ import { getShipAt } from './ships.js';
 
 const MESSAGES = { return: 'Demi-tour', resume: 'Reprise de la route', icebound: 'Pris dans les glaces' };
 
-/** Unité du joueur de cet écran en route sous un point de la carte : { unit, id }, ou null. */
-export function findPlayerUnitAt(state, wx, wy) {
+/** Unité du joueur de cet écran en route sous un point de la carte : { unit, id }, ou null. reach : portée élargie (tuiles), pour un doigt. */
+export function findPlayerUnitAt(state, wx, wy, reach = 0) {
   const playerId = state.player.id;
-  const ship = getShipAt(state, wx, wy, 3.2);
+  const ship = getShipAt(state, wx, wy, Math.max(3.2, reach));
   if (ship && ship.ownerId === playerId) return { unit: 'ship', id: ship.id };
-  const c = getContingentAt(state, wx, wy, 3.2);
+  const c = getContingentAt(state, wx, wy, Math.max(3.2, reach));
   if (c && c.fromId === playerId) return { unit: 'contingent', id: c.id };
-  const envoy = getEmissaryAt(state, wx, wy, 3.6);
+  const envoy = getEmissaryAt(state, wx, wy, Math.max(3.6, reach));
   if (envoy && envoy.fromId === playerId) return { unit: 'emissary', id: envoy.id };
   return null;
 }

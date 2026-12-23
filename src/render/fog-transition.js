@@ -106,19 +106,19 @@ export class FogTransitionFX {
     }, NO_FRAME_MS);
   }
 
+  // Le banc qui couvrait l'écran est libéré avec la carte, même appliquée sans image : sinon il resterait posé pour toujours
   _applyNow() {
     const apply = this._pendingApply;
     this._pendingApply = null;
+    this._spawn = null;
+    const cover = this._coveringBank();
+    if (cover) cover.released = true;
     if (apply) apply();
   }
 
   flushPending() {
     if (!this._pendingApply || !this._covered) return;
-    const apply = this._pendingApply;
-    this._pendingApply = null;
-    const cover = this._coveringBank();
-    if (cover) cover.released = true;
-    apply();
+    this._applyNow();
   }
 
   onMapReady() {

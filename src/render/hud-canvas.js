@@ -114,6 +114,11 @@ function tintLabelColor(rgb, whiteMix, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/** Nom écrit sur la carte : à plusieurs, le joueur de cet écran lit le nom de son pays plutôt que « VOUS ». */
+function mapName(world, ent) {
+  return ent.isPlayer && world.table ? world.table.seats[world.table.seat].name : ent.name;
+}
+
 export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityAlphas = null) {
   ctx.save();
   ctx.textAlign = 'center';
@@ -142,7 +147,8 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
 
     const sx = viewWidth * 0.5 + (ent.drawLabelX - camera.x) * camera.zoom;
     const sy = viewHeight * 0.5 + (ent.drawLabelY - camera.y) * camera.zoom + (1 - entAlpha) * 4;
-    if (sx < -80 || sx > viewWidth + 80 || sy < -40 || sy > viewHeight + 40) continue;
+    // Marge d'un demi-nom parmi les plus longs, pour qu'il ne disparaisse pas d'un coup au bord
+    if (sx < -170 || sx > viewWidth + 170 || sy < -40 || sy > viewHeight + 40) continue;
 
     const visualDiameter = Math.sqrt(ent.tileCount) * camera.zoom;
     const borderRgb = ent.palette.border;
@@ -193,7 +199,7 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
 
     ctx.font = `600 ${titleSize}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif`;
     ctx.fillStyle = tintLabelColor(borderRgb, nameMix, nameAlpha);
-    ctx.fillText(ent.name, sx, sy - subSize * 0.48);
+    ctx.fillText(mapName(engine.world, ent), sx, sy - subSize * 0.48);
 
     if (engine.state === 'PLAYING' && !ent.isPlayer) {
       const isAlly = engine.areAlliedWithPlayer(ent.id);

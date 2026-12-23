@@ -1,10 +1,11 @@
 /**
- * Rôle : Seconde ligne de l'inspecteur selon la vue active : Paysage (effets chiffrés, zone de navigation en mer), Politique (nation, guerres, voisinage), Géographie (lecture active).
+ * Rôle : Seconde ligne de l'inspecteur selon la vue active : Paysage (effets chiffrés, zone de navigation en mer), Politique (nation, guerres, voisinage), Géographie (lecture active), précédée de l'état d'une poche encerclée.
  * Exports : describeOwnedTile, describeFreeTile.
- * Dépendances : src/config/terrain.js, src/state/entity-store.js, src/game/diplomacy.js, src/game/sea-hazards.js, src/game/seasons.js, src/ui/atlas-readout.js.
+ * Dépendances : src/config/terrain.js, src/core/format.js, src/state/entity-store.js, src/game/diplomacy.js, src/game/sea-hazards.js, src/game/seasons.js, src/ui/atlas-readout.js.
  */
 
 import { getTerrainMeta, isNavigableOcean, TERRAIN } from '../config/terrain.js';
+import { formatTroops } from '../core/format.js';
 import { isActivelyAtWar } from '../game/diplomacy.js';
 import { seaZoneAt } from '../game/sea-hazards.js';
 import { seasonalAttrition, seasonalMarchMult } from '../game/seasons.js';
@@ -127,11 +128,20 @@ function atlasLine(engine, idx, meta) {
   return describeAtlasTile(engine.climateLens, { map: engine.map, idx, meta, season: engine.season });
 }
 
+// Partie de pays encerclée : la garnison n'est chiffrée que pour son propre pays
+function describePocket(engine, ent, idx) {
+  if (ent.cutTiles === 0) return [];
+  const garrison = engine.pockets.garrisonAt(ent, idx);
+  if (garrison === ent) return [];
+  return [ent.isPlayer ? `Encerclée, ${formatTroops(garrison.troops)} troupes` : 'Encerclée'];
+}
+
 // Suite de la ligne d'un territoire, après l'en-tête commun (effectif, statut diplomatique)
 export function describeOwnedTile(engine, ent, idx, meta) {
-  if (engine.viewMode === 'political') return describePolitics(engine, ent);
+  const pocket = describePocket(engine, ent, idx);
+  if (engine.viewMode === 'political') return [...pocket, ...describePolitics(engine, ent)];
   const line = engine.viewMode === 'climate' ? atlasLine(engine, idx, meta) : describeLandscape(engine, idx, meta, true);
-  return [meta.name, ...line];
+  return [...pocket, meta.name, ...line];
 }
 
 // Infos d'une tuile sans maître (terres libres, mer, sommets), une entrée par bloc affiché

@@ -1,10 +1,12 @@
 /**
- * Rôle : Gestion des entrées souris (dont suivi menu et appui long sur pastille de front), molette, menu contextuel, redimensionnement et clavier (dont Maj+V).
+ * Rôle : Gestion des entrées souris (dont suivi menu et appui long sur pastille de front), molette, menu contextuel, redimensionnement et clavier (dont Maj+V) ; les gestes au doigt sont dans touch-input.js.
  * Exports : bindInputs, updateKeyboardPan.
- * Dépendances : src/config/constants.js (écouteurs DOM).
+ * Dépendances : src/config/constants.js, src/ui/screen-mode.js, src/ui/touch-input.js.
  */
 
 import { ATTACK_RATIO_KEY_STEP, FRONT_STOP_HOLD_MS, SPEED_STEPS } from '../config/constants.js';
+import { isTouch } from './screen-mode.js';
+import { bindTouchInputs } from './touch-input.js';
 
 // Zoom proportionnel à l'amplitude de la molette : un cran de souris (~100 px) vaut ×1.14,
 // les nombreux petits deltas d'un pavé tactile restent doux.
@@ -39,8 +41,13 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
     camera.setMenuLook((clientX / viewW) * 2 - 1, (clientY / viewH) * 2 - 1);
   }
 
+  // Dernier pointeur utilisé : place du menu tactique, menu du système à l'appui long
+  window.addEventListener('pointerdown', (e) => {
+    app.pointer.isTouch = isTouch(e);
+  }, { passive: true, capture: true });
+
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return;
+    if (isTouch(e)) return;
     updateMenuLook(e.clientX, e.clientY);
   });
 
@@ -62,46 +69,53 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
 
   // Appui long sur une pastille de front : arrête l'offensive du joueur sur ce secteur.
   // Un appui bref sur la pastille se comporte comme un clic normal (envoi de troupes).
-  let pillPress = null;
-  function endPillPress() {
-    if (!pillPress) return false;
-    clearTimeout(pillPress.timer);
-    const wasPending = app.pillHold !== null;
-    app.pillHold = null;
-    pillPress = null;
-    return wasPending;
-  }
+  let isPillPressed = false;
+  let pillTimer = null;
+  const pillHold = {
+    /** Renvoie false si la pastille n'a aucune offensive du joueur à arrêter. */
+    start(pill) {
+      if (pill.waveIds.length === 0) return false;
+      app.pillHold = { key: pill.key, t0: performance.now() };
+      pillTimer = setTimeout(() => {
+        app.pillHold = null;
+        engine.stopPlayerFront(pill.waveIds);
+      }, FRONT_STOP_HOLD_MS);
+      return true;
+    },
+    /** Renvoie true si l'appui était encore en cours : c'était un appui bref. */
+    end() {
+      clearTimeout(pillTimer);
+      const wasPending = app.pillHold !== null;
+      app.pillHold = null;
+      return wasPending;
+    },
+  };
 
-  function playClick(x, y) {
+  // unitReach : portée (tuiles) pour toucher une unité, élargie au doigt
+  function playClick(x, y, unitReach = 0) {
     const world = camera.screenToWorld(x, y, app.viewport.width, app.viewport.height);
-    if (engine.recallPlayerUnitAt(world.x + 0.5, world.y + 0.5)) return;
+    if (engine.recallPlayerUnitAt(world.x + 0.5, world.y + 0.5, unitReach)) return;
     engine.launchExpansion(world.x, world.y);
   }
 
+  bindTouchInputs({
+    dom, app, engine, renderer, camera, hud, popovers, contextMenu, playClick, pillHold, isMenuView: () => isMenuView(app, engine),
+  });
+
   dom.canvas.addEventListener('pointerdown', (e) => {
-    if (isMenuView(app, engine) || e.button === 2) return;
+    if (isTouch(e) || isMenuView(app, engine) || e.button === 2) return;
     if (contextMenu.isOpen()) {
       contextMenu.closeMapContextMenu();
       return;
     }
     if (engine.state === 'PLAYING' && e.button === 0) {
       const pill = renderer.getFrontPillAt(e.clientX, e.clientY);
-      if (pill) {
-        if (pill.waveIds.length > 0) {
-          const t0 = performance.now();
-          app.pillHold = { key: pill.key, t0 };
-          pillPress = {
-            t0,
-            timer: setTimeout(() => {
-              app.pillHold = null;
-              engine.stopPlayerFront(pill.waveIds);
-            }, FRONT_STOP_HOLD_MS),
-          };
-          try {
-            dom.canvas.setPointerCapture(e.pointerId);
-          } catch {}
-          return;
-        }
+      if (pill && pillHold.start(pill)) {
+        isPillPressed = true;
+        try {
+          dom.canvas.setPointerCapture(e.pointerId);
+        } catch {}
+        return;
       }
     }
     dom.canvas.setPointerCapture(e.pointerId);
@@ -115,6 +129,7 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   });
 
   dom.canvas.addEventListener('pointermove', (e) => {
+    if (isTouch(e)) return;
     if (app.pointer.down) {
       const dx = e.clientX - app.pointer.lastX;
       const dy = e.clientY - app.pointer.lastY;
@@ -132,8 +147,10 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
   });
 
   dom.canvas.addEventListener('pointerup', (e) => {
-    if (endPillPress()) {
-      if (engine.state === 'PLAYING' && !app.outcomeOpen) playClick(e.clientX, e.clientY);
+    if (isTouch(e)) return;
+    if (isPillPressed) {
+      isPillPressed = false;
+      if (pillHold.end() && engine.state === 'PLAYING' && !app.outcomeOpen) playClick(e.clientX, e.clientY);
       return;
     }
     if (!app.pointer.down) return;
@@ -152,20 +169,22 @@ export function bindInputs({ dom, app, engine, renderer, camera, hud, popovers, 
     }
   });
 
-  dom.canvas.addEventListener('pointercancel', () => {
-    endPillPress();
+  dom.canvas.addEventListener('pointercancel', (e) => {
+    if (isTouch(e)) return;
+    isPillPressed = false;
+    pillHold.end();
     app.pointer.down = false;
     app.pointer.moved = false;
     hud.updateCanvasCursor();
   });
 
-  dom.canvas.addEventListener('pointerleave', () => {
-    if (!app.pointer.down) hud.updateTerrainInspector(null, null);
+  dom.canvas.addEventListener('pointerleave', (e) => {
+    if (!isTouch(e) && !app.pointer.down) hud.updateTerrainInspector(null, null);
   });
 
   dom.canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (engine.state === 'PLAYING') {
+    if (engine.state === 'PLAYING' && !app.pointer.isTouch) {
       contextMenu.openMapContextMenu(e.clientX, e.clientY);
     }
   });

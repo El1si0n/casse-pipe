@@ -1,0 +1,188 @@
+/**
+ * Rôle : Écran titre, notes de version, fenêtres et écran de fin sur écrans étroits (tablette) et petits (téléphone droit ou couché).
+ * Portée : .title-*, .atlas-*, .patch-notes, .win*, .stats-*, .outcome-*, sous media queries (seuils du téléphone repris dans src/ui/screen-mode.js).
+ * Dépendances : styles/tokens.css (--safe-*), feuilles de l'écran titre, des fenêtres et de l'écran de fin, styles/touch.css.
+ */
+
+.title-overlay {
+  padding:
+    calc(24px + var(--safe-top))
+    calc(36px + var(--safe-right))
+    calc(34px + var(--safe-bottom))
+    calc(36px + var(--safe-left));
+}
+
+@media (max-width: 1180px) {
+  .title-bottom-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .atlas-dock {
+    flex-wrap: wrap;
+    border-radius: 18px;
+  }
+}
+
+/* Téléphone */
+@media (max-width: 640px), (max-height: 500px) {
+  .title-overlay {
+    padding:
+      calc(14px + var(--safe-top))
+      calc(16px + var(--safe-right))
+      calc(16px + var(--safe-bottom))
+      calc(16px + var(--safe-left));
+  }
+
+  .patch-notes {
+    max-height: calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom));
+  }
+
+  /* Fenêtres : feuilles fixes, posées par src/ui/floating-window.js */
+  .win-head {
+    cursor: default;
+    gap: 8px;
+    padding: 0 6px 0 14px;
+  }
+
+  .win-grip,
+  .win-resize,
+  #btn-settings-max,
+  #btn-stats-max {
+    display: none;
+  }
+
+  .lobby-window {
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+  }
+
+  /* La fenêtre du salon couvre le bouton Jouer de l'écran titre */
+  .lobby-play:not([hidden]) {
+    display: block;
+  }
+
+  .win-pane {
+    padding: 10px 14px 12px;
+  }
+
+  .outcome-overlay {
+    padding:
+      calc(70px + var(--safe-top))
+      calc(16px + var(--safe-right))
+      calc(20px + var(--safe-bottom))
+      calc(16px + var(--safe-left));
+  }
+
+  .outcome-seed-btn {
+    top: calc(14px + var(--safe-top));
+    right: calc(16px + var(--safe-right));
+  }
+}
+
+/* Téléphone tenu droit */
+@media (max-width: 640px) {
+  .title-bottom-bar {
+    align-items: stretch;
+  }
+
+  .title-wordmark,
+  .outcome-wordmark {
+    font-size: clamp(40px, 13.4vw, 66px);
+  }
+
+  .title-actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+    align-self: stretch;
+  }
+
+  .title-actions .hero-play-btn,
+  .title-actions .hero-ghost-btn {
+    flex: 1 1 auto;
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+
+  .hero-circle-btn {
+    flex-shrink: 0;
+  }
+
+  /* Pastille en bout de ligne : la palette se déploie vers la gauche, par-dessus les boutons */
+  .color-picker-shell {
+    left: auto;
+    right: 0;
+    flex-direction: row-reverse;
+  }
+
+  .color-picker-current::after {
+    right: auto;
+    left: 0;
+  }
+
+  .color-picker-track {
+    padding: 0 12px 0 14px;
+  }
+
+  .atlas-dock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .atlas-sep {
+    display: none;
+  }
+
+  .atlas-tabs,
+  .atlas-cycles {
+    display: flex;
+  }
+
+  .atlas-tab,
+  .atlas-cycle-btn:not(.atlas-settings-btn) {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 6px;
+  }
+
+  .atlas-settings-btn {
+    min-width: 46px;
+    justify-content: center;
+  }
+
+  /* Les onglets priment sur le titre */
+  #stats-window .win-title {
+    display: none;
+  }
+
+  .stats-event-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .stats-chip {
+    flex-shrink: 0;
+  }
+
+  .sum-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .outcome-actions {
+    align-self: stretch;
+  }
+
+  .outcome-actions .hero-play-btn {
+    flex: 1 1 100%;
+  }
+
+  .outcome-actions .outcome-ghost-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 14px;
+  }
+}

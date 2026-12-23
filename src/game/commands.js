@@ -27,7 +27,7 @@ const FIELDS = {
   haltFront: ['waveIds'],
   boat: ['x', 'y', 'targetId', 'ratio'],
   recall: ['unit', 'id'],
-  contingent: ['targetId', 'ratio'],
+  contingent: ['x', 'y', 'targetId', 'ratio'],
   alliance: ['targetId'],
   truce: ['targetId'],
   spy: ['targetId'],
@@ -112,7 +112,8 @@ const APPLY = {
   },
 
   recall: (state, human, c, toast) => ({ ok: recallUnit(state, human, c.unit, c.id, toast) }),
-  contingent: (state, human, c, toast, target) => sendContingent(state, human, target, c.ratio, toast),
+  contingent: (state, human, c, toast, target) => 
+    isAbroad(state, human, c) ? sendContingent(state, human, target, c.ratio, toast, { x: c.x, y: c.y }) : { ok: false },
   alliance: (state, human, c, toast, target) => proposeAlliance(state, human, target, toast),
   truce: (state, human, c, toast, target) => proposeTruce(state, human, target, toast),
   betray: (state, human, c, toast, target) => target && betrayAlliance(state, human, target, toast),

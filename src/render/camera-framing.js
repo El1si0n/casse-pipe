@@ -65,7 +65,8 @@ export function computeLandBounds(mapData) {
 
 export function computeLandFraming(mapW, mapH, viewW, viewH, landBounds, maxZoom) {
   const fitZoom = Math.min((viewW * 0.94) / mapW, (viewH * 0.9) / mapH);
-  const minZoom = Math.max(0.42, fitZoom * 0.72);
+  // Écran plus étroit que la carte (téléphone) : le plancher descend jusqu'à la montrer en entier
+  const minZoom = Math.max(Math.min(0.42, fitZoom * 0.9), fitZoom * 0.72);
 
   if (!landBounds) {
     return { cx: mapW * 0.5, cy: mapH * 0.5, zoom: fitZoom, minZoom };

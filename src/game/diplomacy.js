@@ -39,7 +39,7 @@ export function cancelResidualHostilities(state, entA, entB, toast = null) {
   const refundWaves = (ent, targetId) => {
     for (let i = ent.waves.length - 1; i >= 0; i--) {
       if (ent.waves[i].targetOwnerId === targetId) {
-        ent.troops = Math.min(ent.maxTroops, ent.troops + ent.waves[i].remainingTroops);
+        state.pockets.giveBack(ent, ent.waves[i].pocket, ent.waves[i].remainingTroops);
         ent.waves.splice(i, 1);
       }
     }

@@ -1,14 +1,16 @@
 /**
- * Rôle : Résolution des débarquements amphibies (pertes à l'accostage, tête de pont réduite, 1.35× sur côte ennemie, percée intérieure).
- * Exports : landShip.
- * Dépendances : constants.js, terrain.js, bit-grid.js, min-heap.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, enclaves.js, front-sectors.js, frontiers.js, match-report.js, seasons.js.
+ * Rôle : Résolution des débarquements amphibies (pertes à l'accostage, tête de pont selon l'effectif, 1.35× sur côte ennemie, percée intérieure).
+ * Exports : landShip, beachheadSize.
+ * Dépendances : constants.js, terrain.js, bit-grid.js, det-math.js, min-heap.js, diplomacy-store.js, entity-store.js, assault-cost.js, combat-clash.js, diplomacy-events.js, enclaves.js, front-sectors.js, frontiers.js, match-report.js, seasons.js.
  */
 
 import {
-  BEACHHEAD_MAX_ENEMY, BEACHHEAD_MAX_FREE, DX4, DY4, LANDING_COST_MULT, LANDING_LOSS_ENEMY, LANDING_LOSS_FREE,
+  BEACHHEAD_FULL_ENEMY, BEACHHEAD_FULL_FREE, BEACHHEAD_LIMIT, DX4, DY4,
+  LANDING_COST_MULT, LANDING_LOSS_ENEMY, LANDING_LOSS_FREE,
 } from '../config/constants.js';
 import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { BitGrid } from '../core/bit-grid.js';
+import * as DMath from '../core/det-math.js';
 import { MinHeap } from '../core/min-heap.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, recordIncomingAttack } from '../state/entity-store.js';
@@ -20,6 +22,12 @@ import { assignWaveToSector, getCanonicalSectors } from './front-sectors.js';
 import { buildSharedFrontier, scoreFrontierTile } from './frontiers.js';
 import { recordLanding } from './match-report.js';
 import { seasonalMoveMult } from './seasons.js';
+
+/** Cases prises au plus à l'accostage : racine cubique de l'effectif débarqué, BEACHHEAD_LIMIT dès BEACHHEAD_FULL_ENEMY ou BEACHHEAD_FULL_FREE. */
+export function beachheadSize(troops, onEnemyCoast) {
+  const share = Math.min(1, troops / (onEnemyCoast ? BEACHHEAD_FULL_ENEMY : BEACHHEAD_FULL_FREE));
+  return Math.max(1, Math.round(BEACHHEAD_LIMIT * DMath.pow(share, 1 / 3)));
+}
 
 export function landShip(state, ship, attacker, toast) {
   const { width, height, terrain, landComponent } = state.map;
@@ -41,7 +49,6 @@ export function landShip(state, ship, attacker, toast) {
   if (defender) {
     onHostileAction(state, attacker, defender, 'declare', toast);
   }
-  const maxBeachhead = curOwnerId === 0 ? BEACHHEAD_MAX_FREE : BEACHHEAD_MAX_ENEMY;
   // Débarquement au bord de la banquise : les troupes gagnent la terre par la glace
   const overIce = terrain[landIdx] === TERRAIN.SEA_ICE;
   const offLimits = (tid) => !isPassableTerrain(tid) || (curOwnerId === 0 && tid === TERRAIN.SEA_ICE && !overIce);
@@ -51,6 +58,7 @@ export function landShip(state, ship, attacker, toast) {
   let head = 0;
   // Pertes à l'accostage : la mise à terre sous le feu coûte plus cher que sur une côte libre.
   let remaining = ship.troops * (1 - (curOwnerId === 0 ? LANDING_LOSS_FREE : LANDING_LOSS_ENEMY));
+  const maxBeachhead = beachheadSize(ship.troops, curOwnerId !== 0);
 
   while (head < bfsQueue.length && claimedTiles.length < maxBeachhead && remaining >= 1) {
     const idx = bfsQueue[head++];
@@ -64,17 +72,18 @@ export function landShip(state, ship, attacker, toast) {
     const moveCost = meta.moveCost * seasonalMoveMult(state, idx);
     let tileCost;
     let defenderLoss = 0;
+    const garrison = defender ? state.pockets.garrisonAt(defender, idx) : null;
 
     if (curOwnerId === 0) {
       tileCost = 1.12 * moveCost;
     } else {
-      ({ tileCost, defenderLoss } = assaultTile(state, defender, meta.defense, moveCost, LANDING_COST_MULT));
+      ({ tileCost, defenderLoss } = assaultTile(state, defender, garrison, meta.defense, moveCost, LANDING_COST_MULT));
     }
 
     const landingHeat = defender ? packCombatHeat(computeCombatHeatLevel(ship.troops, maxBeachhead), 6) : 0;
     if (remaining < tileCost) {
       if (defender && remaining > 1) {
-        defender.troops -= repelledAssaultLoss(defender, remaining, meta.defense);
+        garrison.troops -= repelledAssaultLoss(garrison, remaining, meta.defense);
         state.heat.setClash(idx, landingHeat);
         state.markDirtyIndex(idx);
       }
@@ -84,7 +93,7 @@ export function landShip(state, ship, attacker, toast) {
 
     remaining -= tileCost;
     if (defender) {
-      defender.troops = Math.max(0, defender.troops - defenderLoss);
+      garrison.troops = Math.max(0, garrison.troops - defenderLoss);
       recordIncomingAttack(state, defender, attacker, ship.landX, ship.landY);
       state.heat.setClash(idx, landingHeat);
     }

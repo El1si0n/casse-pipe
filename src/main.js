@@ -27,8 +27,10 @@ import { createMatchStart } from './ui/match-start.js';
 import { createMultiplayer } from './ui/multiplayer.js';
 import { createOutcomeScreen } from './ui/outcome-screen.js';
 import { createPopoversController } from './ui/popovers.js';
+import { isCompactScreen } from './ui/screen-mode.js';
 import { initTitleScreen } from './ui/title-screen.js';
 import { createToast } from './ui/toast.js';
+import { createWakeLock } from './ui/wake-lock.js';
 
 const dom = queryDom();
 const app = createAppStore(randomSeedString());
@@ -39,6 +41,7 @@ const engine = new GameEngine();
 const mapService = new MapService({ onWorkerLost: () => Boolean(window.rescueStaleFiles?.()) });
 const matchStart = createMatchStart({ app, engine, renderer, camera });
 const matchLog = createMatchLog(dom.matchLog);
+const wakeLock = createWakeLock();
 const linker = createEntityLinker({ app, camera, engine });
 const dispatches = createDispatchStack(dom.dispatchStack, linker);
 const showToast = createToast({
@@ -363,8 +366,10 @@ function frame(now) {
   if (hudAccum >= 0.12) {
     hudAccum = 0;
     hud.updateHudMetrics();
-    // Les décisions visibles réduisent la place des dépêches (3 cartes au total)
-    dispatches.setCapacity(3 - diplomacyUI.getVisibleCount());
+    // Les décisions visibles réduisent la place des dépêches (3 cartes au total, 2 sur téléphone)
+    dispatches.setCapacity((isCompactScreen() ? 2 : 3) - diplomacyUI.getVisibleCount());
+    // En solo, une partie en pause laisse l'écran s'éteindre
+    wakeLock.keepAwake(engine.state !== 'MENU' && !app.outcomeOpen && (!engine.paused || engine.isMultiplayer));
   }
   if (engine.prepareAhead(PREPARE_BUDGET_MS)) renderer.prepareAhead(engine, PREPARE_BUDGET_MS);
   dispatches.update(dt * 1000, engine.paused || engine.state !== 'PLAYING');

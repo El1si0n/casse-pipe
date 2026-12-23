@@ -6,6 +6,41 @@
 
 export const PATCH_NOTES = Object.freeze([
   {
+    version: '0.10.75',
+    isMajor: true,
+    date: '23 déc. 2026',
+    sections: [
+      {
+        title: 'Téléphone et tablette',
+        items: [
+          'Le jeu se joue au doigt : toucher pour attaquer, appui long pour le menu tactique, pincer pour zoomer.',
+          'Menus et commandes adaptés aux petits écrans, droits ou couchés.',
+        ],
+      },
+      {
+        title: 'Combat',
+        items: [
+          'Encerclement : une région coupée du pays garde sa garnison, recrute et se bat seule jusqu\'à la jonction ou la reddition.',
+          'Un contingent allié peut secourir une région encerclée.',
+          'Aucun front n\'avance de plus de 6 cases par seconde : le surplus élargit l\'assaut.',
+          'Débarquement : plus l\'armée est nombreuse, plus la tête de pont est large.',
+        ],
+      },
+      {
+        title: 'IA',
+        items: [
+          'Calme, Équilibrée et Impitoyable ont chacune leur façon de jouer, toujours sans bonus.',
+        ],
+      },
+      {
+        title: 'À plusieurs',
+        items: [
+          'Noms de joueur jusqu\'à 28 caractères.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.10.60',
     date: '23 déc. 2026',
     sections: [
