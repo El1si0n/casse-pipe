@@ -1,10 +1,11 @@
 /**
- * Rôle : Cycle de vie des contingents (livraison, demi-tour visible, nation disparue, alliance rompue, blocage, rappel).
- * Exports : resolveContingentActors, startContingentReturn, trackContingentStall, findHomeTile, toggleContingentCourse, deliverContingent, deliverHome.
- * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, match-report.js, det-math.js.
+ * Rôle : Cycle de vie des colonnes en route, contingents et expéditions (départ, livraison, demi-tour visible, nation disparue, alliance rompue, blocage, rappel).
+ * Exports : openColumn, describeColumn, resolveContingentActors, startContingentReturn, trackContingentStall, findHomeTile, toggleContingentCourse, deliverContingent, deliverHome.
+ * Dépendances : config/diplomacy.js, config/fog.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, match-report.js, det-math.js.
  */
 
 import { REINFORCE_EFFICIENCY } from '../config/diplomacy.js';
+import { EXPEDITION_RETURN } from '../config/fog.js';
 import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { adjustRelation, areAllied, isDiplomaticNation } from '../state/diplomacy-store.js';
@@ -18,6 +19,32 @@ const STALL_MAX = 3;
 
 function logFor(c, ent, toast, msg) {
   if (toast && ent && ent.isPlayer) toast(msg, { logOnly: true });
+}
+
+/** Met une colonne en route : contingent pour un allié, ou expédition (toId 0, champ scout posé par expeditions.js). */
+export function openColumn(state, { sender, toId, toName, troops, start, dest, path, aim = null }) {
+  const dip = state.diplomacy;
+  const nextPt = path[1] || dest;
+  const dist = Math.max(1, DMath.hypot(nextPt.x - start.x, nextPt.y - start.y));
+  const startTile = state.map.terrain[Math.floor(start.y) * state.map.width + Math.floor(start.x)];
+  const column = {
+    id: dip._nextContingentId++, fromId: sender.id, toId,
+    fromName: sender.name, toName, palette: sender.palette, scout: null,
+    troops, startX: start.x, startY: start.y, x: start.x, y: start.y,
+    aim, targetX: dest.x, targetY: dest.y, path, segIdx: 0,
+    dirX: (nextPt.x - start.x) / dist, dirY: (nextPt.y - start.y) / dist,
+    mode: isWaterTile(startTile) ? 'sea' : 'land',
+    pauseTimer: 0, pauseTotal: 1, gather: 0, phase: 0,
+    replanTimer: 1.6, underFire: 0, firePhase: 0, violatedIds: new Set(),
+  };
+  dip.contingents.push(column);
+  return column;
+}
+
+/** Début de phrase d'un message sur cette colonne, participe accordé : « Contingent vers X perdu », « Expédition perdue ». */
+export function describeColumn(c, participle = '') {
+  const where = c.returning ? ' sur le chemin du retour' : c.scout ? '' : ` vers ${c.toName}`;
+  return `${c.scout ? 'Expédition' : 'Contingent'}${where}${participle ? ` ${participle}${c.scout ? 'e' : ''}` : ''}`;
 }
 
 /** Case de terre possédée par ent la plus proche de (x, y) : point de retour au plus court. */
@@ -66,6 +93,7 @@ export function startContingentReturn(state, c, sender, toast, reason = null) {
   c.returning = true;
   c.recalled = false;
   c.orphan = false;
+  if (c.scout) c.scout.surveyLeft = 0;
   const home = findHomeTile(state, sender, c.x, c.y);
   c.targetX = home.x;
   c.targetY = home.y;
@@ -82,8 +110,10 @@ export function startContingentReturn(state, c, sender, toast, reason = null) {
  */
 export function resolveContingentActors(state, c, toast) {
   const sender = state.getEntity(c.fromId);
-  const receiver = state.getEntity(c.toId);
   const senderOk = isDiplomaticNation(sender);
+  // Une expédition ne va chez personne : elle ne craint que la fin de son propre pays
+  if (c.scout) return senderOk ? { a: sender, b: sender, dest: sender } : null;
+  const receiver = state.getEntity(c.toId);
   const receiverOk = isDiplomaticNation(receiver);
 
   if (c.returning) return senderOk ? { a: sender, b: sender, dest: sender } : null;
@@ -143,9 +173,10 @@ export function toggleContingentCourse(state, c, toast) {
   if (!isDiplomaticNation(sender)) return null;
 
   if (c.returning) {
-    const receiver = state.getEntity(c.toId);
-    if (!c.recalled || !isDiplomaticNation(receiver) || !areAllied(state.diplomacy, c.fromId, c.toId)) return null;
-    const dest = findContingentDestination(state, receiver, c.x, c.y, c.aim);
+    const receiver = c.scout ? sender : state.getEntity(c.toId);
+    if (!c.recalled) return null;
+    if (!c.scout && (!isDiplomaticNation(receiver) || !areAllied(state.diplomacy, c.fromId, c.toId))) return null;
+    const dest = c.scout ? c.scout.goal : findContingentDestination(state, receiver, c.x, c.y, c.aim);
     c.returning = false;
     c.recalled = false;
     c.targetX = dest.x;
@@ -163,6 +194,13 @@ export function toggleContingentCourse(state, c, toast) {
 }
 
 export function deliverHome(c, sender, toast) {
+  if (c.scout) {
+    // Malades, installés au loin, vivres et navires perdus : une part des survivants seulement reprend les armes
+    const back = Math.floor(c.troops * EXPEDITION_RETURN);
+    sender.troops = Math.min(sender.maxTroops, sender.troops + back);
+    logFor(c, sender, toast, `Expédition rentrée · ${formatTroops(back)} hommes reprennent les armes`);
+    return;
+  }
   sender.troops = Math.min(sender.maxTroops, sender.troops + Math.floor(c.troops));
   logFor(c, sender, toast, `Contingent rentré · ${formatTroops(c.troops)}`);
 }

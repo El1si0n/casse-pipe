@@ -1,11 +1,12 @@
 /**
  * Rôle : Devoir d'assistance entre alliés : appel à l'aide d'un allié agressé, suivi de l'aide apportée et rancune envers l'allié resté inactif.
  * Exports : callAllyToDefense, judgeDefenseCalls.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, camps.js, diplomacy.js.
  */
 
 import { DEFENSE_CALL_DURATION, DEFENSE_EXCUSE_CAP, REL_ALLY_ABSENT } from '../config/diplomacy.js';
 import { adjustRelation, areAllied, isDiplomaticNation } from '../state/diplomacy-store.js';
+import { isCampAlly } from './camps.js';
 import { isActivelyAtWar } from './diplomacy.js';
 
 /** L'agression de defender par aggressor engage ally. Une nouvelle offensive prolonge l'appel sans repousser son échéance. */
@@ -23,15 +24,17 @@ export function callAllyToDefense(state, ally, aggressor, defender, toast) {
     known.answered = false;
     return;
   }
+  const sameCamp = isCampAlly(ally, defender);
   calls.set(aggressor.id, {
     defenderId: defender.id,
     expiresAt: now + DEFENSE_CALL_DURATION,
     dueAt: now + DEFENSE_CALL_DURATION,
     answered: false, // l'IA a déjà réagi à cette offensive
     helped: false, // une aide réelle a été vue depuis l'appel
-    judged: false,
+    judged: sameCamp, // un camp ne se brouille pas
   });
-  if (ally.isPlayer && toast) {
+  // Tout un camp en guerre lancerait un appel par front : seul celui d'un autre joueur mérite une dépêche
+  if (ally.isPlayer && toast && (!sameCamp || defender.isHuman)) {
     toast(`${aggressor.name} attaque votre allié ${defender.name}, qui compte sur votre aide`, {
       icon: 'shield',
       tone: 'warning',

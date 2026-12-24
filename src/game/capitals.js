@@ -1,13 +1,16 @@
 /**
  * Rôle : Fondation des capitales des humains (choisie ou au hasard) et ouverture de la partie : aussitôt en solo, une fois tout le monde installé à plusieurs.
  * Exports : isValidSpawnTile, foundCapital, foundCapitalsAtRandom, giveUpCapital, advancePlacement, inspectPlacement.
- * Dépendances : src/config/constants.js, terrain.js, src/state/entity-store.js, start-sites.js, world-setup.js.
+ * Dépendances : src/config/constants.js, terrain.js, src/state/entity-store.js, match-rules.js, camps.js, start-sites.js, vision.js, world-setup.js.
  */
 
 import { DX4, DY4, PLACEMENT_SECONDS, TICK_STEP } from '../config/constants.js';
 import { isPassableTerrain } from '../config/terrain.js';
 import { recomputeEntityStats, wipeEntityTiles } from '../state/entity-store.js';
+import { hidesStartMap } from '../state/match-rules.js';
+import { isCampAlly } from './camps.js';
 import { pickPlayerSite } from './start-sites.js';
+import { updateVision } from './vision.js';
 import { makeShuffle, seedCluster } from './world-setup.js';
 
 const PLACEMENT_TICKS = Math.round(PLACEMENT_SECONDS / TICK_STEP);
@@ -56,7 +59,8 @@ export function foundCapital(state, human, tx, ty, toast) {
   if (!isPassableTerrain(terrain[startIdx])) return refuse('Choisissez une terre praticable pour établir votre capitale');
   if (state.ownerGrid[startIdx] !== 0) {
     const occupant = state.getEntity(state.ownerGrid[startIdx]);
-    return refuse(`Territoire déjà occupé par ${occupant ? occupant.name : 'une faction'}`);
+    // Dans le brouillard ou sur la vieille carte, on sait que la place est prise, pas par qui
+    return refuse(state.rules.fog || hidesStartMap(state.rules) ? 'Des gens vivent déjà ici' : `Territoire déjà occupé par ${occupant ? occupant.name : 'une faction'}`);
   }
 
   const claimed = seedCluster(state, human, tx, ty, 135);
@@ -71,6 +75,7 @@ export function foundCapital(state, human, tx, ty, toast) {
   state.updateLeader();
   state.territoryDirty = true;
   openWhenSettled(state, toast);
+  if (human.isPlayer) updateVision(state);
   return true;
 }
 
@@ -84,6 +89,14 @@ export function giveUpCapital(state, human, toast) {
   openWhenSettled(state, toast);
 }
 
+// Joueurs d'abord, puis nations : quelques noms, et le nombre des autres
+function campMates(state) {
+  const mates = state.entities.filter((e) => e.alive && isCampAlly(e, state.player) && !e.isPlayer).map((e) => e.name);
+  if (mates.length === 0) return 'vous seul';
+  const shown = mates.slice(0, 3).join(', ');
+  return mates.length > 3 ? `${shown} et ${mates.length - 3} autre${mates.length > 4 ? 's' : ''}` : shown;
+}
+
 function openMatch(state, toast) {
   state.state = 'PLAYING';
   state.elapsedSeconds = 0;
@@ -91,6 +104,7 @@ function openMatch(state, toast) {
   state.endReason = null;
   state.outcomeDismissed = false;
   if (toast) toast('Capitale fondée', { logOnly: true });
+  if (toast && state.player.camp > 0) toast(`Votre camp : ${campMates(state)}`, { icon: 'alliance', tone: 'success' });
 }
 
 /** Installe au hasard les humains encore sans capitale, dans l'ordre de la table ; false si l'un d'eux n'a trouvé aucun site. */

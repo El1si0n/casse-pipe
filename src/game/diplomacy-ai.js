@@ -1,7 +1,7 @@
 /**
  * Rôle : Décisions diplomatiques de l'IA (dissuasion alliée, défense mutuelle, renforts, alliances et trêves par émissaire, trahisons).
  * Exports : computeAlliedDeterrence, getDiplomacyThresholdShift, tryAIAllyDefense, tryAITruceRequest, runAIDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, intel.js, orders.js, ships.js, det-math.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, contacts.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, intel.js, orders.js, ships.js, det-math.js.
  */
 
 import {
@@ -23,6 +23,7 @@ import {
   isDiplomaticNation,
   isTraitor,
 } from '../state/diplomacy-store.js';
+import { hasMet } from './contacts.js';
 import { countActiveContingents, inspectReinforceTarget, sendContingent } from './diplomacy-aid.js';
 import {
   betrayAlliance,
@@ -37,6 +38,8 @@ import { launchEntityAttack } from './orders.js';
 import { canLaunchShip, launchNavalInvasion } from './ships.js';
 
 export function computeAlliedDeterrence(state, attacker, target, scanNeighbors) {
+  // Entre camps, la guerre est déjà générale : attaquer l'un n'attire pas l'autre
+  if (attacker.camp > 0 && target.camp > 0) return 0;
   const dip = state.diplomacy;
   const allyIds = getAllyIds(dip, target.id);
   if (allyIds.length === 0) return 0;
@@ -46,7 +49,7 @@ export function computeAlliedDeterrence(state, attacker, target, scanNeighbors) 
     const allyId = allyIds[i];
     if (allyId === attacker.id) continue;
     const ally = state.getEntity(allyId);
-    if (!isDiplomaticNation(ally)) continue;
+    if (!isDiplomaticNation(ally) || !hasMet(state, attacker, ally)) continue;
     if (scanNeighbors.has(allyId)) {
       extraTroops += knownTroops(state, attacker, ally) * 0.36;
     } else if (DMath.hypot(ally.labelX - attacker.labelX, ally.labelY - attacker.labelY) < 120) {
@@ -230,7 +233,13 @@ export function runAIDiplomacy(state, nation, scan, toast) {
   const now = state.elapsedSeconds;
   if (now < 30) return;
   // Une trêve reste possible en duel final, contrairement aux alliances
-  if (tryAITruceRequest(state, nation) || !state.rules.alliances || countAliveNations(state) <= 2) return;
+  if (tryAITruceRequest(state, nation)) return;
+  if (nation.camp > 0) {
+    // Membre d'un camp : ses alliés sont donnés, il ne reste qu'à les secourir
+    tryAIReinforceAlly(state, nation, toast);
+    return;
+  }
+  if (!state.rules.alliances || countAliveNations(state) <= 2) return;
   const dip = state.diplomacy;
 
   if (tryAIReinforceAlly(state, nation, toast)) return;
@@ -268,8 +277,8 @@ export function runAIDiplomacy(state, nation, scan, toast) {
   let bestScore = 14;
   for (let i = 0; i < state.entities.length; i++) {
     const other = state.entities[i];
-    if (!isDiplomaticNation(other) || other.id === nation.id) continue;
-    if (areAllied(dip, nation.id, other.id) || isActivelyAtWar(nation, other)) continue;
+    if (!isDiplomaticNation(other) || other.id === nation.id || other.camp > 0) continue;
+    if (!hasMet(state, nation, other) || areAllied(dip, nation.id, other.id) || isActivelyAtWar(nation, other)) continue;
     if (hasPendingEmissary(dip, nation.id, other.id, 'alliance')) continue;
     if (getAllyCount(dip, other.id) >= state.rules.alliesMax || isTraitor(dip, other.id, now)) continue;
     if ((dip.cooldowns.get(dirKey(nation.id, other.id)) || 0) > now) continue;

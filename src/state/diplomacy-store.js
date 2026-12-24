@@ -1,10 +1,11 @@
 /**
- * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, bilans de guerre, traîtres, offres, dilemmes, contingents, émissaires et renseignement).
+ * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, bilans de guerre, traîtres, offres, dilemmes, contingents et expéditions, émissaires, renseignement et rencontres).
  * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, hasPendingEmissary, findEmissary, getWarLedger, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
- * Dépendances : src/config/diplomacy.js, intel-store.js.
+ * Dépendances : src/config/diplomacy.js, contact-store.js, intel-store.js.
  */
 
 import { RELATION_MAX, RELATION_MIN } from '../config/diplomacy.js';
+import { ContactStore } from './contact-store.js';
 import { clearEntityIntel, createIntelState } from './intel-store.js';
 
 export function createDiplomacyState() {
@@ -20,9 +21,10 @@ export function createDiplomacyState() {
     defenseCalls: new Map(),
     aidCooldowns: new Map(),
     playerBetrayers: new Map(), // affichage : ceux qui ont trahi le joueur de cet écran
-    contingents: [],
+    contingents: [], // et les expéditions (champ scout)
     emissaries: [], // dont les espions (kind 'spy')
     intel: createIntelState(),
+    contacts: new ContactStore(), // brouillard de guerre (game/contacts.js)
     offers: [],
     dilemmas: [],
     _nextOfferId: 1,
@@ -197,12 +199,13 @@ export function canAttackEntity(state, attackerId, targetId) {
   const dip = state.diplomacy;
   if (!dip) return { ok: true };
 
-  if (areAllied(dip, attackerId, targetId)) {
+  const alliance = getAlliance(dip, attackerId, targetId);
+  if (alliance) {
     return {
       ok: false,
       blockedBy: 'ally',
       shortReason: 'Allié',
-      reason: 'Impossible d’attaquer un allié (clic droit pour trahir)',
+      reason: alliance.isCamp ? 'Impossible d’attaquer son propre camp' : 'Impossible d’attaquer un allié (clic droit pour trahir)',
     };
   }
 

@@ -11,6 +11,8 @@
   --surface-glass: rgba(16, 17, 22, 0.78);
   --surface-glass-strong: rgba(18, 19, 24, 0.88);
   --surface-elevated: #181920;
+  /* Texte posé sur les nuages du brouillard (journal, message du curseur) : le plus léger qui reste lisible */
+  --surface-on-clouds: rgba(16, 20, 28, 0.55);
   --surface-control: rgba(255, 255, 255, 0.05);
   --surface-hover: rgba(255, 255, 255, 0.08);
   --surface-active: rgba(255, 255, 255, 0.12);

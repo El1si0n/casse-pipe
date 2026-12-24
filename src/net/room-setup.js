@@ -5,7 +5,7 @@
  */
 
 import { ARCHETYPE_ORDER, DIFF_ORDER, SIZE_ORDER } from '../config/constants.js';
-import { PLAYER_NAME_MAX, SEED_MAX } from '../config/network.js';
+import { MAX_PLAYERS, PLAYER_NAME_MAX, SEED_MAX } from '../config/network.js';
 import { normalizeRules, pickMapRules } from '../state/match-rules.js';
 
 const admit = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
@@ -19,6 +19,8 @@ export function cleanSetup(source) {
     size: admit(from.size, SIZE_ORDER, 'standard'),
     difficulty: admit(from.difficulty, DIFF_ORDER, 'normal'),
     rules: normalizeRules(from.rules),
+    // Camp voulu pour chaque place du salon, dans l'ordre des joueurs (vide : à tour de rôle)
+    sides: Array.isArray(from.sides) ? from.sides.slice(0, MAX_PLAYERS).map((side) => (Number.isInteger(side) && side >= 0 ? side % 12 : 0)) : [],
   };
 }
 

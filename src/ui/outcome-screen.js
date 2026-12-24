@@ -31,6 +31,7 @@ function snapshotReport(r) {
 function describeCause(report, isWin) {
   if (report.endReason === 'rival') return `${report.leaderName} contrôle ${Math.floor(report.leaderPct)}% des terres · `;
   if (report.endReason === 'surrender') return 'Abandon · ';
+  if (isWin && report.campPct !== null) return `Votre camp l’emporte avec ${Math.floor(report.campPct)}% des terres · `;
   if (report.endReason !== 'time') return '';
   return isWin ? 'Temps écoulé · ' : `Temps écoulé, ${report.leaderName} en tête · `;
 }

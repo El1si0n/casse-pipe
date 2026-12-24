@@ -117,7 +117,10 @@ input {
   }
 
   .lobby-input,
-  .lobby-btn {
+  .lobby-btn,
+  .mode-input,
+  .mode-save-btn,
+  .mode-remove {
     height: 42px;
   }
 
@@ -214,7 +217,7 @@ input {
 
   .apple-slider {
     height: 30px;
-    background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)) center / 100% 4px no-repeat;
+    background: linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14)) center / 100% 4px no-repeat;
   }
 
   .apple-slider::-webkit-slider-thumb {

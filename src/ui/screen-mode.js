@@ -1,5 +1,5 @@
 /**
- * Rôle : Nature de l'écran et du pointeur : petit écran (mêmes seuils que styles/hud-compact.css et styles/menu-compact.css), appareil tactile, marges imposées par l'encoche et la barre du système.
+ * Rôle : Nature de l'écran et du pointeur : petit écran (mêmes seuils que styles/menu-compact.css, hud-compact.css et overlays-compact.css), appareil tactile, marges imposées par l'encoche et la barre du système.
  * Exports : isCompactScreen, isTouchDevice, isTouch, safeInsets.
  * Dépendances : aucune (DOM navigateur, variables --safe-* de styles/tokens.css).
  */

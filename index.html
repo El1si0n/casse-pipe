@@ -8,6 +8,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0e1015" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Casse-Pipe" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Casse-Pipe</title>
     <link rel="icon" type="image/png" sizes="192x192" href="favicon.png" />
     <link rel="icon" href="favicon.ico" sizes="any" />
@@ -35,11 +39,14 @@
     <link rel="stylesheet" href="styles/outcome.css" />
     <link rel="stylesheet" href="styles/window.css" />
     <link rel="stylesheet" href="styles/match-settings.css" />
+    <link rel="stylesheet" href="styles/game-modes.css" />
+    <link rel="stylesheet" href="styles/mode-tiles.css" />
     <link rel="stylesheet" href="styles/stats-chart.css" />
     <link rel="stylesheet" href="styles/stats-summary.css" />
     <link rel="stylesheet" href="styles/touch.css" />
     <link rel="stylesheet" href="styles/menu-compact.css" />
     <link rel="stylesheet" href="styles/hud-compact.css" />
+    <link rel="stylesheet" href="styles/overlays-compact.css" />
   </head>
   <body>
     <canvas id="map-canvas" aria-label="Carte stratégique interactive"></canvas>
@@ -49,7 +56,7 @@
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
         <div class="title-version-wrap">
-          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.75</button>
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.95</button>
         </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
@@ -449,6 +456,7 @@
           </span>
           <span id="ctx-betray-meta" class="ctx-item-meta tabular"></span>
         </button>
+        <div id="ctx-explore" class="ctx-explore is-hidden"></div>
         <div id="ctx-dip-sep" class="ctx-menu-sep is-hidden" aria-hidden="true"></div>
         <button id="btn-ctx-boat" type="button" class="ctx-menu-item" role="menuitem">
           <span class="ctx-item-left">

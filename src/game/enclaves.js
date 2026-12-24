@@ -1,23 +1,50 @@
 /**
- * Rôle : Absorption d'enclaves intérieures mal défendues, éliminations et fin de partie (part des terres, dernière faction, limite de temps).
- * Exports : handleElimination, captureAdjacentEnclaves, endMatch, checkMatchOutcome.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, match-report.js.
+ * Rôle : Absorption d'enclaves intérieures mal défendues et éliminations (dont pays réduits à quelques cases).
+ * Exports : handleElimination, dissolveRemnants, captureAdjacentEnclaves.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, camps.js, match-report.js.
  */
 
 import {
-  CORE_SURRENDER_BASE, DX4, DY4, MAX_INLAND_ENCLAVE, POCKET_MIN_TILES, SIEGE_SURRENDER_PER_TILE,
+  CORE_SURRENDER_BASE, DX4, DY4, MAX_INLAND_ENCLAVE, MIN_ATTACK_TROOPS, MIN_STATE_TILES, POCKET_MIN_TILES, SIEGE_SURRENDER_PER_TILE,
 } from '../config/constants.js';
 import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { canAttackEntity, clearEntityDiplomacy } from '../state/diplomacy-store.js';
-import { assignTile } from '../state/entity-store.js';
+import { assignTile, releaseTile } from '../state/entity-store.js';
+import { isSideAlive } from './camps.js';
 import { recordElimination } from './match-report.js';
 
 // Part des terres d'une faction à partir de laquelle la zone fermée est son cœur, défendu par toute son armée
 const STRONGHOLD_SHARE = 0.5;
 
+// Cases examinées en tête de file d'une offensive pour savoir d'où elle part
+const WAVE_SAMPLE = 48;
+
+// Hommes de def à l'assaut depuis la zone fermée (cases marquées stamp) : l'encerclement vient de se refermer sur eux
+function countSallies(state, def, stamp) {
+  const { width } = state.map;
+  const visit = state._enclaveVisit;
+  let troops = 0;
+  for (const wave of def.waves) {
+    if (wave.targetOwnerId === 0) continue;
+    let inside = 0;
+    let outside = 0;
+    const { items } = wave.heap;
+    for (let i = 0; i < items.length && i < WAVE_SAMPLE; i++) {
+      for (let d = 0; d < 4; d++) {
+        const nIdx = items[i].idx + DX4[d] + DY4[d] * width;
+        if (state.ownerGrid[nIdx] !== def.id) continue;
+        if (visit[nIdx] === stamp) inside++;
+        else outside++;
+      }
+    }
+    if (inside > outside) troops += wave.remainingTroops;
+  }
+  return troops;
+}
+
 // Une garnison peut-elle tenir la zone fermée ? Le cœur d'une faction se prend alors case par case, un morceau coupé subit
-// un siège (siege.js) ; les miettes et les zones presque vides tombent d'un coup
-function sheltersGarrison(state, tiles, count, attackerId) {
+// un siège (siege.js) ; les miettes et les zones presque vides tombent d'un coup, sauf si une armée s'y bat encore
+function sheltersGarrison(state, tiles, count, attackerId, stamp) {
   const held = new Map();
   const sample = new Map();
   for (let i = 0; i < count; i++) {
@@ -29,6 +56,8 @@ function sheltersGarrison(state, tiles, count, attackerId) {
   for (const [id, n] of held) {
     const def = state.getEntity(id);
     if (!def || !def.alive) continue;
+    const sallies = def.waves.length > 0 ? countSallies(state, def, stamp) : 0;
+    if (sallies > n * SIEGE_SURRENDER_PER_TILE && sallies >= MIN_ATTACK_TROOPS) return true;
     if (n >= def.tileCount * STRONGHOLD_SHARE) {
       if (def.troops > CORE_SURRENDER_BASE + def.tileCount * SIEGE_SURRENDER_PER_TILE) return true;
     } else if (n >= POCKET_MIN_TILES) {
@@ -74,10 +103,54 @@ export function handleElimination(state, defender, attacker, encircled = false, 
     const verb = encircled ? `encerclé${e} et annexé${e}` : defender.type === 'bot' ? 'annexée' : `vaincu${e}`;
     toast(`${defender.name} ${verb}`, { icon: 'conquest', tone: 'success' });
   } else if (defender.isPlayer) {
-    toast(`Votre empire a été conquis par ${attacker.name}`, { icon: 'danger', tone: 'danger' });
+    const isCampFighting = defender.camp > 0 && isSideAlive(state, defender);
+    toast(`Votre empire a été conquis par ${attacker.name}${isCampFighting ? ', votre camp se bat encore' : ''}`, { icon: 'danger', tone: 'danger' });
   } else if (defender.type !== 'bot') {
-    toast(`${attacker.name} a vaincu ${defender.name}`, { logOnly: true, scope: 'world' });
+    toast(`${attacker.name} a vaincu ${defender.name}`, { logOnly: true, scope: 'world', about: [attacker, defender] });
   }
+}
+
+// Dernières cases d'un pays trop petit : annexées par taker, ou rendues à la nature s'il n'y a personne
+function yieldLastTiles(state, ent, taker) {
+  const { width, height, terrain } = state.map;
+  const maxX = Math.min(width - 1, ent.maxX);
+  const maxY = Math.min(height - 1, ent.maxY);
+  for (let y = Math.max(0, ent.minY); y <= maxY && ent.tileCount > 0; y++) {
+    for (let x = Math.max(0, ent.minX); x <= maxX; x++) {
+      const idx = y * width + x;
+      if (state.ownerGrid[idx] !== ent.id) continue;
+      if (taker) {
+        assignTile(state, idx, x, y, taker);
+        state.clashGrid[idx] = 0;
+        state.heat.setFront(idx, 255);
+      } else {
+        releaseTile(state, idx, x, y);
+        // Seule la banquise occupée compte dans les parts de terres
+        if (terrain[idx] === TERRAIN.SEA_ICE) state.map.totalPassableLand--;
+      }
+    }
+  }
+}
+
+/** Fait disparaître les pays réduits à moins de MIN_STATE_TILES cases ; true si l'un d'eux est tombé. */
+export function dissolveRemnants(state, toast) {
+  let dissolved = false;
+  for (const ent of state.entities) {
+    if (!ent.alive || ent.tileCount >= MIN_STATE_TILES) continue;
+    dissolved = true;
+    const thawed = ent.lostToId === 0;
+    const lastTaker = state.getEntity(ent.lostToId);
+    const taker = lastTaker && lastTaker.alive ? lastTaker : null;
+    yieldLastTiles(state, ent, taker);
+    handleElimination(state, ent, taker, false, taker ? toast : null);
+    if (taker || !toast) continue;
+    if (ent.isPlayer) {
+      toast(thawed ? 'Vos dernières terres ont sombré avec la banquise' : 'Votre empire a disparu', { icon: 'danger', tone: 'danger' });
+    } else if (ent.type !== 'bot') {
+      toast(`${ent.name} a disparu${thawed ? ' avec la banquise' : ''}`, { logOnly: true, scope: 'world', about: [ent] });
+    }
+  }
+  return dissolved;
 }
 
 export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
@@ -165,7 +238,7 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
       if (escaped) break;
     }
 
-    if (!escaped && tail > 0 && !sheltersGarrison(state, queue, tail, attacker.id)) {
+    if (!escaped && tail > 0 && !sheltersGarrison(state, queue, tail, attacker.id, stamp)) {
       const affectedDefenders = new Set();
       for (let i = 0; i < tail; i++) {
         const pIdx = queue[i];
@@ -185,39 +258,5 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
         }
       }
     }
-  }
-}
-
-/** Verdict du joueur de cet écran. reason : 'time' (temps écoulé), 'rival' (seuil atteint par une autre faction), 'surrender' (abandon) ou null. */
-export function endMatch(state, outcome, onOutcome, reason = null) {
-  state.matchOutcome = outcome;
-  state.endReason = reason;
-  if (onOutcome) onOutcome(outcome);
-}
-
-// Verdict pour le joueur de cet écran seulement : la simulation n'en tient pas compte et continue pour les autres humains.
-// Part des terres et dernière faction ne changent qu'avec les tuiles (tilesChanged) ; le chrono se lit à chaque tick
-export function checkMatchOutcome(state, tilesChanged, onOutcome) {
-  if (state.matchOutcome !== null || state.outcomeDismissed) return;
-  const { victoryShare, timeLimit } = state.rules;
-  const timeUp = timeLimit !== 'none' && state.elapsedSeconds >= timeLimit * 60;
-  if (!tilesChanged && !timeUp) return;
-
-  if (!state.player.alive) {
-    endMatch(state, 'defeat', onOutcome);
-    return;
-  }
-
-  const land = state.map.totalPassableLand;
-  const holdsShare = (ent) => victoryShare !== 'last' && land > 0 && ent.tileCount / land >= victoryShare;
-  const leader = state.getEntity(state.leaderId);
-  const aliveOthers = state.entities.filter((e) => e.alive && !e.isPlayer).length;
-
-  if (holdsShare(state.player) || aliveOthers === 0) {
-    endMatch(state, 'victory', onOutcome);
-  } else if (leader && holdsShare(leader)) {
-    endMatch(state, 'defeat', onOutcome, 'rival');
-  } else if (timeUp) {
-    endMatch(state, state.leaderId === state.player.id ? 'victory' : 'defeat', onOutcome, 'time');
   }
 }

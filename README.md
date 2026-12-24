@@ -8,7 +8,7 @@
 Un monde généré avec sa géologie, son climat et ses saisons. Des nations qui négocient, trahissent et s'épuisent.
 
 [![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://cassepipe.elision.dev/)
-![Version](https://img.shields.io/badge/version-0.10.75-f5f5f7?style=for-the-badge&labelColor=090c11)
+![Version](https://img.shields.io/badge/version-0.10.95-f5f5f7?style=for-the-badge&labelColor=090c11)
 ![Stack](https://img.shields.io/badge/Vanilla%20JS-sans%20build-f5f5f7?style=for-the-badge&labelColor=090c11)
 
 ![Une partie en cours : votre pays en bleu, un allié à l'est, une guerre à l'ouest](docs/images/partie.jpg)
@@ -60,7 +60,7 @@ Le principe est le même : une capitale, un curseur de troupes, des voisins. Le 
 4. **Gardez votre armée à moitié pleine**, c'est là qu'elle recrute le plus vite.
 5. **Clic droit sur un voisin** pour proposer une alliance avant qu'il ne choisisse sa cible.
 
-Toutes les nations commencent comme vous, avec 135 cases et 1 000 troupes. Les tribus sont plus petites.
+Toutes les nations commencent comme vous, avec 135 cases et 1 000 troupes. Les tribus sont plus petites. Réduit à moins de 5 cases, un pays disparaît : son dernier assaillant annexe ce qu'il en reste.
 
 ---
 
@@ -90,6 +90,7 @@ Un clic envoie une vague qui avance case par case. Trois choses fixent le prix d
 | Situation | Ce qui se passe |
 | :--- | :--- |
 | **Deux vagues se heurtent** | si celle d'en face atteint 72 % de la vôtre, vous n'avancez plus : les armées s'usent, la plus nombreuse et la mieux placée perd moins |
+| **Deux vagues se croisent** | à moins de 34 cases l'une de l'autre, elles se heurtent aussi : la plus forte passe, l'autre est retenue |
 | **Attaque écrasante** | aucun front ne dépasse 6 cases par seconde : le surplus élargit l'assaut, il ne l'accélère pas |
 | **Vous annulez** | une expansion rend tout, une offensive rend 75 % des troupes restantes |
 | **Vous achevez une nation** | une partie de son armée rejoint la vôtre, jusqu'à 14 % de votre plafond |
@@ -108,7 +109,8 @@ La manœuvre la plus rentable du jeu.
 
 - **Quand ?** La poche est attaquée et sans issue : ni terre libre, ni eau navigable, ni allié, ni trêve. Elle fait au plus un quart du pays, ou 260 cases.
 - **La poche se bat seule** : elle garde sa part des troupes, recrute sur ses terres et peut attaquer pour percer.
-- **Reddition** à 1,2 troupe par case, au profit de l'assiégeant qui l'entoure le plus. Sous 40 cases, ou presque vide, elle tombe aussitôt si un seul ennemi la ferme.
+- **Reddition** à 1,2 troupe par case, hommes à l'assaut compris, au profit de l'assiégeant qui l'entoure le plus. Sous 40 cases, ou presque vide, elle tombe aussitôt si un seul ennemi la ferme.
+- **Une poche qui gagne ne se rend pas** : tant qu'une de ses offensives a l'avantage, il faut la prendre case par case. Une armée enfermée reste une armée.
 - **Vous êtes encerclé ?** Rétablissez le contact, ou demandez à un allié d'y envoyer un contingent.
 
 > [!TIP]
@@ -319,6 +321,10 @@ En Calme, toutes attendent d'être au moins à 60 %. Chaque nation a aussi son c
 | **Voisin affaibli** | ne le remarque pas | en profite parfois | le vise |
 | **Défense** | riposte partielle | répond à la plus forte attaque | répond sur deux fronts |
 | **Réserve** | aucune | aucune | garde toujours 30 % au pays |
+| **Surveille ses flancs** | rarement | une fois sur deux | souvent |
+| **Bat en retraite** | tard, ou jamais | quand le combat est perdu | assez tôt |
+| **Secourt une région coupée** | y pense tard | y pense assez vite | y pense vite |
+| **Envoie ses renforts au mauvais endroit** | 50 % | 38 % | 22 % |
 | **Se trompe sur le terrain** | 13 % | 7 % | 3 % |
 | **Se trompe sur vos forces** | −5 à +25 % | ±12 % | ±3 % |
 
@@ -352,6 +358,46 @@ Un renseignement reste net 20 secondes et ne vaut plus rien après 90. **Votre a
 
 ---
 
+## Brouillard de guerre
+
+*Option « Brouillard », désactivée par défaut.*
+
+Dès le menu et jusqu'au choix de votre capitale, le monde n'apparaît que sur une vieille carte, réduite au contour des terres : le mode passe le réglage **Carte de départ** sur Contour, que vous pouvez aussi choisir sans brouillard. Activer le mode tire une nouvelle carte, pour que personne ne la connaisse d'avance. Ensuite, un nuage couvre tout ce que vous n'avez jamais vu.
+
+| La carte est… | Vous y voyez |
+| :--- | :--- |
+| **en vue** : autour de vos frontières, de celles de vos alliés et de vos unités en route | tout, en direct |
+| **explorée**, mais hors de vue | le relief, et les pays tels que vous les avez vus la dernière fois, sans leurs effectifs |
+| **inconnue** | rien |
+
+Le classement et le journal ne parlent que des nations rencontrées. Pour proposer une alliance ou envoyer un espion, il faut connaître le pays. Les nations de l'IA suivent la même règle : elles ne traitent qu'avec celles qu'elles ont rencontrées et envoient elles aussi des expéditions. La carte entière se dévoile à la fin de la partie.
+
+**Les expéditions** partent d'un clic droit (ou d'un appui long) hors de votre vue, par terre ou par mer. Elles dégagent le nuage sur leur route, relèvent les environs du but pendant 6 secondes, puis rentrent.
+
+| Taille | Hommes engagés |
+| :--- | :---: |
+| Petite expédition | 9 % de vos troupes, au moins 150 |
+| Expédition | 18 %, au moins 300 |
+| Grande expédition | 36 %, au moins 600 |
+
+**La portée grandit avec les hommes engagés** : 4 cases de plus par centaine d'hommes, au-delà de la vue de votre pays (22 cases par défaut). Au début, vous n'explorez que vos environs ; la carte s'ouvre à mesure que votre armée grossit.
+
+| Hommes engagés | 150 | 600 | 1 000 | 3 000 | 10 000 | 25 000 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Portée depuis vos frontières | 28 cases | 46 cases | 62 cases | 142 cases | 422 cases | 1 022 cases |
+
+L'étendue découverte autour du but dépend aussi du nombre d'hommes, mais chaque case de plus coûte plus cher que la précédente : 12 cases de rayon en plus demandent à peu près trois fois plus d'hommes. Les pertes en route la réduisent d'autant. Au survol d'une taille, la zone s'affiche sur la carte.
+
+| Hommes arrivés au but | 500 | 1 000 | 2 000 | 4 000 | 10 000 | 30 000 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Rayon découvert autour du but | 17 cases | 22 cases | 27 cases | 34 cases | 44 cases | 56 cases |
+
+En chemin, l'expédition voit un peu moins de la moitié de ce rayon, et jamais moins de 11 cases.
+
+C'est cher : **la moitié seulement des survivants reprend les armes au retour**. En route, une expédition peut être attaquée dans les pays qu'elle traverse, tribus comprises, et subit l'usure du terrain, les tempêtes et les naufrages. Deux au plus voyagent en même temps, et un clic sur l'une d'elles la rappelle. Le réglage **Expéditions** multiplie ces effectifs par 0,6 ou 1,5, ou les interdit.
+
+---
+
 ## Jouer à plusieurs
 
 <img src="docs/images/salon.jpg" alt="La fenêtre du salon sur l'écran titre" width="620">
@@ -379,7 +425,7 @@ Courbes de territoire et de troupes, frise des alliances et des guerres, bilan d
 | Action | Souris et clavier | Tactile |
 | :--- | :--- | :--- |
 | Attaquer, s'étendre, arrêter l'expansion | `Clic gauche` | Toucher |
-| Menu tactique : bateau, alliance, trêve, espion, contingent, trahir | `Clic droit` | Appui long |
+| Menu tactique : bateau, alliance, trêve, espion, contingent, trahir, expédition | `Clic droit` | Appui long |
 | Rappeler une unité, ou la relancer | `Clic gauche` dessus | Toucher dessus |
 | Arrêter une offensive | Appui long sur la pastille du front | Appui long sur la pastille |
 | Se déplacer, zoomer | Glisser, `Z Q S D` ou `Flèches`, `Molette` | Glisser, pincer |
@@ -392,13 +438,28 @@ Courbes de territoire et de troupes, frise des alliances et des guerres, bilan d
 
 ![Le jeu sur téléphone](docs/images/mobile.jpg)
 
+Sur téléphone, le journal s'efface après quelques secondes sans nouvelle et se relit en pause. Pour jouer sans les barres du navigateur, ajoutez le site à l'écran d'accueil depuis le menu de partage.
+
 ---
 
 ## Paramètres de partie
 
 <img src="docs/images/parametres.jpg" alt="La fenêtre des paramètres, onglet Monde" width="620">
 
-Le bouton à curseurs de l'écran titre ouvre 28 réglages. Quelques idées selon l'envie :
+Le bouton à curseurs de l'écran titre ouvre 34 réglages, et un onglet **Modes** pour aller plus vite :
+
+| Mode | Ce qu'il change |
+| :--- | :--- |
+| **Effectifs estimés** | les armées étrangères se devinent, espions et émissaires les précisent |
+| **Rivaux** | seul, une unique nation contre vous parmi les tribus ; à plusieurs, les joueurs entre eux et des tribus. Pas d'alliances, le dernier debout l'emporte |
+| **Brouillard de guerre** | un nuage cache la carte, vos expéditions la découvrent |
+| **Coalition** | deux camps de même taille, alliés jusqu'au bout : ni trahison ni changement de camp, et la victoire se partage |
+
+Les modes se cumulent et chaque réglage reste modifiable ensuite. **Vos modes** enregistre l'ensemble des réglages sous le nom de votre choix, avec une description si vous le voulez, sur votre appareil (12 au maximum). Taille de carte, géographie et niveau d'IA se choisissent à part, dans la barre du bas.
+
+**En coalition**, les terres de tout le camp comptent pour la victoire, et un pays conquis n'a pas perdu tant que son camp se bat. Il faut atteindre la part demandée ou éliminer toutes les nations d'en face, tribus non comprises. À plusieurs, l'hôte change le camp d'un joueur en cliquant sur son étiquette dans le salon ; les nations complètent les camps. Le réglage **Camps** permet aussi 3 ou 4 camps, ou d'allier tous les joueurs contre des nations indépendantes.
+
+Quelques idées selon l'envie :
 
 | Envie | Réglages |
 | :--- | :--- |
@@ -416,13 +477,15 @@ Le bouton à curseurs de l'écran titre ouvre 28 réglages. Quelques idées selo
 | Factions | Valeurs |
 | :--- | :--- |
 | Nations | **auto**, ou 0 à 40 |
+| Joueurs supplémentaires | **en plus des nations**, à leur place (toujours à leur place si les nations sont en auto) |
 | Tribus | **auto**, ou 0 à 150 |
 | Vigueur des tribus | passives, **normales**, féroces (elles attaquent aussi les nations) |
 | Espacement des départs | serré, **normal**, large |
 | Agressivité de l'IA | faible, **selon le niveau**, forte |
 | Tempérament dominant | **varié**, prudent, impulsif, expansionniste |
 | Niveaux mélangés | **non**, oui (le niveau de chaque nation reste caché) |
-| Alliances | non, **oui** |
+| Camps | **aucun**, joueurs alliés, 2, 3, 4 |
+| Alliances | non, **oui** (hors des camps) |
 | Alliés maximum | 1, **2**, 3, 4 |
 | Durée d'une alliance | 90 s, **150 s**, 300 s, illimitée |
 | Poids d'une trahison | léger (30 s), **normal** (60 s), lourd (120 s) |
@@ -444,10 +507,14 @@ Le bouton à curseurs de l'écran titre ouvre 28 réglages. Quelques idées selo
 | Règles | Valeurs |
 | :--- | :--- |
 | Effectifs étrangers | **exacts**, estimés |
+| Brouillard | **non**, oui |
+| Portée de la vue | courte (14 cases), **normale** (22), longue (36) |
+| Expéditions | interdites, abordables (×0,6), **coûteuses**, ruineuses (×1,5) |
 | Capitale | **choisie**, au hasard |
+| Carte de départ | **complète**, contour (ni relief ni pays, du menu à la pose de la capitale) |
 | Troupes de départ | 500, **1 000**, 1 500, 2 000 |
 | Croissance des troupes | ×0,75, **×1**, ×1,5, ×2 |
-| Victoire | 50, 60, 75, **90 %** des terres, ou dernière faction |
+| Victoire | 50, 60, 75, **90 %** des terres, dernière faction, ou dernière nation (les tribus ne comptent pas) |
 | Limite de temps | **aucune**, 5, 15, 30, 45 min : la plus grande faction l'emporte |
 
 </details>

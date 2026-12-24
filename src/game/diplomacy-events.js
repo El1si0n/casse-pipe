@@ -1,7 +1,7 @@
 /**
  * Rôle : Réactions diplomatiques en combat (dont bilan de guerre), inspection UI (cible, alliance, trêve) et mise à jour périodique.
  * Exports : getAttitudeLabel, listExpiringPlayerAlliances, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, alliance-duty.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, intel.js, truces.js, war-fatigue.js, det-math.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, alliance-duty.js, contacts.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, intel.js, truces.js, war-fatigue.js, det-math.js.
  */
 
 import {
@@ -38,6 +38,7 @@ import {
   setRelation,
 } from '../state/diplomacy-store.js';
 import { callAllyToDefense, judgeDefenseCalls } from './alliance-duty.js';
+import { hasMet } from './contacts.js';
 import {
   hasPendingDilemma,
   registerTriangleDilemma,
@@ -94,7 +95,7 @@ export function listExpiringPlayerAlliances(state) {
 export function inspectDiplomacyTarget(state, targetId) {
   const player = state.player;
   const target = state.getEntity(targetId);
-  if (!player || !player.alive || !player.isHuman || !isDiplomaticNation(target) || target === player) {
+  if (!player || !player.alive || !player.isHuman || !isDiplomaticNation(target) || target === player || !hasMet(state, player, target)) {
     return { eligible: false };
   }
 
@@ -138,12 +139,13 @@ export function inspectDiplomacyTarget(state, targetId) {
 
   return {
     eligible: true,
-    alliancesAllowed: state.rules.alliances,
+    alliancesAllowed: state.rules.alliances && player.camp === 0 && target.camp === 0,
     targetId: target.id,
     targetName: target.name,
     relation: Math.round(rel),
     attitudeLabel: getAttitudeLabel(rel),
     allied: Boolean(alliance),
+    sameCamp: Boolean(alliance && alliance.isCamp),
     allianceRemaining,
     canRenew,
     truceRemaining,
@@ -253,8 +255,8 @@ export function updateDiplomacy(state, _stepDt, toast) {
       continue;
     }
 
-    // Une alliance illimitée ne survit pas au duel final : elle s'éteint comme les autres, sans renouvellement
-    if (finalDuel && alliance.expiresAt === Infinity) alliance.expiresAt = now + ALLIANCE_RENEW_WINDOW;
+    // Une alliance illimitée ne survit pas au duel final, sauf dans un camp : elle s'éteint comme les autres, sans renouvellement
+    if (finalDuel && alliance.expiresAt === Infinity && !alliance.isCamp) alliance.expiresAt = now + ALLIANCE_RENEW_WINDOW;
 
     if (now >= alliance.expiresAt) {
       dip.alliances.delete(key);

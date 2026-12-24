@@ -18,7 +18,7 @@ export class SpawnRevealFX {
   }
 
   _capturePixels(map, engine, territoryU32) {
-    const owner = engine.ownerGrid;
+    const owner = engine.shownGrid;
     if (!map || !owner || !territoryU32) return null;
 
     const { width } = map;

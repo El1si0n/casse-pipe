@@ -1,6 +1,6 @@
 /**
  * Rôle : Styles des éléments diplomatiques (offres d'alliance, actions contextuelles et badges classement).
- * Portée : .ctx-menu-sep, .ctx-menu-item.is-danger, .diplomacy-offers, .dip-offer-* (barre de temps), .rank-badge*.
+ * Portée : .ctx-menu-sep, .ctx-menu-item.is-danger, .diplomacy-offers, .dip-offer-* (barre de temps), .rank-badge*, .rank-camp.
  * Dépendances : styles/tokens.css, styles/base.css, styles/popovers.css.
  */
 
@@ -168,6 +168,32 @@
 .rank-badge.is-ally {
   background: rgba(245, 245, 247, 0.14);
   color: #f5f5f7;
+}
+
+/* Coalition : terres de chaque camp, en tête du classement */
+.rank-camp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.rank-camp .rank-name {
+  line-height: 1.4;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.rank-camp.is-ours {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.rank-camp + .rank-row {
+  margin-top: 4px;
 }
 
 .rank-badge.is-truce {

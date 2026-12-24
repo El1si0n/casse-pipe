@@ -130,6 +130,16 @@
   cursor: not-allowed;
 }
 
+.ctx-explore {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ctx-explore.is-hidden {
+  display: none;
+}
+
 .ctx-item-left {
   display: inline-flex;
   align-items: center;

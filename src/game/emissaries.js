@@ -1,7 +1,7 @@
 /**
  * Rôle : Émissaires d'alliance et de trêve (et envoi des espions) : propositions, coût de l'escorte prélevée sur les troupes, envoi et repérage sur la carte.
  * Exports : proposeAlliance, proposeTruce, sendEmissary, emissaryEscort, getEmissaryAt.
- * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, espionage.js, truces.js, det-math.js.
+ * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, contacts.js, diplomacy.js, espionage.js, truces.js, det-math.js.
  */
 
 import {
@@ -13,6 +13,7 @@ import { dirKey, getAlliance, hasPendingEmissary, isDiplomaticNation } from '../
 import { isWaterTile } from './contingent-endpoints.js';
 import { findHomeTile } from './contingent-fate.js';
 import { findContingentOrigin, findContingentPath } from './contingent-path.js';
+import { hasMet } from './contacts.js';
 import { evaluateAllianceAcceptance, pushHumanOffer, resolveAllianceProposal } from './diplomacy.js';
 import { isHiddenSpy } from './espionage.js';
 import { evaluateTruceAcceptance, isTruceContext } from './truces.js';
@@ -64,6 +65,7 @@ export function proposeAlliance(state, proposer, target, toast) {
   if (!isDiplomaticNation(proposer) || !isDiplomaticNation(target) || proposer.id === target.id) {
     return { ok: false, reason: 'Nation invalide' };
   }
+  if (!hasMet(state, proposer, target)) return { ok: false, reason: 'Nation jamais rencontrée' };
 
   const existing = getAlliance(dip, proposer.id, target.id);
   if (existing && existing.expiresAt - now > ALLIANCE_RENEW_WINDOW) {

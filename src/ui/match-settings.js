@@ -1,13 +1,14 @@
 /**
- * Rôle : Fenêtre flottante Paramètres de l'écran titre, ouverte au-dessus du dock (3 onglets à rubriques titrées, choix, curseurs, réinitialisation, pastille des réglages modifiés).
+ * Rôle : Fenêtre flottante Paramètres de l'écran titre, ouverte au-dessus du dock (onglet Modes, puis 3 onglets de réglages à rubriques titrées, réinitialisation, pastille des réglages modifiés).
  * Exports : initMatchSettings.
- * Dépendances : src/config/match-rules.js, src/config/factions.js (effectifs automatiques), src/state/match-rules.js, src/ui/floating-window.js, src/ui/sliding-pill.js.
+ * Dépendances : src/config/match-rules.js, src/config/factions.js (effectifs automatiques), src/state/match-rules.js, src/ui/floating-window.js, src/ui/mode-picker.js, src/ui/sliding-pill.js.
  */
 
 import { computeFactionCounts } from '../config/factions.js';
 import { RULE_GROUPS } from '../config/match-rules.js';
 import { countCustomRules, defaultRules, normalizeRules } from '../state/match-rules.js';
 import { createFloatingWindow } from './floating-window.js';
+import { createModePicker } from './mode-picker.js';
 import { attachSlidingPill } from './sliding-pill.js';
 
 function node(tag, className, text) {
@@ -111,18 +112,26 @@ export function initMatchSettings({ dom, app, onChange }) {
     return block;
   }
 
-  const panes = RULE_GROUPS.map((group) => {
-    const tab = node('button', 'win-tab', group.label);
+  const modePicker = createModePicker({ getRules: () => app.config.rules, apply: commit });
+  syncers.push(modePicker.sync);
+
+  function buildPane({ id, label, content }) {
+    const tab = node('button', 'win-tab', label);
     tab.setAttribute('role', 'tab');
     const pane = node('div', 'win-pane settings-pane');
     pane.setAttribute('role', 'tabpanel');
-    pane.setAttribute('aria-label', group.label);
-    for (const section of group.sections) pane.appendChild(buildSection(section));
-    tab.addEventListener('click', () => showPane(group.id));
+    pane.setAttribute('aria-label', label);
+    pane.append(...content);
+    tab.addEventListener('click', () => showPane(id));
     dom.settingsTabs.appendChild(tab);
     dom.settingsBody.appendChild(pane);
-    return { id: group.id, tab, pane };
-  });
+    return { id, tab, pane };
+  }
+
+  const panes = [
+    { id: 'modes', label: 'Modes', content: modePicker.sections },
+    ...RULE_GROUPS.map(({ id, label, sections }) => ({ id, label, content: sections.map(buildSection) })),
+  ].map(buildPane);
   const tabPill = attachSlidingPill(dom.settingsTabs, { itemSelector: '.win-tab', pillClass: 'win-pill' });
   const settingsWindow = createFloatingWindow({
     el: dom.settingsWindow,
@@ -131,7 +140,7 @@ export function initMatchSettings({ dom, app, onChange }) {
     maximizeBtn: dom.btnSettingsMax,
     closeBtn: dom.btnSettingsClose,
     anchor: { el: dom.atlasDock, align: 'end', gap: 16 },
-    size: { w: 660, h: 416 },
+    size: { w: 660, h: 540 },
     onClose: () => markOpen(false),
   });
 
@@ -148,7 +157,7 @@ export function initMatchSettings({ dom, app, onChange }) {
   function sync() {
     const custom = countCustomRules(app.config.rules);
     for (const update of syncers) update(app.config.rules);
-    dom.matchSettingsBadge.textContent = custom > 0 ? String(custom) : '';
+    dom.matchSettingsBadge.replaceChildren(node('span', 'settings-badge-n', custom > 0 ? String(custom) : ''));
     dom.matchSettingsBadge.classList.toggle('is-hidden', custom === 0);
     openBtn.title = custom > 0 ? `Paramètres de partie, ${custom} modifié${custom > 1 ? 's' : ''}` : 'Paramètres de partie';
     dom.btnSettingsReset.disabled = custom === 0;
@@ -168,7 +177,7 @@ export function initMatchSettings({ dom, app, onChange }) {
     if (e.key === 'Escape' && settingsWindow.isOpen()) settingsWindow.close();
   });
 
-  showPane(RULE_GROUPS[0].id);
+  showPane('modes');
   sync();
   return { sync, close: settingsWindow.close };
 }

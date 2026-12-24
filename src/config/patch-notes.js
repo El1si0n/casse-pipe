@@ -6,6 +6,42 @@
 
 export const PATCH_NOTES = Object.freeze([
   {
+    version: '0.10.95',
+    isMajor: true,
+    date: '24 déc. 2026',
+    sections: [
+      {
+        title: 'Modes de jeu',
+        items: [
+          'Nouvel onglet Modes dans les paramètres : Effectifs estimés, Rivaux, Brouillard de guerre et Coalition, à cumuler.',
+          'Vos modes : enregistrez vos propres réglages sous le nom de votre choix.',
+          'Brouillard de guerre : un nuage cache le monde, vos frontières, vos alliés et vos expéditions le découvrent.',
+          'Coalition : de deux à quatre camps alliés jusqu\'au bout, pour une victoire partagée.',
+        ],
+      },
+      {
+        title: 'Combat',
+        items: [
+          'Deux offensives adverses menées côte à côte se heurtent par le flanc.',
+          'Une région encerclée qui gagne du terrain ne se rend plus.',
+          'Réduit à moins de 5 cases, un pays disparaît au profit de son dernier assaillant.',
+        ],
+      },
+      {
+        title: 'IA',
+        items: [
+          'Les nations surveillent leurs flancs, battent en retraite et secourent leurs régions coupées, avec des erreurs selon le niveau.',
+        ],
+      },
+      {
+        title: 'Téléphone',
+        items: [
+          'Notifications, journal et volets ne se recouvrent plus, et le jeu s\'ajoute à l\'écran d\'accueil.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.10.75',
     isMajor: true,
     date: '23 déc. 2026',

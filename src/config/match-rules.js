@@ -15,6 +15,18 @@ export const RULE_GROUPS = [
         label: 'Peuplement',
         rules: [
           { key: 'nations', label: 'Nations', kind: 'count', max: 40, step: 1, def: 'auto' },
+          {
+            key: 'extraHumans',
+            label: 'Joueurs supplémentaires',
+            note: 'À plusieurs, avec un nombre de nations choisi',
+            kind: 'choice',
+            def: 'add',
+            inertWhen: { key: 'nations', value: 'auto' },
+            options: [
+              { value: 'add', label: 'En plus des nations' },
+              { value: 'replace', label: 'À leur place' },
+            ],
+          },
           { key: 'tribes', label: 'Tribus', kind: 'count', max: 150, step: 5, def: 'auto' },
           {
             key: 'tribeVigor',
@@ -85,6 +97,20 @@ export const RULE_GROUPS = [
       {
         label: 'Diplomatie',
         rules: [
+          {
+            key: 'camps',
+            label: 'Camps',
+            note: 'Alliés jusqu’au bout, victoire partagée',
+            kind: 'choice',
+            def: 'none',
+            options: [
+              { value: 'none', label: 'Aucun' },
+              { value: 'humans', label: 'Joueurs alliés' },
+              { value: 2, label: '2' },
+              { value: 3, label: '3' },
+              { value: 4, label: '4' },
+            ],
+          },
           {
             key: 'alliances',
             label: 'Alliances',
@@ -321,6 +347,49 @@ export const RULE_GROUPS = [
         ],
       },
       {
+        label: 'Brouillard de guerre',
+        rules: [
+          {
+            key: 'fog',
+            label: 'Brouillard',
+            note: 'Un nuage cache tout ce qui est loin de vous et de vos alliés',
+            kind: 'choice',
+            def: false,
+            options: [
+              { value: false, label: 'Non' },
+              { value: true, label: 'Oui' },
+            ],
+          },
+          {
+            key: 'sight',
+            label: 'Portée de la vue',
+            note: 'Au-delà de vos frontières',
+            kind: 'choice',
+            def: 'normal',
+            inertWhen: { key: 'fog', value: false },
+            options: [
+              { value: 'short', label: 'Courte' },
+              { value: 'normal', label: 'Normale' },
+              { value: 'far', label: 'Longue' },
+            ],
+          },
+          {
+            key: 'expeditions',
+            label: 'Expéditions',
+            note: 'Hommes engagés pour découvrir la carte',
+            kind: 'choice',
+            def: 'normal',
+            inertWhen: { key: 'fog', value: false },
+            options: [
+              { value: 'none', label: 'Interdites' },
+              { value: 'light', label: 'Abordables' },
+              { value: 'normal', label: 'Coûteuses' },
+              { value: 'steep', label: 'Ruineuses' },
+            ],
+          },
+        ],
+      },
+      {
         label: 'Départ',
         rules: [
           {
@@ -332,6 +401,17 @@ export const RULE_GROUPS = [
             options: [
               { value: 'chosen', label: 'Choisie' },
               { value: 'random', label: 'Au hasard' },
+            ],
+          },
+          {
+            key: 'startMap',
+            label: 'Carte de départ',
+            note: 'Ce que montrent le menu et le choix de la capitale',
+            kind: 'choice',
+            def: 'relief',
+            options: [
+              { value: 'relief', label: 'Complète' },
+              { value: 'contour', label: 'Contour' },
             ],
           },
           {
@@ -368,7 +448,7 @@ export const RULE_GROUPS = [
           {
             key: 'victoryShare',
             label: 'Victoire',
-            note: 'Première faction à tenir cette part des terres',
+            note: 'Terres à tenir ou dernier en lice',
             kind: 'choice',
             def: 0.9,
             options: [
@@ -376,7 +456,8 @@ export const RULE_GROUPS = [
               { value: 0.6, label: '60 %' },
               { value: 0.75, label: '75 %' },
               { value: 0.9, label: '90 %' },
-              { value: 'last', label: 'Dernière' },
+              { value: 'last', label: 'Dernière faction' },
+              { value: 'lastNation', label: 'Dernière nation' },
             ],
           },
           {

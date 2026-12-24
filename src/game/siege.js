@@ -5,13 +5,15 @@
  */
 
 import {
-  DX4, DY4, MAX_INLAND_ENCLAVE, POCKET_MAX_SHARE, POCKET_MIN_TILES, SIEGE_CHECK_TICKS, SIEGE_SURRENDER_PER_TILE,
+  DX4, DY4, MAX_INLAND_ENCLAVE, MIN_ATTACK_TROOPS, POCKET_MAX_SHARE, POCKET_MIN_TILES, SIEGE_CHECK_TICKS, SIEGE_SURRENDER_PER_TILE,
 } from '../config/constants.js';
 import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
-import { assignTile, getTileCapWeight } from '../state/entity-store.js';
+import { assignTile, getAIProfile, getTileCapWeight } from '../state/entity-store.js';
 
+// Secondes au plus avant qu'un pays de l'IA ne réfléchisse à une coupure (à moduler selon le niveau)
+const ALARM_SECONDS = 0.8;
 // Cases examinées en tête de file d'une offensive pour savoir d'où elle part
 const WAVE_SAMPLE = 48;
 
@@ -58,7 +60,7 @@ function splitIntoParts(state, ent) {
           queue[tail++] = above;
         }
       }
-      parts.push({ start, end: tail, carried: 0, cutBefore: false, announced: false, besiegers: null, pocket: null, fallen: false });
+      parts.push({ start, end: tail, carried: 0, cutBefore: false, announced: false, besiegers: null, pocket: null });
     }
   }
   return parts;
@@ -141,16 +143,25 @@ function findWavePocket(state, ent, wave) {
   return byId.get(best) || null;
 }
 
-// Rattache les offensives aux poches refaites : celles d'une poche tombée sont perdues avec elle
+// Rattache les offensives aux poches refaites
 function rebaseWaves(state, ent, heirs, hasNewPocket) {
-  for (let i = ent.waves.length - 1; i >= 0; i--) {
-    const wave = ent.waves[i];
+  for (const wave of ent.waves) {
     const heir = wave.pocket ? heirs.get(wave.pocket) : null;
-    if (heir) {
-      wave.pocket = heir.part.pocket;
-      if (heir.part.fallen) ent.waves.splice(i, 1);
-    } else if (!wave.pocket && hasNewPocket && wave.targetOwnerId !== 0) wave.pocket = findWavePocket(state, ent, wave);
+    if (heir) wave.pocket = heir.part.pocket;
+    else if (!wave.pocket && hasNewPocket && wave.targetOwnerId !== 0) wave.pocket = findWavePocket(state, ent, wave);
   }
+}
+
+// Une poche tient par sa garnison et par ses hommes à l'assaut ; tant que l'une de ses offensives a l'avantage, elle ne se rend pas
+function holdsOut(ent, pocket) {
+  let strength = pocket.troops;
+  for (const wave of ent.waves) {
+    if (wave.pocket !== pocket) continue;
+    strength += wave.remainingTroops;
+    const foe = wave.inClash && wave.clashOpponent ? wave.clashOpponent.remainingTroops : 0;
+    if (wave.remainingTroops >= MIN_ATTACK_TROOPS && wave.remainingTroops > foe) return true;
+  }
+  return strength > pocket.tileCount * SIEGE_SURRENDER_PER_TILE;
 }
 
 function announce(state, toast, ent, part, kind, count, taker) {
@@ -224,7 +235,7 @@ function reviewPockets(state, ent, notify) {
   let hasNewPocket = false;
   const maxTiles = Math.max(MAX_INLAND_ENCLAVE, ent.tileCount * POCKET_MAX_SHARE);
 
-  const fallen = [];
+  const besieged = [];
   for (const part of parts) {
     const tiles = size(part);
     const rim = part !== main && tiles <= maxTiles ? findRim(state, ent, part) : null;
@@ -247,13 +258,11 @@ function reviewPockets(state, ent, notify) {
       ent.troops = Math.max(0, ent.troops - troops);
       part.announced = tiles >= POCKET_MIN_TILES;
     }
-    if (troops <= tiles * SIEGE_SURRENDER_PER_TILE) {
-      part.fallen = true;
-      fallen.push(part);
-      continue;
+    if (!part.cutBefore) {
+      hasNewPocket = true;
+      if (part.announced) ent.aiTimer = Math.min(ent.aiTimer, ALARM_SECONDS * getAIProfile(state, ent).reactDelayMult);
     }
-    if (!part.cutBefore && part.announced && notify) notify(ent, part, 'open', troops);
-    if (!part.cutBefore) hasNewPocket = true;
+    besieged.push(part);
     const pocket = pockets.open(ent, troops, besiegers, part.announced);
     part.pocket = pocket;
     for (let i = part.start; i < part.end; i++) {
@@ -264,7 +273,13 @@ function reviewPockets(state, ent, notify) {
     pocket.maxTroops = Math.max(troops, (ent.maxTroops * tiles) / ent.tileCount);
   }
   rebaseWaves(state, ent, heirs, hasNewPocket);
+  // Les offensives sont rattachées : on sait maintenant ce que chaque poche a pour tenir
+  const fallen = besieged.filter((part) => !holdsOut(ent, part.pocket));
+  for (const part of besieged) {
+    if (!part.cutBefore && part.announced && notify && !fallen.includes(part)) notify(ent, part, 'open', part.pocket.troops);
+  }
   for (const part of fallen) {
+    ent.waves = ent.waves.filter((wave) => wave.pocket !== part.pocket);
     const taker = findMainBesieger(state, part);
     if (part.announced && notify && size(part) >= POCKET_MIN_TILES) notify(ent, part, 'fallen', 0, taker);
     surrender(state, part, taker);

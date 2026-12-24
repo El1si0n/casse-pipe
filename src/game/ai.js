@@ -1,23 +1,20 @@
 /**
  * Rôle : Contrôleur décisionnel IA symétrique pour les nations à comportement humain (lecture du terrain, orchestration des tribus).
  * Exports : AIController.
- * Dépendances : diplomacy.js, factions.js, diplomacy-store.js, entity-store.js, ai-borders.js, ai-bot.js, ai-naval.js, ai-profiles.js, ai-terrain.js, diplomacy-ai.js, espionage.js, intel.js, orders.js, ships.js, det-math.js.
+ * Dépendances : diplomacy.js, factions.js, diplomacy-store.js, entity-store.js, ai-borders.js, ai-bot.js, ai-defense.js, ai-encirclement.js, ai-explore.js, ai-naval.js, ai-offense.js, ai-profiles.js, ai-terrain.js, diplomacy-ai.js, espionage.js, intel.js, orders.js, ships.js.
  */
 
 import { HEGEMON_LAND_SHARE } from '../config/diplomacy.js';
 import { AI_AGGRESSION } from '../config/factions.js';
-import * as DMath from '../core/det-math.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { getAIProfile } from '../state/entity-store.js';
-import {
-  abortDistractingOffensives,
-  collectActiveThreats,
-  haltPeacefulExpansion,
-  scanBorders,
-  updateNationRestlessness,
-} from './ai-borders.js';
+import { scanBorders, updateNationRestlessness } from './ai-borders.js';
 import { thinkBot } from './ai-bot.js';
+import { defendNation } from './ai-defense.js';
+import { rescuePockets } from './ai-encirclement.js';
+import { tryAIExpedition } from './ai-explore.js';
 import { tryAINavalExpansion } from './ai-naval.js';
+import { holdsBack, reinforceOffensive, reviewOffensives } from './ai-offense.js';
 import {
   computeDistractionScore,
   computeRearThreatPenalty,
@@ -27,12 +24,11 @@ import {
   keepReserve,
   pickHumanRatio,
 } from './ai-profiles.js';
-import { isTerrainMisread, pickAttackSector, terrainFactorFor, terrainJudgment, terrainShield } from './ai-terrain.js';
+import { isTerrainMisread, pickAttackSector, terrainFactorFor, terrainJudgment } from './ai-terrain.js';
 import {
   computeAlliedDeterrence,
   getDiplomacyThresholdShift,
   runAIDiplomacy,
-  tryAITruceRequest,
   tryAIAllyDefense,
 } from './diplomacy-ai.js';
 import { tryAISpy } from './espionage.js';
@@ -72,71 +68,22 @@ export class AIController {
   }
 
   thinkNation(state, nation, toast) {
-    let capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
     const profile = getAIProfile(state, nation);
+    const { wits } = profile;
     const drive = AI_AGGRESSION[state.rules.aggression];
     const arch = ensureNationArchetype(state, nation, profile);
     // Lecture du terrain humaine : rarement fausse, jamais parfaite (difficulté × tempérament)
     const judgment = terrainJudgment(profile, arch);
 
-    if (nation.incomingFrom.size > 0) {
-      const threats = collectActiveThreats(state, nation);
-      if (threats.length > 0) {
-        const topAttacker = threats[0].attacker;
-        const desperate = knownTroops(state, nation, topAttacker) > nation.troops * 2.4 && nation.tileCount < 450;
-        const tryEvacuate = desperate && state.rng() < 0.2;
-        const hesitated = state.rng() < profile.defense.lapse * 0.35;
-
-        if (hesitated) return;
-        // Sous le feu, l'IA peut demander la paix tout en continuant de se défendre
-        tryAITruceRequest(state, nation);
-        if (!tryEvacuate) {
-          let totalThreat = 0;
-          for (let i = 0; i < threats.length; i++) totalThreat += threats[i].waveForce;
-          const tunnelVisionChance =
-            profile.defense.lapse * (arch.id === 'impulsive' ? 0.85 : 0.45);
-
-          haltPeacefulExpansion(nation);
-          abortDistractingOffensives(state, nation, threats, {
-            perceivedThreat: totalThreat,
-            tunnelVisionChance,
-          });
-          capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
-
-          if (capRatio > 0.22 && nation.troops > 220) {
-            const { effort, hold, fronts } = profile.defense;
-            const maxCommit = (threats.length >= 2 ? 0.35 : 0.45) + profile.defense.maxCommit;
-            let ripostes = 0;
-            for (let i = 0; i < threats.length && ripostes < fronts; i++) {
-              const { attacker, alert, waveForce } = threats[i];
-              const myCounter = nation.waves.find(
-                (w) =>
-                  w.targetOwnerId === attacker.id &&
-                  DMath.hypot(w.frontX - alert.x, w.frontY - alert.y) < 34
-              );
-              // Derrière un fleuve ou une crête, le terrain fait une partie du travail : riposte plus économe
-              const shield = terrainShield(state, nation.id, alert.x, alert.y, judgment);
-              const perceivedWave = waveForce / shield;
-              const needsCounter = !myCounter || myCounter.remainingTroops < perceivedWave * hold;
-              if (!needsCounter) continue;
-
-              const rawRatio = Math.max(
-                0.15,
-                Math.min(maxCommit - 0.05, (perceivedWave * effort) / Math.max(1, nation.troops))
-              );
-              const ratio = pickHumanRatio(state, rawRatio, profile, arch, 0.15, maxCommit);
-              launchEntityAttack(state, nation, attacker.id, alert.x, alert.y, ratio, 0, toast);
-              ripostes++;
-            }
-          }
-          return;
-        }
-      }
-    }
+    if (rescuePockets(state, nation, wits, toast)) return;
+    reviewOffensives(state, nation, wits, arch, toast);
+    if (nation.incomingFrom.size > 0 && defendNation(state, nation, profile, arch, judgment, toast)) return;
+    const capRatio = nation.maxTroops > 0 ? nation.troops / nation.maxTroops : 0;
 
     const scan = scanBorders(state, nation);
     runAIDiplomacy(state, nation, scan, toast);
     tryAISpy(state, nation, scan);
+    tryAIExpedition(state, nation);
     if (tryAIAllyDefense(state, nation, scan, toast)) return;
 
     const canSendShip = canLaunchShip(state, nation.id);
@@ -162,19 +109,15 @@ export class AIController {
       }
     }
 
-    if (nation.incomingFrom.size === 0 && capRatio >= profile.commit.reinforceCap) {
-      for (let w = 0; w < nation.waves.length; w++) {
-        const wave = nation.waves[w];
-        if (wave.targetOwnerId === 0) continue;
-        const target = state.getEntity(wave.targetOwnerId);
-        if (!target || !target.alive) continue;
-        const perceivedEnemy = knownTroops(state, nation, target);
-        if (perceivedEnemy < nation.troops * profile.commit.reinforceEdge) {
-          const ratio = keepReserve(nation, pickHumanRatio(state, 0.25 + profile.commit.shift, profile, arch, 0.15, 0.4), profile);
-          if (ratio === 0) return;
-          launchEntityAttack(state, nation, target.id, target.labelX, target.labelY, ratio, 0, toast);
-          return;
-        }
+    if (capRatio >= profile.commit.reinforceCap) {
+      const worthy = nation.waves.filter((wave) => {
+        const target = wave.targetOwnerId !== 0 ? state.getEntity(wave.targetOwnerId) : null;
+        return target && target.alive && knownTroops(state, nation, target) < nation.troops * profile.commit.reinforceEdge;
+      });
+      if (worthy.length > 0) {
+        const ratio = keepReserve(nation, pickHumanRatio(state, 0.25 + profile.commit.shift, profile, arch, 0.15, 0.4), profile);
+        if (ratio > 0) reinforceOffensive(state, nation, worthy, ratio, wits, arch, toast);
+        return;
       }
     }
 
@@ -204,7 +147,7 @@ export class AIController {
       if (!target || !target.alive) continue;
       // Un contact de quelques cases n'est pas un front, sauf face au dernier réduit d'une faction
       if (info.count < 4 && target.tileCount > LAST_REDOUBT_TILES) continue;
-      if (!canAttackEntity(state, nation.id, target.id).ok) continue;
+      if (!canAttackEntity(state, nation.id, target.id).ok || holdsBack(state, nation, target.id)) continue;
 
       const perceivedTroops = knownTroops(state, nation, target);
       const deter = target.type === 'bot' ? 0 : computeAlliedDeterrence(state, nation, target, scan.neighbors);

@@ -1,16 +1,18 @@
 /**
  * Rôle : Ordres d'un humain sous forme de messages (données simples, transmissibles) : lecture d'un clic, contrôle d'un ordre reçu et application au nom de son auteur.
  * Exports : readMapClick, cleanCommand, applyCommand.
- * Dépendances : constants.js, terrain.js, capitals.js, diplomacy.js, diplomacy-aid.js, emissaries.js, espionage.js, handover.js, orders.js, ships.js, truces.js, unit-recall.js.
+ * Dépendances : constants.js, terrain.js, capitals.js, diplomacy.js, diplomacy-aid.js, emissaries.js, espionage.js, expeditions.js, handover.js, orders.js, ships.js, truces.js, unit-recall.js.
  */
 
 import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN } from '../config/constants.js';
+import { EXPEDITIONS } from '../config/fog.js';
 import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import { foundCapital } from './capitals.js';
 import { sendContingent } from './diplomacy-aid.js';
 import { betrayAlliance, respondToDiplomacyOffer } from './diplomacy.js';
 import { proposeAlliance, proposeTruce } from './emissaries.js';
 import { inspectSpyTarget, sendSpy } from './espionage.js';
+import { sendExpedition } from './expeditions.js';
 import { handBackToHuman, handOverToAI, resign } from './handover.js';
 import { cancelWaveById, haltExpansion, launchExpansion } from './orders.js';
 import { launchNavalInvasion } from './ships.js';
@@ -31,6 +33,7 @@ const FIELDS = {
   alliance: ['targetId'],
   truce: ['targetId'],
   spy: ['targetId'],
+  explore: ['x', 'y', 'size'],
   betray: ['targetId'],
   answer: ['offerId', 'accepted'],
   surrender: [],
@@ -49,6 +52,7 @@ const CHECKS = {
   ratio: (v) => typeof v === 'number' && v >= ATTACK_RATIO_MIN && v <= ATTACK_RATIO_MAX,
   unit: (v) => v === 'ship' || v === 'contingent' || v === 'emissary',
   accepted: (v) => typeof v === 'boolean',
+  size: (v) => EXPEDITIONS.some((e) => e.id === v),
   waveIds: (v) => Array.isArray(v) && v.length <= MAX_WAVES_PER_COMMAND && v.every(isCount),
 };
 
@@ -72,6 +76,10 @@ export function readMapClick(state, x, y, ratio, toast) {
   const { width, height, terrain } = state.map;
   if (x < 0 || x >= width || y < 0 || y >= height) return null;
   const idx = y * width + x;
+  if (state.vision && !state.vision.isExplored(x, y)) {
+    toast('Terre inconnue, envoyez une expédition', { tone: 'neutral', feedback: true });
+    return null;
+  }
   if (!isPassableTerrain(terrain[idx])) {
     // Retour près du curseur pour les barrières terrestres (sommets alpins) ; l'eau reste silencieuse.
     if (terrain[idx] === TERRAIN.PEAK) toast('Zone infranchissable', { tone: 'neutral', feedback: true });
@@ -120,6 +128,12 @@ const APPLY = {
   spy: (state, human, c, toast, target) => ({
     ok: inspectSpyTarget(state, human, target).ok && sendSpy(state, human, target, toast),
   }),
+
+  explore(state, human, c, toast) {
+    const res = sendExpedition(state, human, c.size, c.x, c.y, toast);
+    if (!res.ok && res.reason && human.isPlayer) toast(res.reason, { tone: 'warning', feedback: true });
+    return res;
+  },
 
   surrender: (state, human, c, toast) => ({ ok: resign(state, human, toast) }),
 

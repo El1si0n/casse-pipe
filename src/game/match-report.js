@@ -1,11 +1,12 @@
 /**
  * Rôle : Alimentation du compte rendu de partie (échantillons, faits du joueur) et synthèse finale pour l'écran de fin.
  * Exports : sampleMatchRecord, recordPlayerOffensive, recordLanding, recordContingent, recordBetrayal, recordElimination, buildMatchReport.
- * Dépendances : state/match-record.js, state/diplomacy-store.js.
+ * Dépendances : state/match-record.js, state/diplomacy-store.js, camps.js.
  */
 
 import { getAllyIds } from '../state/diplomacy-store.js';
 import { noteMatchEvent } from '../state/match-record.js';
+import { campName, leadingSide, sideTiles } from './camps.js';
 
 // Au-delà, les séries sont décimées de moitié et le pas doublé : la mémoire reste bornée.
 const MAX_SAMPLES = 1200;
@@ -29,7 +30,8 @@ function compactRecord(rec) {
 
 function syncAlliances(state, rec, now) {
   const player = state.player;
-  const current = player && player.alive ? getAllyIds(state.diplomacy, player.id) : [];
+  // L'alliance d'un camp n'a rien d'un événement : elle dure toute la partie
+  const current = player && player.alive && player.camp === 0 ? getAllyIds(state.diplomacy, player.id) : [];
   for (const id of current) {
     if (rec.openAlliances.has(id)) continue;
     rec.openAlliances.set(id, now);
@@ -186,14 +188,16 @@ export function buildMatchReport(state) {
   const now = state.elapsedSeconds;
   const totalLand = Math.max(1, state.map ? state.map.totalPassableLand : 1);
   const player = state.player;
-  const leader = state.getEntity(state.leaderId);
+  const leader = leadingSide(state);
+  const inCamps = Boolean(player && player.camp > 0);
 
   return {
     outcome: state.matchOutcome,
     endReason: state.endReason,
     playerAlive: Boolean(player && player.alive),
-    leaderName: leader ? leader.name : '',
-    leaderPct: leader ? (leader.tileCount / totalLand) * 100 : 0,
+    leaderName: !leader ? '' : leader.ent.camp > 0 ? `Le ${campName(leader.ent.camp).toLowerCase()}` : leader.ent.name,
+    leaderPct: leader ? (leader.tiles / totalLand) * 100 : 0,
+    campPct: inCamps ? (sideTiles(state, player) / totalLand) * 100 : null, // null hors coalition
     seed: state.map ? state.map.seed : '',
     settings: { archetype: state.map ? state.map.archetype : '', sizeKey: state.sizeKey, difficulty: state.difficulty, rules: state.rules },
     elapsed: now,

@@ -1,0 +1,113 @@
+/**
+ * Rôle : Ce qui s'ouvre ou s'affiche par-dessus la carte en partie, sur tablette et téléphone : volets latéraux, notifications et journal, sans jamais se recouvrir.
+ * Portée : .side-popover, .legend-list, .notice-column, .match-log, sous media queries (seuils du téléphone repris dans src/ui/screen-mode.js).
+ * Dépendances : styles/hud-compact.css (--edge-*, --below-bars, --above-dock), styles/popovers.css, styles/notices.css, styles/match-log.css, styles/touch.css.
+ */
+
+/* Dépêches au-dessus du dock dès qu'elles le toucheraient */
+@media (max-width: 1160px) {
+  .notice-column {
+    bottom: 84px;
+  }
+}
+
+/* Téléphone */
+@media (max-width: 640px), (max-height: 500px) {
+  .side-popover {
+    z-index: 20;
+    top: var(--below-bars);
+    left: var(--edge-left);
+    max-width: calc(100vw - var(--edge-left) - var(--edge-right));
+    max-height: calc(100dvh - var(--below-bars) - var(--edge-bottom));
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .legend-list,
+  .legend-list.is-terrains {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Décisions et dépêches sous les barres : le bas reste au pouce et à la carte */
+  .notice-column {
+    top: var(--below-bars);
+    bottom: auto;
+    right: var(--edge-right);
+    width: min(286px, calc(100vw - var(--edge-left) - var(--edge-right)));
+    justify-content: flex-start;
+  }
+
+  .game-hud:has(.lens-switch:not(.is-hidden)) .notice-column {
+    top: calc(var(--below-bars) + 46px);
+  }
+
+  .game-hud:has(.link-status:not([hidden])) .notice-column {
+    translate: 0 40px;
+  }
+
+  /* Journal posé sur le dock, sur toute la largeur utile (mêmes couleurs que sur ordinateur) */
+  .game-hud .match-log {
+    left: var(--edge-left);
+    bottom: calc(var(--above-dock) - 2px);
+    width: min(320px, calc(100vw - var(--edge-left) - var(--edge-right)));
+    max-height: 55px;
+    padding: 0 4px;
+    gap: 0;
+  }
+
+  .game-hud .match-log.is-expanded {
+    max-height: min(200px, 34dvh);
+  }
+
+  /* Cadre sombre du brouillard de guerre : dans la largeur de l'écran, trois lignes de 16 px et ses bords */
+  .is-clouded .game-hud .match-log:not(.is-empty) {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  .is-clouded .game-hud .match-log:not(.is-empty):not(.is-expanded) {
+    max-height: 62px;
+  }
+
+  .match-log-line {
+    flex-shrink: 0;
+    font-size: 11px;
+    line-height: 15px;
+  }
+
+  /* Rien de neuf depuis un moment, ou case touchée à lire à la même place : la carte se dégage */
+  .game-hud .match-log.is-quiet:not(.is-expanded),
+  .game-hud:has(.hud-top-right.is-visible) .match-log {
+    opacity: 0;
+  }
+}
+
+/* Téléphone tenu droit */
+@media (max-width: 640px) {
+  /* Classement et légende sur toute la largeur : rien ne dépasse à moitié derrière eux */
+  .side-popover:not(.compact-menu),
+  .game-hud .match-log {
+    width: calc(100vw - var(--edge-left) - var(--edge-right));
+  }
+
+  /* Menu ou classement ouvert : il couvrirait les dépêches, dont la consigne d'appui long pour abandonner, et les décisions à prendre */
+  .game-hud:has(.compact-menu:not(.is-hidden)) .notice-column,
+  .game-hud:has(#ranking-popover:not(.is-hidden)) .notice-column {
+    top: auto;
+    bottom: calc(var(--above-dock) + 4px);
+    z-index: 21;
+    justify-content: flex-end;
+  }
+
+  /* Décisions à prendre pendant la pause : le journal agrandi leur laisse la place */
+  .game-hud:has(.dip-offer-card) .match-log.is-expanded {
+    max-height: 22dvh;
+  }
+
+  .game-hud:has(.side-popover:not(.is-hidden)) .match-log {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

@@ -34,6 +34,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  /* Les notes de version s'ouvrent d'ici et doivent passer devant le titre et ses boutons */
+  z-index: 1;
   transform: translateY(0);
   opacity: 1;
   transition:

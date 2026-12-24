@@ -37,8 +37,35 @@
       calc(16px + var(--safe-left));
   }
 
+  /* Pastille de nouveautés alignée sur la marge de l'écran */
+  button.title-version.has-news {
+    margin-left: 0;
+  }
+
+  /* La pastille « Nouveautés » prend la place du libellé de la graine */
+  .title-top-bar:has(.title-news-major) .seed-chip-label {
+    display: none;
+  }
+
+  /* Notes de version : toute la place sous la barre haute, le titre et ses boutons s'effacent le temps de lire */
   .patch-notes {
-    max-height: calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom));
+    left: 0;
+    width: min(420px, calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
+    max-height: calc(100dvh - 84px - var(--safe-top) - var(--safe-bottom));
+  }
+
+  .patch-notes-body {
+    overscroll-behavior: contain;
+  }
+
+  .patch-notes-list li {
+    font-size: 13.5px;
+  }
+
+  .title-overlay:has(.patch-notes.is-open) .title-bottom-bar {
+    opacity: 0;
+    transition-duration: var(--duration-fast);
+    pointer-events: none;
   }
 
   /* Fenêtres : feuilles fixes, posées par src/ui/floating-window.js */
@@ -86,6 +113,13 @@
 @media (max-width: 640px) {
   .title-bottom-bar {
     align-items: stretch;
+  }
+
+  /* La fenêtre du salon couperait le titre en deux */
+  body:has(.lobby-window:not(.is-hidden)) .title-bottom-bar {
+    opacity: 0;
+    transition-duration: var(--duration-fast);
+    pointer-events: none;
   }
 
   .title-wordmark,
@@ -156,6 +190,20 @@
   /* Les onglets priment sur le titre */
   #stats-window .win-title {
     display: none;
+  }
+
+  /* Quatre onglets, réinitialiser et fermer tiennent sur la largeur d'un téléphone */
+  .settings-window .win-head {
+    grid-template-columns: auto 1fr;
+    padding-left: 8px;
+  }
+
+  .settings-window .win-title-wrap {
+    display: none;
+  }
+
+  .settings-window .win-tab {
+    padding: 0 9px;
   }
 
   .stats-event-filters {

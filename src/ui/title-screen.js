@@ -16,7 +16,7 @@ import { createColorPicker } from './color-picker.js';
 import { attachSlidingPill } from './sliding-pill.js';
 import { randomSeedString } from '../core/noise.js';
 import { saveMenuSettings } from '../state/app-store.js';
-import { shapesSameMap } from '../state/match-rules.js';
+import { hidesStartMap, shapesSameMap } from '../state/match-rules.js';
 import { initMatchSettings } from './match-settings.js';
 import { initPatchNotes } from './patch-notes.js';
 
@@ -64,6 +64,11 @@ export function initTitleScreen({
     svg.style.rotate = `${nextTurns * 360}deg`;
   }
 
+  // La carte du menu se montre entière ou en contour selon les réglages du moment
+  function syncMapVeil() {
+    if (engine.state === 'MENU') engine.rules = app.config.rules;
+  }
+
   function rerollMenuMap(btn = null) {
     triggerRerollSpin(btn);
     const next = randomSeedString();
@@ -100,9 +105,13 @@ export function initTitleScreen({
     dom,
     app,
     onChange: (previous) => {
+      syncMapVeil();
+      // La carte à l'écran vient d'être vue en entier : la cacher n'aurait plus de sens, il en faut une autre
+      const isNowHidden = hidesStartMap(app.config.rules) && !hidesStartMap(previous);
+      if (isNowHidden) rerollMenuMap();
       persist();
       updateDifficultyHint();
-      if (!shapesSameMap(previous, app.config.rules)) requestMapBuild('MENU', true);
+      if (!isNowHidden && !shapesSameMap(previous, app.config.rules)) requestMapBuild('MENU', true);
     },
   });
 
@@ -198,6 +207,7 @@ export function initTitleScreen({
 
   /** Menu remis d'accord avec app.config, changé par quelqu'un d'autre (hôte d'un salon). */
   function syncFromConfig() {
+    syncMapVeil();
     dom.seedInput.value = app.config.seed;
     syncSeedInputWidth();
     updateDifficultyHint();
@@ -206,5 +216,5 @@ export function initTitleScreen({
     matchSettings.sync();
   }
 
-  return { syncFromConfig, closeSettings: matchSettings.close, syncSeedInputWidth, updateDifficultyHint };
+  return { syncFromConfig, closeSettings: matchSettings.close, rerollMenuMap, syncSeedInputWidth, updateDifficultyHint };
 }

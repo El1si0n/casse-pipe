@@ -1,5 +1,5 @@
 /**
- * Rôle : Journal de partie discret en bas à gauche (texte horodaté préfixé par ">", hiérarchie joueur/monde, agrandi en pause).
+ * Rôle : Journal de partie discret en bas à gauche (texte horodaté préfixé par ">", hiérarchie joueur/monde, agrandi en pause, signalé calme sans nouvelle récente).
  * Exports : createMatchLog (append, clear, setVisible, setExpanded).
  * Dépendances : aucune (DOM navigateur).
  */
@@ -8,11 +8,14 @@ const MAX_LOG_ENTRIES = 120;
 const DEDUP_WINDOW_MS = 1200;
 // Durée de la transition max-height de styles/match-log.css, plus une marge
 const RESIZE_PIN_MS = 620;
+// Sans nouvelle ligne pendant ce délai : .is-quiet, qui efface le journal sur téléphone (styles/overlays-compact.css)
+const QUIET_MS = 9000;
 
 export function createMatchLog(containerEl) {
   let lastMessage = '';
   let lastTimestamp = 0;
   let pinFrame = 0;
+  let quietTimer = null;
 
   function isNearBottom() {
     return containerEl.scrollHeight - containerEl.scrollTop - containerEl.clientHeight <= 24;
@@ -21,6 +24,12 @@ export function createMatchLog(containerEl) {
   function syncEmptyState() {
     const empty = containerEl.childElementCount === 0;
     containerEl.classList.toggle('is-empty', empty);
+  }
+
+  function wake() {
+    clearTimeout(quietTimer);
+    containerEl.classList.remove('is-quiet');
+    quietTimer = setTimeout(() => containerEl.classList.add('is-quiet'), QUIET_MS);
   }
 
   function append(message, { time = '', scope = 'player' } = {}) {
@@ -64,6 +73,7 @@ export function createMatchLog(containerEl) {
     }
 
     syncEmptyState();
+    wake();
     if (stickToBottom) {
       containerEl.scrollTop = containerEl.scrollHeight;
     }
@@ -98,6 +108,7 @@ export function createMatchLog(containerEl) {
   function setExpanded(expanded) {
     if (!containerEl || containerEl.classList.contains('is-expanded') === expanded) return;
     containerEl.classList.toggle('is-expanded', expanded);
+    wake();
     pinToBottomDuringResize();
   }
 
@@ -109,6 +120,8 @@ export function createMatchLog(containerEl) {
       },
       { passive: true }
     );
+    // Téléphone tourné : les lignes se replient autrement, la dernière reste visible
+    window.addEventListener('resize', pinToBottomDuringResize);
     syncEmptyState();
   }
 

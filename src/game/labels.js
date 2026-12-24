@@ -33,7 +33,7 @@ export function recomputeLabelAnchor(state, ent) {
 
   let bestX = ent.labelX;
   let bestY = ent.labelY;
-  let bestScore = -1;
+  let bestScore = -Infinity;
 
   const evalCandidate = (cx, cy) => {
     if (cx < 0 || cx >= width || cy < 0 || cy >= height) return;
@@ -87,7 +87,26 @@ export function recomputeLabelAnchor(state, ent) {
     }
   }
 
-  if (bestScore >= 0) {
+  // Rien trouvé : les quelques cases restantes sont passées entre les mailles d'une étendue devenue trop large. On les parcourt
+  // toutes, sans quoi le nom resterait sur des terres perdues, et on resserre l'étendue
+  if (bestScore < 0) {
+    ent.minX = width;
+    ent.maxX = 0;
+    ent.minY = height;
+    ent.maxY = 0;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (owner[y * width + x] !== id) continue;
+        if (x < ent.minX) ent.minX = x;
+        if (x > ent.maxX) ent.maxX = x;
+        if (y < ent.minY) ent.minY = y;
+        if (y > ent.maxY) ent.maxY = y;
+        evalCandidate(x, y);
+      }
+    }
+  }
+
+  if (bestScore > -Infinity) {
     ent.labelX = bestX;
     ent.labelY = bestY;
   }

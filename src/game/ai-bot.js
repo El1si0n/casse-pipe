@@ -1,10 +1,10 @@
 /**
  * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion vers les bonnes terres, raids selon leur vigueur).
  * Exports : thinkBot.
- * Dépendances : src/config/factions.js, ai-borders.js, ai-profiles.js, ai-terrain.js, intel.js, orders.js, det-math.js.
+ * Dépendances : src/config/factions.js, ai-borders.js, ai-defense.js, ai-encirclement.js, ai-offense.js, ai-profiles.js, ai-terrain.js, intel.js, orders.js, det-math.js.
  */
 
-import { TRIBE_RAID_GRACE, TRIBE_VIGOR } from '../config/factions.js';
+import { TRIBE_RAID_GRACE, TRIBE_VIGOR, TRIBE_WITS } from '../config/factions.js';
 import * as DMath from '../core/det-math.js';
 import {
   abortDistractingOffensives,
@@ -12,7 +12,10 @@ import {
   haltPeacefulExpansion,
   scanBorders,
 } from './ai-borders.js';
-import { snapAttackRatio } from './ai-profiles.js';
+import { chooseRipostePoint, isMinorThreat } from './ai-defense.js';
+import { rescuePockets } from './ai-encirclement.js';
+import { holdsBack, reviewOffensives } from './ai-offense.js';
+import { AI_ARCHETYPES, snapAttackRatio } from './ai-profiles.js';
 import { isTerrainMisread, terrainJudgment, terrainShield } from './ai-terrain.js';
 import { knownTroops } from './intel.js';
 import { launchEntityAttack } from './orders.js';
@@ -22,9 +25,11 @@ export function thinkBot(state, bot) {
   const judgment = terrainJudgment(null);
   let capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
 
+  if (rescuePockets(state, bot, TRIBE_WITS)) return;
+  reviewOffensives(state, bot, TRIBE_WITS, AI_ARCHETYPES.balanced);
   if (bot.incomingFrom.size > 0) {
     const threats = collectActiveThreats(state, bot, 0.2);
-    if (threats.length > 0) {
+    if (threats.length > 0 && !isMinorThreat(state, bot, threats, TRIBE_WITS)) {
       let totalThreat = 0;
       for (let i = 0; i < threats.length; i++) totalThreat += threats[i].waveForce;
 
@@ -38,7 +43,8 @@ export function thinkBot(state, bot) {
       if (capRatio > 0.18 && bot.troops > 130) {
         const maxCommit = threats.length >= 2 ? 0.3 : 0.35;
         for (let i = 0; i < threats.length; i++) {
-          const { attacker, alert, waveForce } = threats[i];
+          const { attacker, waveForce } = threats[i];
+          const alert = chooseRipostePoint(state, bot, threats[i], TRIBE_WITS);
           const myCounter = bot.waves.find(
             (w) =>
               w.targetOwnerId === attacker.id &&
@@ -47,6 +53,7 @@ export function thinkBot(state, bot) {
           const perceived = waveForce / terrainShield(state, bot.id, alert.x, alert.y, judgment);
           const needsCounter = !myCounter || myCounter.remainingTroops < perceived * 0.72;
           if (!needsCounter) continue;
+          if (holdsBack(state, bot, attacker.id) && bot.troops * maxCommit < perceived * 0.75) continue;
 
           const raw = Math.max(0.2, Math.min(maxCommit, (perceived * 0.85) / Math.max(1, bot.troops)));
           const ratio = snapAttackRatio(raw, 0.2, maxCommit);

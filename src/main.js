@@ -1,7 +1,7 @@
 /**
  * Rôle : Point d'entrée principal assemblant moteur, carte, rendu, UI et boucle 60 fps.
  * Exports : aucun (script bootstrap ES Module).
- * Dépendances : core/noise, state/app-store, map/map-service, net/room-setup, game/engine, render/*, ui/* (dont jeu à plusieurs, notifications, écran de fin et hold-to-confirm).
+ * Dépendances : core/noise, state/app-store, state/match-rules, map/map-service, net/room-setup, game/engine, render/*, ui/* (dont jeu à plusieurs, notifications, écran de fin et hold-to-confirm).
  */
 
 import { formatClock } from './core/format.js';
@@ -13,6 +13,7 @@ import { Camera } from './render/camera.js';
 import { MapRenderer } from './render/map-renderer.js';
 import { baseLayerKey } from './render/terrain-layers.js';
 import { createAppStore } from './state/app-store.js';
+import { hidesStartMap } from './state/match-rules.js';
 import { createContextMenuController } from './ui/context-menu.js';
 import { createCursorHint } from './ui/cursor-hint.js';
 import { createDiplomacyUIController } from './ui/diplomacy-ui.js';
@@ -161,8 +162,13 @@ function replaySeed(seed) {
 
 // Quitter une partie à plusieurs, c'est quitter le salon : son départ ramène au menu
 function goHome() {
-  if (engine.isMultiplayer) multiplayer.leave();
-  else returnToMenu();
+  if (engine.isMultiplayer) {
+    multiplayer.leave();
+    return;
+  }
+  returnToMenu();
+  // Le monde de la partie quittée est connu : la vieille carte du menu doit en cacher un autre
+  if (!pendingBuild && hidesStartMap(engine.rules)) titleScreen.rerollMenuMap();
 }
 
 function returnToMenu() {
@@ -296,6 +302,7 @@ const multiplayer = createMultiplayer({
       outcomeScreen.hide();
       returnToMenu();
     },
+    newMenuMap: () => titleScreen.rerollMenuMap(),
     syncMenu() {
       engine.setPlayerColor(app.config.playerColor);
       titleScreen.syncFromConfig();
@@ -359,7 +366,8 @@ function frame(now) {
     app.contextMarker,
     app.hoveredOfferEntityId,
     now,
-    app.pillHold
+    app.pillHold,
+    app.surveyPreview
   );
 
   hudAccum += dt;

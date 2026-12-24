@@ -1,6 +1,6 @@
 /**
- * Rôle : Rendu vectoriel sur carte (placement, noms avec icônes diplomatiques, réticule naval).
- * Exports : drawSpawnFlag, renderSpawnPreview, renderLabels, renderContextReticle.
+ * Rôle : Rendu vectoriel sur carte (placement, noms avec icônes diplomatiques là où le joueur les connaît, réticule des destinations, zone d'une expédition).
+ * Exports : drawSpawnFlag, renderSpawnPreview, renderLabels, renderSurveyZone, renderContextReticle.
  * Dépendances : src/game/intel.js, src/render/label-icons.js.
  */
 
@@ -107,6 +107,9 @@ export function renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, h
   drawSpawnFlag(ctx, viewWidth, viewHeight, camera, hoverTile.x, hoverTile.y, engine.player ? engine.player.palette : null);
 }
 
+// Sans brouillard, un nom se place sur le pays entier
+const WHOLE_MAP = { isLive: true };
+
 function tintLabelColor(rgb, whiteMix, alpha) {
   const r = Math.round(rgb[0] + (255 - rgb[0]) * whiteMix);
   const g = Math.round(rgb[1] + (255 - rgb[1]) * whiteMix);
@@ -135,14 +138,23 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
 
     const entAlpha = entityAlphas ? entityAlphas[ent.id] : 1;
     if (entAlpha <= 0.01) continue;
-    ctx.globalAlpha = entAlpha;
+    // Dans le brouillard : au cœur de la partie connue du pays, sans son effectif s'il est hors de vue
+    const place = engine.fog || engine.seesOldMap ? engine.whereIs(ent) : WHOLE_MAP;
+    if (!place) {
+      ent.drawLabelX = undefined;
+      continue;
+    }
+    const placeX = place === WHOLE_MAP ? ent.labelX : place.x;
+    const placeY = place === WHOLE_MAP ? ent.labelY : place.y;
+    const tiles = place === WHOLE_MAP ? ent.tileCount : place.tiles;
+    ctx.globalAlpha = place.isLive ? entAlpha : entAlpha * 0.6;
 
     if (ent.drawLabelX === undefined) {
-      ent.drawLabelX = ent.labelX;
-      ent.drawLabelY = ent.labelY;
+      ent.drawLabelX = placeX;
+      ent.drawLabelY = placeY;
     } else {
-      ent.drawLabelX += (ent.labelX - ent.drawLabelX) * 0.14;
-      ent.drawLabelY += (ent.labelY - ent.drawLabelY) * 0.14;
+      ent.drawLabelX += (placeX - ent.drawLabelX) * 0.14;
+      ent.drawLabelY += (placeY - ent.drawLabelY) * 0.14;
     }
 
     const sx = viewWidth * 0.5 + (ent.drawLabelX - camera.x) * camera.zoom;
@@ -150,7 +162,7 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
     // Marge d'un demi-nom parmi les plus longs, pour qu'il ne disparaisse pas d'un coup au bord
     if (sx < -170 || sx > viewWidth + 170 || sy < -40 || sy > viewHeight + 40) continue;
 
-    const visualDiameter = Math.sqrt(ent.tileCount) * camera.zoom;
+    const visualDiameter = Math.sqrt(tiles) * camera.zoom;
     const borderRgb = ent.palette.border;
 
     if (ent.type === 'bot') {
@@ -169,7 +181,7 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
       ctx.fillStyle = tintLabelColor(borderRgb, mix, +(0.8 * fade).toFixed(2));
       ctx.fillText(ent.name, sx, sy - subSize * 0.48);
 
-      const tStr = troopsLabel(engine.world, ent);
+      const tStr = place.isLive ? troopsLabel(engine.world, ent) : '';
       ctx.font = `400 ${subSize}px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
       ctx.fillStyle = tintLabelColor(borderRgb, mix + 0.08, +(0.66 * fade).toFixed(2));
       ctx.fillText(tStr, sx, sy + size * 0.48);
@@ -185,7 +197,7 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
     const nameMix = isPolitical ? 0.62 : 0.22;
     const troopMix = isPolitical ? 0.66 : 0.32;
 
-    if (engine.state === 'PLAYING' && ent.id === engine.leaderId) {
+    if (engine.state === 'PLAYING' && ent.id === engine.leaderId && !engine.fog) {
       drawLeaderCrown(ctx, sx, sy - titleSize * 1.08);
     }
 
@@ -201,7 +213,8 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
     ctx.fillStyle = tintLabelColor(borderRgb, nameMix, nameAlpha);
     ctx.fillText(mapName(engine.world, ent), sx, sy - subSize * 0.48);
 
-    if (engine.state === 'PLAYING' && !ent.isPlayer) {
+    // En coalition, les alliés se voient dès le choix de la capitale
+    if ((engine.state === 'PLAYING' || ent.camp > 0) && !ent.isPlayer) {
       const isAlly = engine.areAlliedWithPlayer(ent.id);
       const isAtWar = !isAlly && engine.isAtWarWithPlayer(ent.id);
       const betrayalMark = !isAlly && !isAtWar ? engine.getPlayerBetrayalMark(ent.id) : null;
@@ -222,12 +235,38 @@ export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityA
       }
     }
 
-    const troopStr = troopsLabel(engine.world, ent);
+    const troopStr = place.isLive ? troopsLabel(engine.world, ent) : '';
     ctx.font = `500 ${subSize}px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
     ctx.fillStyle = tintLabelColor(borderRgb, troopMix, troopAlpha);
     ctx.fillText(troopStr, sx, sy + titleSize * 0.48);
   }
 
+  ctx.restore();
+}
+
+// Taille minimale à l'écran d'un pixel de la zone : en deçà, il couvre plusieurs cases
+const ZONE_MIN_CELL = 1.6;
+
+/** Zone qu'une expédition découvrirait autour de son but : disque plein en pixels de carte, sous le réticule. */
+export function renderSurveyZone(ctx, viewWidth, viewHeight, camera, { x, y, radius }) {
+  const tiles = Math.max(1, Math.ceil(ZONE_MIN_CELL / camera.zoom));
+  const cells = Math.round(radius / tiles);
+  const cell = tiles * camera.zoom;
+  const cx = viewWidth * 0.5 + (x + 0.5 - camera.x) * camera.zoom;
+  const cy = viewHeight * 0.5 + (y + 0.5 - camera.y) * camera.zoom;
+  const tr = ctx.getTransform();
+  const edgeX = (n) => Math.round(tr.e + (cx + n * cell) * tr.a);
+  const edgeY = (n) => Math.round(tr.f + (cy + n * cell) * tr.d);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = 'rgba(43, 51, 64, 0.3)';
+  // Une bande par ligne de pixels, bord à bord : la transparence reste unie
+  for (let row = -cells; row <= cells; row++) {
+    const half = Math.floor(Math.sqrt(cells * cells + cells * 0.8 - row * row)) + 0.5;
+    const left = edgeX(-half);
+    const top = edgeY(row - 0.5);
+    ctx.fillRect(left, top, edgeX(half) - left, edgeY(row + 0.5) - top);
+  }
   ctx.restore();
 }
 

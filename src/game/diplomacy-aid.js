@@ -1,7 +1,7 @@
 /**
- * Rôle : Envoi, suivi de route A* pondérée et transit (terre/mer, usure des biomes, attrition diplomatique, tempêtes et naufrages) des contingents alliés.
+ * Rôle : Envoi des contingents alliés ; suivi de route A* pondérée et transit (terre/mer, usure des biomes, attrition diplomatique, tempêtes et naufrages) des contingents et des expéditions.
  * Exports : countActiveContingents, getContingentAt, inspectReinforceTarget, sendContingent, updateContingents.
- * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, sea-hazards.js, seasons.js, ships.js, det-math.js.
+ * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, expeditions.js, sea-hazards.js, seasons.js, ships.js, det-math.js.
  */
 
 import {
@@ -18,8 +18,11 @@ import {
   findContingentDestination,
   isWaterTile,
 } from './contingent-endpoints.js';
-import { deliverContingent, deliverHome, findHomeTile, resolveContingentActors, startContingentReturn, trackContingentStall } from './contingent-fate.js';
+import {
+  deliverContingent, deliverHome, describeColumn, findHomeTile, openColumn, resolveContingentActors, startContingentReturn, trackContingentStall,
+} from './contingent-fate.js';
 import { findContingentOrigin, findContingentPath } from './contingent-path.js';
+import { advanceSurvey, startSurvey } from './expeditions.js';
 import { rollSeaPeril, seaSpeedAt, stormLossShare } from './sea-hazards.js';
 import { seasonalAttrition, seasonalMarchMult } from './seasons.js';
 import { computeShipSpeed } from './ships.js';
@@ -35,9 +38,8 @@ function applyContingentPeril(state, c, sender, receiver, peril, toast) {
   c.troops -= lost;
   const gone = peril === 'wreck' || c.troops < 20;
   if (toast && (sender.isPlayer || receiver.isPlayer)) {
-    const where = c.returning ? 'sur le chemin du retour' : `vers ${c.toName}`;
-    if (gone) toast(`Contingent ${where} perdu en mer`, { icon: 'ship', tone: 'danger' });
-    else toast(`Tempête : le contingent ${where} perd ${formatTroops(lost)} hommes`, { logOnly: true });
+    if (gone) toast(`${describeColumn(c, 'perdu')} en mer`, { icon: 'ship', tone: 'danger' });
+    else toast(`${describeColumn(c)} : une tempête emporte ${formatTroops(lost)} hommes`, { logOnly: true });
   }
   return gone;
 }
@@ -69,7 +71,7 @@ function pathAheadThreatened(state, c, sender, receiver) {
 export function countActiveContingents(dip, senderId) {
   let count = 0;
   for (let i = 0; i < dip.contingents.length; i++) {
-    if (dip.contingents[i].fromId === senderId) count++;
+    if (dip.contingents[i].fromId === senderId && !dip.contingents[i].scout) count++;
   }
   return count;
 }
@@ -127,25 +129,66 @@ export function sendContingent(state, sender, target, ratio, toast = null, aim =
   const start = findContingentOrigin(state, sender, target, roughDest.x, roughDest.y);
   const dest = findContingentDestination(state, target, start.x, start.y, aim);
   const path = findContingentPath(state, sender, target, start.x, start.y, dest.x, dest.y);
-  const nextPt = path[1] || dest;
-  const dist = Math.max(1, DMath.hypot(nextPt.x - start.x, nextPt.y - start.y));
-
-  dip.contingents.push({
-    id: dip._nextContingentId++, fromId: sender.id, toId: target.id,
-    fromName: sender.name, toName: target.name, palette: sender.palette,
-    troops: budget, startX: start.x, startY: start.y, x: start.x, y: start.y,
-    aim, targetX: dest.x, targetY: dest.y, path, segIdx: 0,
-    dirX: (nextPt.x - start.x) / dist, dirY: (nextPt.y - start.y) / dist,
-    mode: isWaterTile(sampleTerrain(state, start.x, start.y)) ? 'sea' : 'land',
-    pauseTimer: 0, pauseTotal: 1, gather: 0, phase: 0,
-    replanTimer: 1.6, underFire: 0, firePhase: 0, violatedIds: new Set(),
-  });
+  openColumn(state, { sender, toId: target.id, toName: target.name, troops: budget, start, dest, path, aim });
 
   // Seul l'envoyeur est informé au départ : popup, relations et bilan n'arrivent qu'à la livraison.
   if (toast && sender.isPlayer) {
     toast(`Contingent envoyé à ${target.name} · ${formatTroops(budget)}`, { logOnly: true });
   }
   return { ok: true, budget };
+}
+
+/**
+ * Un pas à terre : usure du terrain et tirs du pays traversé, s'il est hostile. Renvoie la vitesse de la colonne, ou 0 si elle est anéantie.
+ * sender/receiver : paire utilisée pour l'hostilité du terrain.
+ */
+function crossLand(state, c, sender, receiver, stepDt, toast) {
+  const { width, height } = state.map;
+  const curTid = sampleTerrain(state, c.x, c.y);
+  const tx = Math.max(0, Math.min(width - 1, Math.floor(c.x)));
+  const ty = Math.max(0, Math.min(height - 1, Math.floor(c.y)));
+  const tileIdx = ty * width + tx;
+  let speed = computeContingentLandSpeed(c.troops) * getMarchFactor(curTid) * seasonalMarchMult(state, tileIdx);
+  // Usure des biomes hostiles (désert, glacier, marais...) aggravée par l'hiver ou la saison sèche
+  const wear = getTerrainMeta(curTid).attrition + seasonalAttrition(state, tileIdx);
+  if (wear > 0) c.troops = Math.max(0, c.troops - c.troops * wear * stepDt);
+  const tileOwnerId = state.ownerGrid[tileIdx];
+  const host = classifyTileHostility(state, sender, receiver, tileOwnerId);
+  speed *= host.speedMult;
+
+  if (host.relPenalty && tileOwnerId && !c.violatedIds.has(tileOwnerId)) {
+    c.violatedIds.add(tileOwnerId);
+    adjustRelation(state.diplomacy, sender.id, tileOwnerId, -4);
+    if (receiver.id !== sender.id) adjustRelation(state.diplomacy, receiver.id, tileOwnerId, -2);
+  }
+
+  const isWatched = toast && (sender.isPlayer || receiver.isPlayer);
+  if (host.dpsRate > 0) {
+    const sizeExposure = Math.max(0.75, Math.min(1.32, 0.78 + DMath.log10(Math.max(1, c.troops / MIN_REINFORCE_TROOPS)) * 0.24));
+    c.troops = Math.max(0, c.troops - Math.max(host.flatDps, c.troops * host.dpsRate) * sizeExposure * stepDt);
+    c.underFire = 0.45;
+    if (host.pathMult >= 8.0 && c.replanTimer > 0.35) c.replanTimer = 0.25;
+    if (c.scout && !c.scout.foes.has(tileOwnerId)) {
+      c.scout.foes.add(tileOwnerId);
+      if (isWatched) {
+        toast(`${describeColumn(c, 'attaqué')} par ${state.getEntity(tileOwnerId).name}`, {
+          icon: 'troops',
+          tone: 'warning',
+          focus: { entityId: tileOwnerId, x: c.x, y: c.y },
+          logOnly: c.scout.foes.size > 1, // une seule dépêche par expédition, la suite au journal
+        });
+      }
+    }
+    if (c.troops < 20) {
+      if (isWatched) toast(`${describeColumn(c, 'décimé')} en zone hostile`, { icon: 'troops', tone: 'danger' });
+      return 0;
+    }
+  }
+  if (wear > 0 && c.troops < 20) {
+    if (isWatched) toast(`${describeColumn(c, 'épuisé')} par le terrain`, { icon: 'troops', tone: 'danger' });
+    return 0;
+  }
+  return speed;
 }
 
 export function updateContingents(state, stepDt, toast = null) {
@@ -190,9 +233,16 @@ export function updateContingents(state, stepDt, toast = null) {
 
     if (c.mode === 'land' && c.gather > 0) c.gather = Math.max(0, c.gather - stepDt * 1.35);
 
+    if (c.scout && c.scout.surveyLeft > 0) {
+      // Halte au but : l'expédition reste exposée au pays où elle se trouve
+      if (c.mode === 'land' && crossLand(state, c, sender, receiver, stepDt, toast) === 0) dip.contingents.splice(i, 1);
+      else if (advanceSurvey(c, stepDt)) startContingentReturn(state, c, sender, toast, 'Expédition : relevé terminé, retour au pays');
+      continue;
+    }
+
     const stall = trackContingentStall(c, stepDt);
     if (stall === 'return' && !c.orphan) {
-      startContingentReturn(state, c, sender, toast, `Contingent vers ${c.toName} bloqué : demi-tour`);
+      startContingentReturn(state, c, sender, toast, `${describeColumn(c, 'bloqué')} : demi-tour`);
       continue;
     }
     if (stall !== 'ok') {
@@ -204,7 +254,9 @@ export function updateContingents(state, stepDt, toast = null) {
     c.replanTimer -= stepDt;
     if (c.replanTimer <= 0) {
       c.replanTimer = 1.6;
-      const nextDest = c.returning ? findHomeTile(state, dest, c.x, c.y) : findContingentDestination(state, dest, c.x, c.y, c.aim);
+      const nextDest = c.returning ? findHomeTile(state, dest, c.x, c.y)
+        : c.scout ? c.scout.goal
+          : findContingentDestination(state, dest, c.x, c.y, c.aim);
       const moved = DMath.hypot(nextDest.x - c.targetX, nextDest.y - c.targetY);
       if (moved > 14 || c.iceReplan || pathAheadThreatened(state, c, sender, receiver)) {
         c.iceReplan = false;
@@ -219,43 +271,9 @@ export function updateContingents(state, stepDt, toast = null) {
     if (c.mode === 'sea') {
       speed = computeShipSpeed(c.troops) * seaSpeedAt(state.map, c.x, c.y);
     } else {
-      const tx = Math.max(0, Math.min(width - 1, Math.floor(c.x)));
-      const ty = Math.max(0, Math.min(height - 1, Math.floor(c.y)));
-      const tileIdx = ty * width + tx;
-      speed = computeContingentLandSpeed(c.troops) * getMarchFactor(curTid) * seasonalMarchMult(state, tileIdx);
-      // Usure des biomes hostiles (désert, glacier, marais...) aggravée par l'hiver ou la saison sèche
-      const wear = getTerrainMeta(curTid).attrition + seasonalAttrition(state, tileIdx);
-      if (wear > 0) c.troops = Math.max(0, c.troops - c.troops * wear * stepDt);
-      const tileOwnerId = state.ownerGrid[ty * width + tx];
-      const host = classifyTileHostility(state, sender, receiver, tileOwnerId);
-      speed *= host.speedMult;
-
-      if (host.relPenalty && tileOwnerId && !c.violatedIds.has(tileOwnerId)) {
-        c.violatedIds.add(tileOwnerId);
-        adjustRelation(dip, sender.id, tileOwnerId, -4);
-        if (receiver.id !== sender.id) adjustRelation(dip, receiver.id, tileOwnerId, -2);
-      }
-
-      if (host.dpsRate > 0) {
-        const sizeExposure = Math.max(0.75, Math.min(1.32, 0.78 + DMath.log10(Math.max(1, c.troops / MIN_REINFORCE_TROOPS)) * 0.24));
-        c.troops = Math.max(0, c.troops - Math.max(host.flatDps, c.troops * host.dpsRate) * sizeExposure * stepDt);
-        c.underFire = 0.45;
-        if (host.pathMult >= 8.0 && c.replanTimer > 0.35) c.replanTimer = 0.25;
-        if (c.troops < 20) {
-          dip.contingents.splice(i, 1);
-          if (toast && (sender.isPlayer || receiver.isPlayer)) {
-            const where = c.returning ? 'sur le chemin du retour' : `vers ${c.toName}`;
-            toast(`Contingent ${where} décimé en zone hostile`, { icon: 'troops', tone: 'danger' });
-          }
-          continue;
-        }
-      }
-      if (wear > 0 && c.troops < 20) {
+      speed = crossLand(state, c, sender, receiver, stepDt, toast);
+      if (speed === 0) {
         dip.contingents.splice(i, 1);
-        if (toast && (sender.isPlayer || receiver.isPlayer)) {
-          const where = c.returning ? 'sur le chemin du retour' : `vers ${c.toName}`;
-          toast(`Contingent ${where} épuisé par le terrain`, { icon: 'troops', tone: 'danger' });
-        }
         continue;
       }
     }
@@ -264,6 +282,10 @@ export function updateContingents(state, stepDt, toast = null) {
     const finalDist = DMath.hypot(c.targetX - c.x, c.targetY - c.y);
     const atLastSeg = !c.path || c.segIdx >= c.path.length - 1;
     // Seuil serré : la colonne doit atteindre visuellement la ligne de front avant de disparaître
+    if (c.scout && !c.returning && finalDist <= step + 0.9) {
+      startSurvey(c);
+      continue;
+    }
     if ((finalDist <= step + 0.9 && (c.mode === 'land' || !isWaterTile(curTid))) || (atLastSeg && finalDist <= 1.6)) {
       dip.contingents.splice(i, 1);
       if (c.returning) {

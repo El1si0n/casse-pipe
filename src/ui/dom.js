@@ -106,6 +106,7 @@ export function queryDom() {
     ctxSpyMeta: document.getElementById('ctx-spy-meta'),
     btnCtxBetray: document.getElementById('btn-ctx-betray'),
     ctxBetrayMeta: document.getElementById('ctx-betray-meta'),
+    ctxExplore: document.getElementById('ctx-explore'),
     ctxDipSep: document.getElementById('ctx-dip-sep'),
     btnCtxBoat: document.getElementById('btn-ctx-boat'),
     ctxBoatMeta: document.getElementById('ctx-boat-meta'),

@@ -183,7 +183,7 @@ export function signTruce(state, entA, entB, toast) {
     const other = entA.isPlayer ? entB : entA;
     toast(`Trêve conclue avec ${other.name} · ${TRUCE_DURATION}s`, { icon: 'truce', tone: 'success' });
   } else {
-    toast(`${entA.name} et ${entB.name} concluent une trêve`, { logOnly: true, scope: 'world' });
+    toast(`${entA.name} et ${entB.name} concluent une trêve`, { logOnly: true, scope: 'world', about: [entA, entB] });
   }
 }
 

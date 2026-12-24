@@ -1,10 +1,11 @@
 /**
  * Rôle : Sélection autonome de cibles maritimes IA (colonisation d'îles, assauts amphibies, contournement des chaînes par la mer), prudente face aux périls de la route.
  * Exports : tryAINavalExpansion.
- * Dépendances : factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, diplomacy-ai.js, intel.js, ships.js, det-math.js.
+ * Dépendances : factions.js, terrain.js, diplomacy-store.js, entity-store.js, ai-profiles.js, contacts.js, diplomacy-ai.js, intel.js, ships.js, det-math.js.
  */
 
 import { AI_AGGRESSION } from '../config/factions.js';
+import { FOG_AI } from '../config/fog.js';
 import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
@@ -15,6 +16,7 @@ import {
   ensureNationArchetype,
   pickHumanRatio,
 } from './ai-profiles.js';
+import { hasMet } from './contacts.js';
 import { computeAlliedDeterrence } from './diplomacy-ai.js';
 import { knownTroops } from './intel.js';
 import { canLaunchShip, countActiveShips, launchNavalInvasion } from './ships.js';
@@ -49,6 +51,9 @@ export function tryAINavalExpansion(
   const { width, height, terrain, landComponent } = state.map;
   const owner = state.ownerGrid;
 
+  // Dans le brouillard, une nation ne vise que des côtes proches et des pays déjà rencontrés
+  const colonyReach = Math.max(width, height) * (state.rules.fog ? FOG_AI.colonyReach : 0.62);
+
   let bestCandidate = null;
   let bestScore = -Infinity;
 
@@ -61,7 +66,7 @@ export function tryAINavalExpansion(
     if (comp === 0 || nation.compCounts.has(comp)) continue;
 
     const dist = DMath.hypot(tx - nation.labelX, ty - nation.labelY);
-    if (dist > Math.max(width, height) * 0.62) continue;
+    if (dist > colonyReach) continue;
     // Préférence pour les terres fertiles : une IA ne débarque pas volontiers dans un désert ou sur un glacier
     const score = 210 - dist * 0.62 + (getTileCapWeight(state.map, idx) - 0.8) * 60;
     if (score > bestScore) {
@@ -79,7 +84,7 @@ export function tryAINavalExpansion(
     const isStagnant = nation.restlessness >= 8;
     for (let i = 0; i < state.entities.length; i++) {
       const target = state.entities[i];
-      if (!target.alive || target.id === nation.id) continue;
+      if (!target.alive || target.id === nation.id || !hasMet(state, nation, target)) continue;
       if (target.type !== 'bot' && state.elapsedSeconds < 55) continue;
       if (!canAttackEntity(state, nation.id, target.id).ok) continue;
 

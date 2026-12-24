@@ -168,6 +168,7 @@ export function createAppStore(initialSeed) {
     hoveredOfferEntityId: 0,
     activeContextTarget: null,
     contextMarker: null,
+    surveyPreview: null, // zone qu'une expédition découvrirait, montrée depuis le menu contextuel
     pillHold: null,
     // Écran de fin affiché : HUD effacé, commandes de jeu bloquées, caméra en dérive comme au menu
     outcomeOpen: false,

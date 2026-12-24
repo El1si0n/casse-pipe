@@ -262,6 +262,17 @@
   color: var(--text-primary);
 }
 
+/* Bouton chez l'hôte, simple étiquette chez les autres */
+button.lobby-camp {
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+}
+
+button.lobby-camp:hover {
+  background: #f5f5f7;
+  color: #090c11;
+}
+
 .lobby-player.is-away .lobby-dot,
 .lobby-player.is-away .lobby-player-name {
   opacity: 0.4;

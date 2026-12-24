@@ -35,7 +35,7 @@ function field(key, ...content) {
   return line;
 }
 
-/** on : { name(nom), comeBack(), create(), join(code), play(), leave(), copy(code) → promesse, vraie si copié } ; la fenêtre n'affiche que ce que render() lui donne. */
+/** on : { name(nom), comeBack(), create(), join(code), play(), leave(), side(joueur) : camp suivant, copy(code) → promesse, vraie si copié } ; la fenêtre n'affiche que ce que render() lui donne. */
 export function createLobbyPanel({ dom, name, on }) {
   const openBtn = dom.btnMultiplayer;
   const status = node('p', 'lobby-status');
@@ -105,18 +105,29 @@ export function createLobbyPanel({ dom, name, on }) {
     joinBtn.classList.toggle('is-strong', !joinBtn.disabled);
   }
 
-  function playerRow(player, { hostId, you }) {
+  // Camp du joueur : l'hôte le change d'un clic, les autres le lisent
+  function campTag(player, side, canMove) {
+    const tag = node(canMove ? 'button' : 'span', 'lobby-tag lobby-camp', `Camp ${side + 1}`);
+    if (canMove) {
+      tag.title = 'Changer de camp';
+      tag.addEventListener('click', () => on.side(player.id));
+    }
+    return tag;
+  }
+
+  function playerRow(player, { hostId, you }, side, canMove) {
     const line = node('li', 'lobby-player');
     line.classList.toggle('is-away', Boolean(player.away));
     const dot = node('span', 'lobby-dot');
     dot.style.background = getPlayerPalette(player.color).hex;
     line.append(dot, node('span', 'lobby-player-name', player.name));
     if (player.id === you) line.append(node('span', 'lobby-player-note', 'vous'));
-    const side = node('span', 'lobby-player-side');
-    if (player.away) side.append(node('span', 'lobby-player-note', 'Déconnecté'));
-    else if (!player.ready) side.append(node('span', 'lobby-player-note', 'Carte en cours'));
-    if (player.id === hostId) side.append(node('span', 'lobby-tag', 'Hôte'));
-    line.append(side);
+    const end = node('span', 'lobby-player-side');
+    if (player.away) end.append(node('span', 'lobby-player-note', 'Déconnecté'));
+    else if (!player.ready) end.append(node('span', 'lobby-player-note', 'Carte en cours'));
+    if (player.id === hostId) end.append(node('span', 'lobby-tag', 'Hôte'));
+    if (side !== undefined) end.append(campTag(player, side, canMove));
+    line.append(end);
     return line;
   }
 
@@ -140,8 +151,8 @@ export function createLobbyPanel({ dom, name, on }) {
     copiedTimer = setTimeout(resetCopy, 2000);
   }
 
-  /** view : { room, isBusy, message, canComeBack, play : { label, isReady } } */
-  function render({ room: current, isBusy, message, canComeBack, play }) {
+  /** view : { room, isBusy, message, canComeBack, play : { label, isReady }, camps : { sides, canMove } ou null } */
+  function render({ room: current, isBusy, message, canComeBack, play, camps }) {
     const isEntering = current !== null && !isInRoom;
     isInRoom = current !== null;
     entry.classList.toggle('is-hidden', isInRoom);
@@ -158,7 +169,7 @@ export function createLobbyPanel({ dom, name, on }) {
       const filled = `${current.players.length} / ${MAX_PLAYERS}`;
       openBtn.textContent = `Salon ${filled}`; // fenêtre fermée, le salon reste sous les yeux
       count.textContent = filled;
-      list.replaceChildren(...current.players.map((p) => playerRow(p, current)));
+      list.replaceChildren(...current.players.map((p, i) => playerRow(p, current, camps?.sides[i], camps?.canMove)));
       if (current.players.length === 1) list.append(emptyRow());
     } else {
       openBtn.textContent = 'À plusieurs';

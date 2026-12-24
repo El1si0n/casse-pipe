@@ -28,6 +28,7 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     // règle du jeu) et tenue par le joueur de cet écran (change d'une machine à l'autre, réservée aux messages et au bilan)
     isHuman: type === 'player',
     isPlayer,
+    camp: 0, // camp d'une partie en coalition (0 : aucun), réglé par game/camps.js
     hasLeft: false, // humain qui a quitté la partie (son pays, s'il en a un, passe à l'IA)
     hasResigned: false, // humain qui a abandonné : l'IA garde son pays, même s'il se reconnecte
     alive: false,
@@ -59,10 +60,12 @@ export function createEntityRecord(state, { id, name, type, isPlayer = false, pa
     compCounts: new Map(),
     aiTimer: openMin + state.rng() * (openMax - openMin),
     incomingFrom: new Map(),
+    regroup: new Map(), // ennemis face auxquels l'IA s'est repliée -> seconde où elle pourra ressortir
     warFatigue: 0, // lassitude de guerre (0 à 1), nations seulement
     cutTiles: 0, // cases prises dans des poches encerclées, que troops et maxTroops ne comptent pas (state/pocket-store.js)
     cutWeight: 0, // poids de ces cases dans le plafond de troupes
     tileYield: 0, // recrues par seconde et par case, à plein rendement
+    lostToId: 0, // faction qui lui a pris sa dernière case perdue (0 : aucune, ou case rendue à la nature)
     landRev: 0, // change à chaque case gagnée ou perdue : dit si une recherche mémorisée tient toujours
     announcedAttacks: new Map(),
     botMaxTiles: 760 + Math.floor(state.rng() * 680),
@@ -97,9 +100,11 @@ export function resetEntityState(ent, mapWidth, mapHeight) {
   ent.waves = [];
   ent.compCounts.clear();
   ent.incomingFrom.clear();
+  ent.regroup.clear();
   ent.cutTiles = 0;
   ent.cutWeight = 0;
   ent.warFatigue = 0;
+  ent.lostToId = 0;
   ent.landRev++;
   ent.announcedAttacks.clear();
 }
@@ -126,7 +131,8 @@ export function getTileCapWeight(map, idx) {
 }
 
 // Retire une tuile des comptes de son propriétaire
-function detachTile(prevOwner, x, y, capW, compId) {
+function detachTile(prevOwner, x, y, capW, compId, takerId) {
+  prevOwner.lostToId = takerId;
   prevOwner.tileCount = Math.max(0, prevOwner.tileCount - 1);
   prevOwner.weightedTiles = Math.max(0, prevOwner.weightedTiles - capW);
   prevOwner.sumX -= x;
@@ -149,7 +155,7 @@ export function releaseTile(state, idx, x, y) {
   const prevOwner = state.entityById.get(state.ownerGrid[idx]);
   if (!prevOwner) return;
   const compId = state.map.landComponent ? state.map.landComponent[idx] : 0;
-  detachTile(prevOwner, x, y, getTileCapWeight(state.map, idx) || 1.0, compId);
+  detachTile(prevOwner, x, y, getTileCapWeight(state.map, idx) || 1.0, compId, 0);
   state.ownerGrid[idx] = 0;
   if (state.pockets.grid[idx] !== 0) state.pockets.dropTile(idx, getTileCapWeight(state.map, idx) || 1.0);
   state.frontHeat[idx] = 0;
@@ -167,7 +173,7 @@ export function assignTile(state, idx, x, y, newOwner) {
 
   if (prevId !== 0) {
     const prevOwner = state.entityById.get(prevId);
-    if (prevOwner) detachTile(prevOwner, x, y, capW, compId);
+    if (prevOwner) detachTile(prevOwner, x, y, capW, compId, newOwner.id);
   } else if (state.map.terrain[idx] === TERRAIN.SEA_ICE) {
     // Seule la banquise occupée compte dans les parts de terres : la glace déserte ne dilue pas les conquêtes
     state.map.totalPassableLand++;

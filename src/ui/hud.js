@@ -1,17 +1,15 @@
 /**
- * Rôle : Synchronisation du HUD en partie, inspecteur contextuel (unités, en-tête du territoire, ligne propre à la vue via tile-readout) et contrôles de dock.
+ * Rôle : Synchronisation du HUD en partie, case survolée confiée à l'inspecteur et contrôles de dock.
  * Exports : createHudController.
- * Dépendances : src/config/constants.js, src/config/seasons.js, src/config/terrain.js, src/core/format.js, src/game/intel.js, src/game/seasons.js, src/ui/screen-mode.js, src/ui/tile-readout.js.
+ * Dépendances : src/config/constants.js, src/config/seasons.js, src/core/format.js, src/game/seasons.js, src/ui/inspector.js, src/ui/screen-mode.js.
  */
 
 import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN, ATTACK_RATIO_STEP, SPEED_STEPS } from '../config/constants.js';
 import { SEASONS } from '../config/seasons.js';
-import { getClimateColor, getTerrainMeta } from '../config/terrain.js';
 import { formatClock, formatTroops } from '../core/format.js';
-import { troopsLabel } from '../game/intel.js';
 import { computeSeasonState } from '../game/seasons.js';
+import { createInspector } from './inspector.js';
 import { isCompactScreen } from './screen-mode.js';
-import { describeFreeTile, describeOwnedTile } from './tile-readout.js';
 
 const SEASON_HINTS = {
   spring: 'Printemps : dégel, les terres froides redeviennent praticables',
@@ -31,6 +29,7 @@ export function createHudController({
   diplomacyUI,
   matchLog,
 }) {
+  const inspector = createInspector({ dom, app, engine });
   let lastViewMode = '';
   // Largeur fixe du repère de saison : calée sur le nom le plus long
   const widestSeason = SEASONS.reduce((a, s) => (s.name.length > a.length ? s.name : a), '');
@@ -77,6 +76,8 @@ export function createHudController({
     dom.menuOverlay.classList.toggle('is-hidden', !inMenu);
     // L'écran de fin efface le HUD comme le menu : il revient avec l'animation du lancement
     dom.gameHud.classList.toggle('is-hidden', inMenu || app.outcomeOpen);
+    // Nuages clairs du brouillard : les textes sans fond prennent un appui sombre
+    document.body.classList.toggle('is-clouded', !inMenu && Boolean(engine.fog));
 
     const inSpawn = engine.state === 'SPAWN';
     const inPlay = engine.state === 'PLAYING';
@@ -136,133 +137,6 @@ export function createHudController({
     updateCanvasCursor();
   }
 
-  // Une info par bloc, séparés par l'espacement seul (aucun signe), réécrits seulement s'ils changent
-  let lastStatsKey = '';
-  function setInspectorStats(parts) {
-    const items = parts.filter(Boolean);
-    const key = items.join('\n');
-    dom.inspectorStats.classList.toggle('is-hidden', items.length === 0);
-    if (key === lastStatsKey) return;
-    lastStatsKey = key;
-    dom.inspectorStats.replaceChildren(
-      ...items.map((text) => {
-        const span = document.createElement('span');
-        span.className = 'inspector-stat';
-        span.textContent = text;
-        return span;
-      })
-    );
-  }
-
-  function renderInspectorForTile(world) {
-    if (!engine.map || engine.state === 'MENU') return;
-
-    if (engine.state === 'PLAYING') {
-      const playerId = engine.player ? engine.player.id : 0;
-      const hoveredShip = engine.getShipAt(world.x, world.y, 3.2);
-      if (hoveredShip) {
-        const isFriendly =
-          playerId !== 0 &&
-          (hoveredShip.ownerId === playerId || engine.areAlliedWithPlayer(hoveredShip.ownerId));
-        const targetEnt =
-          isFriendly && hoveredShip.targetOwnerId !== 0
-            ? engine.getEntity(hoveredShip.targetOwnerId)
-            : null;
-        const parts = ['Bateau'];
-        if (isFriendly) {
-          parts.push(formatTroops(hoveredShip.troops));
-          if (hoveredShip.icebound) parts.push('pris dans les glaces');
-          else if (hoveredShip.returning) parts.push('retour au port');
-          else if (targetEnt) parts.push(`vers ${targetEnt.name}`);
-        }
-        dom.inspectorSwatch.style.background = hoveredShip.palette.hex;
-        dom.inspectorName.textContent = hoveredShip.ownerName;
-        setInspectorStats(parts);
-        dom.terrainInspector.classList.add('is-visible');
-        return;
-      }
-      const hoveredAid = engine.getContingentAt(world.x, world.y, 3.2);
-      if (hoveredAid) {
-        const modeLabel =
-          hoveredAid.mode === 'sea'
-            ? 'Transport naval'
-            : hoveredAid.mode === 'embarking'
-              ? 'Embarquement'
-              : hoveredAid.mode === 'disembarking'
-                ? 'Débarquement'
-                : 'Contingent';
-        const isFriendly =
-          playerId !== 0 &&
-          (hoveredAid.fromId === playerId ||
-            hoveredAid.toId === playerId ||
-            engine.areAlliedWithPlayer(hoveredAid.fromId));
-        const parts = [modeLabel];
-        if (isFriendly) parts.push(formatTroops(hoveredAid.troops));
-        if (hoveredAid.underFire > 0) parts.push('Sous le feu');
-        if (isFriendly) parts.push(hoveredAid.returning ? `retour vers ${hoveredAid.fromName}` : `vers ${hoveredAid.toName}`);
-        dom.inspectorSwatch.style.background = hoveredAid.palette.hex;
-        dom.inspectorName.textContent = hoveredAid.fromName;
-        setInspectorStats(parts);
-        dom.terrainInspector.classList.add('is-visible');
-        return;
-      }
-      // Émissaire : seul l'envoyeur est révélé, jamais la destination ; le joueur voit l'escorte des siens (et ses espions).
-      const hoveredEnvoy = engine.getEmissaryAt(world.x, world.y, 3.6);
-      if (hoveredEnvoy) {
-        const isSpy = hoveredEnvoy.kind === 'spy';
-        const envoyParts = [isSpy ? 'Espion' : 'Émissaire'];
-        if (playerId !== 0 && hoveredEnvoy.fromId === playerId) {
-          const men = formatTroops(hoveredEnvoy.troops);
-          envoyParts.push(isSpy ? `${men} hommes` : `escorte ${men}`);
-        }
-        if (hoveredEnvoy.returning) envoyParts.push('Retour');
-        dom.inspectorSwatch.style.background = hoveredEnvoy.palette.hex;
-        dom.inspectorName.textContent = hoveredEnvoy.fromName;
-        setInspectorStats(envoyParts);
-        dom.terrainInspector.classList.add('is-visible');
-        return;
-      }
-    }
-
-    const idx = world.y * engine.map.width + world.x;
-    const meta = getTerrainMeta(engine.map.terrain[idx]);
-    const ownerId = engine.ownerGrid ? engine.ownerGrid[idx] : 0;
-    const ownerEnt = ownerId !== 0 ? engine.getEntity(ownerId) : null;
-
-    if (ownerEnt && ownerEnt.alive) {
-      dom.inspectorSwatch.style.background = ownerEnt.palette.hex;
-      dom.inspectorName.textContent = ownerEnt.name;
-      const parts = [troopsLabel(engine.world, ownerEnt)];
-      if (engine.state === 'PLAYING' && ownerEnt.type !== 'bot') {
-        if (ownerEnt.isPlayer) {
-          const tRem = engine.getTraitorRemaining(ownerEnt.id);
-          if (tRem > 0) parts.push(`Traître ${Math.ceil(tRem)}s`);
-        } else {
-          const dip = engine.inspectDiplomacyTarget(ownerEnt.id);
-          if (dip.eligible) {
-            if (dip.allied) parts.push(Number.isFinite(dip.allianceRemaining) ? `Allié ${formatClock(dip.allianceRemaining)}` : 'Allié');
-            else if (dip.truceRemaining > 0) parts.push(`Trêve ${Math.ceil(dip.truceRemaining)}s`);
-            else parts.push(dip.attitudeLabel);
-            if (dip.betrayalMarkKind === 'betrayal') parts.push('Vous a trahi');
-            else if (dip.betrayalMarkKind === 'conflict') parts.push('Alliance rompue');
-            else if (dip.targetIsTraitor) parts.push('Traître');
-          }
-        }
-      }
-      parts.push(...describeOwnedTile(engine, ownerEnt, idx, meta));
-      setInspectorStats(parts);
-    } else {
-      const climateView = engine.viewMode === 'climate';
-      const freeLand = engine.viewMode === 'political' && meta.passable;
-      const line = describeFreeTile(engine, idx, meta);
-      dom.inspectorSwatch.style.background = climateView ? `rgb(${getClimateColor(meta.id).join(',')})` : meta.swatch;
-      dom.inspectorName.textContent = freeLand ? 'Terres libres' : meta.name;
-      setInspectorStats(line);
-    }
-
-    dom.terrainInspector.classList.add('is-visible');
-  }
-
   function updateTerrainInspector(clientX, clientY) {
     if (engine.state === 'MENU' || app.outcomeOpen || !engine.map || clientX == null || clientY == null) {
       app.hoverTile = null;
@@ -280,7 +154,7 @@ export function createHudController({
     }
 
     app.hoverTile = world;
-    renderInspectorForTile(world);
+    inspector.render(world);
     updateCanvasCursor();
   }
 
@@ -323,7 +197,7 @@ export function createHudController({
       }
     });
 
-    if (app.hoverTile) renderInspectorForTile(app.hoverTile);
+    if (app.hoverTile) inspector.render(app.hoverTile);
   }
 
   // Curseur offensif, réglé à la souris ou au clavier

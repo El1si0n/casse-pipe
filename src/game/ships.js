@@ -208,7 +208,9 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
 
   if (toast) {
     if (!attacker.isPlayer && targetOwnerId === state.player.id) {
-      toast(`Bateau de ${attacker.name} en approche`, { icon: 'ship', tone: 'danger' });
+      // Dans le brouillard, l'alerte attend que le navire soit en vue (player-alerts.js)
+      if (state.vision && !state.vision.isLive(p0.x, p0.y)) state.ships[state.ships.length - 1].unseen = true;
+      else toast(`Bateau de ${attacker.name} en approche`, { icon: 'ship', tone: 'danger' });
     } else if (attacker.isPlayer) {
       toast(
         `Bateau envoyé vers ${targetEnt ? targetEnt.name : 'une côte libre'} · ${formatTroops(budget)}`,
@@ -235,7 +237,7 @@ function applyShipPeril(state, ship, peril, toast) {
   if (ship.isPlayer) {
     if (sunk) toast(`Votre navire ${where} a sombré au large · ${formatTroops(lost)} perdus`, { icon: 'ship', tone: 'danger' });
     else toast(`Tempête : votre navire ${where} perd ${formatTroops(lost)} hommes`, { logOnly: true });
-  } else if (state.player && ship.targetOwnerId === state.player.id && sunk) {
+  } else if (state.player && ship.targetOwnerId === state.player.id && sunk && !ship.unseen) {
     toast(`Le navire de ${ship.ownerName} a sombré au large`, { logOnly: true });
   }
   return sunk;

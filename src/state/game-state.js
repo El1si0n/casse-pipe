@@ -1,5 +1,5 @@
 /**
- * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, humains à la table, navires, diplomatie, compte rendu, fronts suivis, blocs à repeindre, vue affichée).
+ * Rôle : Conteneur central de l'état mutable d'une partie (cartes, grilles, entités, humains à la table, navires, diplomatie, compte rendu, fronts suivis, blocs à repeindre, vue affichée, brouillard).
  * Exports : GameState.
  * Dépendances : constants.js, factions.js, noise.js, entity-store.js, diplomacy-store.js, heat-field.js, match-record.js, match-rules.js, pocket-store.js.
  */
@@ -37,6 +37,8 @@ export class GameState {
     this.heat = null;
     this.frontHeat = null;
     this.clashGrid = null;
+    // Ce que voit le joueur de cet écran dans le brouillard de guerre (game/vision.js), null sans brouillard : aucune règle ne doit le lire
+    this.vision = null;
     // Morceaux de pays encerclés et leurs garnisons (game/siege.js)
     this.pockets = null;
 
@@ -204,6 +206,7 @@ export class GameState {
     }
 
     this.leaderId = 0;
+    this.vision = null;
     this.matchOutcome = null;
     this.outcomeDismissed = false;
     this.eliminatedByPlayer = 0;
@@ -257,6 +260,7 @@ export class GameState {
 
   resetToMenuState() {
     if (!this.map) return;
+    this.vision = null;
     if (this.ownerGrid) {
       this.ownerGrid.fill(0);
       this.heat.clear();

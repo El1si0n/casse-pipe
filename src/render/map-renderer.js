@@ -1,14 +1,16 @@
 /**
  * Rôle : Orchestrateur Canvas 2D gérant les calques hors écran, transition de brume, spawn organique et rendu principal.
  * Exports : MapRenderer.
- * Dépendances : map/atlas-service.js, terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, hud-canvas.js, rival-flags.js, frontline-pills.js, climate-overlay.js.
+ * Dépendances : map/atlas-service.js, terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, fog-of-war.js, old-map.js, hud-canvas.js, rival-flags.js, frontline-pills.js, climate-overlay.js.
  */
 
 import { AtlasService } from '../map/atlas-service.js';
 import { AllyHighlightLayer } from './diplomacy-overlay.js';
+import { FogOfWar } from './fog-of-war.js';
 import { FogTransitionFX } from './fog-transition.js';
+import { OldMap } from './old-map.js';
 import { renderFrontlineReadouts } from './frontline-pills.js';
-import { renderContextReticle, renderLabels, renderSpawnPreview } from './hud-canvas.js';
+import { renderContextReticle, renderLabels, renderSpawnPreview, renderSurveyZone } from './hud-canvas.js';
 import { createUnitTrace, paintTerritoryOverlay, paintUnitOverlay } from './pixel-overlays.js';
 import { RivalFlags } from './rival-flags.js';
 import { SeasonOverlay } from './season-overlay.js';
@@ -46,6 +48,8 @@ export class MapRenderer {
     this.rivalFlags = new RivalFlags();
     this.seasonOverlay = new SeasonOverlay();
     this.climateOverlay = new ClimateOverlay();
+    this.fogOfWar = new FogOfWar();
+    this.oldMap = new OldMap();
     this.atlas = new AtlasService();
     this.fogTransition = new FogTransitionFX();
     this._politicalKey = '';
@@ -212,8 +216,11 @@ export class MapRenderer {
     this._paintTerritories(engine, null);
   }
 
-  _drawWorldOverlays(ctx, viewWidth, viewHeight, camera, engine, hoverTile, focusEntityId) {
-    if (engine.state === 'MENU') return;
+  _drawWorldOverlays(ctx, viewWidth, viewHeight, camera, engine, hoverTile, focusEntityId, now) {
+    if (engine.state === 'MENU') {
+      this.oldMap.draw(ctx, viewWidth, viewHeight, camera, engine, now);
+      return;
+    }
     this._ensureGameplayOverlays();
     ctx.save();
     ctx.translate(
@@ -240,7 +247,8 @@ export class MapRenderer {
         this.unitCtx,
         this.unitImageData,
         this.unitU32,
-        this._unitTrace
+        this._unitTrace,
+        engine.elapsedSeconds
       );
       if (this._unitTrace.pixels.length > 0) {
         ctx.imageSmoothingEnabled = false;
@@ -249,6 +257,8 @@ export class MapRenderer {
     }
 
     ctx.restore();
+    this.oldMap.draw(ctx, viewWidth, viewHeight, camera, engine, now);
+    this.fogOfWar.draw(ctx, viewWidth, viewHeight, camera, engine, now);
   }
 
   render(
@@ -262,7 +272,8 @@ export class MapRenderer {
     contextMarker = null,
     focusEntityId = 0,
     now = performance.now(),
-    pillHold = null
+    pillHold = null,
+    surveyPreview = null
   ) {
     const isPolitical = engine.viewMode === 'political';
 
@@ -280,10 +291,7 @@ export class MapRenderer {
       : null;
 
     const baseCanvas = this._ensureBaseCanvas(baseLayerKey(engine.viewMode, engine.climateLens));
-    const drawExtras =
-      engine.state !== 'MENU'
-        ? () => this._drawWorldOverlays(ctx, viewWidth, viewHeight, camera, engine, hoverTile, focusEntityId)
-        : null;
+    const drawExtras = () => this._drawWorldOverlays(ctx, viewWidth, viewHeight, camera, engine, hoverTile, focusEntityId, now);
 
     const handled = this.fogTransition.stepAndRender(
       ctx,
@@ -310,7 +318,7 @@ export class MapRenderer {
       ctx.drawImage(baseCanvas, 0, 0);
       ctx.restore();
 
-      if (drawExtras) drawExtras();
+      drawExtras();
     }
 
     if (engine.state !== 'MENU') {
@@ -324,12 +332,14 @@ export class MapRenderer {
         }
         renderLabels(ctx, viewWidth, viewHeight, camera, engine, revealAlphas);
         if (engine.state === 'SPAWN') {
-          if (engine.isMultiplayer) this.rivalFlags.draw(ctx, viewWidth, viewHeight, camera, engine);
+          // Dans le brouillard, chacun choisit sans savoir où vont les autres
+          if (engine.isMultiplayer && !engine.fog) this.rivalFlags.draw(ctx, viewWidth, viewHeight, camera, engine);
           if (hoverTile) renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, hoverTile);
         } else if (engine.state === 'PLAYING') {
-          if (contextMarker) {
-            renderContextReticle(ctx, viewWidth, viewHeight, camera, contextMarker);
-          }
+          if (surveyPreview) renderSurveyZone(ctx, viewWidth, viewHeight, camera, surveyPreview);
+          // Une seule croix : le but de l'expédition survolée, sinon la côte visée par un bateau
+          const marker = surveyPreview || contextMarker;
+          if (marker) renderContextReticle(ctx, viewWidth, viewHeight, camera, marker);
           renderFrontlineReadouts(
             ctx,
             viewWidth,

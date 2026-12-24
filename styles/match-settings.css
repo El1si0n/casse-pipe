@@ -30,6 +30,12 @@
   background: #f5f5f7;
 }
 
+/* Chiffre rogné à sa hauteur : centré dans la pastille quelle que soit la police */
+.settings-badge-n {
+  display: block;
+  text-box: trim-both cap alphabetic;
+}
+
 .settings-badge.is-hidden {
   display: none;
 }
@@ -45,7 +51,8 @@
 }
 
 .settings-pane {
-  overflow-y: auto;
+  /* Les pixels qui sortent des cartes de modes ne doivent pas ouvrir de défilement latéral */
+  overflow: hidden auto;
   padding: 6px 20px 14px;
 }
 

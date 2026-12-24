@@ -14,6 +14,7 @@ export const AI_ARCHETYPES = {
   cautious: {
     id: 'cautious',
     misreadMult: 0.7,
+    stubbornMult: 0.8,
     expandMinCap: 0.44,
     launchMinCap: 0.54,
     aggressionMult: 0.78,
@@ -24,6 +25,7 @@ export const AI_ARCHETYPES = {
   balanced: {
     id: 'balanced',
     misreadMult: 1.0,
+    stubbornMult: 1.0,
     expandMinCap: 0.38,
     launchMinCap: 0.44,
     aggressionMult: 1.0,
@@ -34,6 +36,7 @@ export const AI_ARCHETYPES = {
   impulsive: {
     id: 'impulsive',
     misreadMult: 1.7,
+    stubbornMult: 1.6,
     expandMinCap: 0.32,
     launchMinCap: 0.36,
     aggressionMult: 1.24,
@@ -44,6 +47,7 @@ export const AI_ARCHETYPES = {
   expansionist: {
     id: 'expansionist',
     misreadMult: 1.15,
+    stubbornMult: 1.1,
     expandMinCap: 0.34,
     launchMinCap: 0.44,
     aggressionMult: 1.05,

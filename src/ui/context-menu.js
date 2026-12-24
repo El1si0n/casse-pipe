@@ -1,11 +1,12 @@
 /**
- * Rôle : Contrôleur du menu contextuel (clic droit ou appui long) ancré sur carte (alliance, trêve, espion, contingent, trahison et débarquement naval).
+ * Rôle : Contrôleur du menu contextuel (clic droit ou appui long) ancré sur carte (alliance, trêve, espion, contingent, trahison, débarquement naval et expéditions).
  * Exports : createContextMenuController.
- * Dépendances : src/config/diplomacy.js, src/core/format.js.
+ * Dépendances : src/config/diplomacy.js, src/core/format.js, src/ui/expedition-menu.js.
  */
 
 import { BETRAYAL_TRUCE } from '../config/diplomacy.js';
 import { formatClock, formatTroops } from '../core/format.js';
+import { createExpeditionMenu } from './expedition-menu.js';
 
 const TOUCH_GAP = 34; // écart (px) entre le doigt et le menu
 
@@ -18,6 +19,7 @@ export function createContextMenuController({
 }) {
   let lastBudgetStr = '';
   let lastDipKey = '';
+  const expeditions = createExpeditionMenu({ dom, app, engine, onChosen: () => closeMapContextMenu() });
 
   function hideDiplomacyButtons() {
     dom.btnCtxAid.classList.add('is-hidden');
@@ -37,7 +39,7 @@ export function createContextMenuController({
     const dip = engine.inspectDiplomacyTarget(dipTargetId);
     const spy = engine.inspectSpyTarget(dipTargetId);
     // Alliances interdites : le menu ne garde que la trêve, en temps de guerre, et l'espion
-    if (!dip.eligible || (!dip.alliancesAllowed && !dip.truceContext && !spy.available)) {
+    if (!dip.eligible || (!dip.alliancesAllowed && !dip.allied && !dip.truceContext && !spy.available)) {
       hideDiplomacyButtons();
       return;
     }
@@ -64,7 +66,7 @@ export function createContextMenuController({
       dom.btnCtxAid.classList.remove('is-hidden');
       dom.btnCtxAid.disabled = !aid.ok;
       dom.ctxAidMeta.textContent = aidMeta;
-      dom.btnCtxBetray.classList.remove('is-hidden');
+      dom.btnCtxBetray.classList.toggle('is-hidden', dip.sameCamp);
       dom.ctxBetrayMeta.textContent = `Trêve ${BETRAYAL_TRUCE}s`;
       if (dip.canRenew) {
         dom.btnCtxAlly.classList.remove('is-hidden');
@@ -87,6 +89,7 @@ export function createContextMenuController({
   function closeMapContextMenu() {
     app.activeContextTarget = null;
     app.contextMarker = null;
+    expeditions.close();
     lastBudgetStr = '';
     lastDipKey = '';
     dom.mapContextMenu.classList.add('is-hidden');
@@ -126,6 +129,7 @@ export function createContextMenuController({
     if (target.dipTargetId) {
       syncDiplomacyButtons(target.dipTargetId, target.tile);
     }
+    expeditions.sync();
   }
 
   function openMapContextMenu(clientX, clientY) {
@@ -133,10 +137,16 @@ export function createContextMenuController({
     closeSidePopovers();
 
     const world = camera.screenToWorld(clientX, clientY, app.viewport.width, app.viewport.height);
-    const info = engine.inspectNavalTarget(world.x, world.y);
     const inBounds =
       world.x >= 0 && world.x < engine.map.width && world.y >= 0 && world.y < engine.map.height;
-    const directOwnerId = inBounds && engine.ownerGrid ? engine.ownerGrid[world.y * engine.map.width + world.x] : 0;
+    // Sous le nuage, seule une expédition est possible : le menu ne dit rien de ce qui s'y trouve
+    const isUnknown = Boolean(engine.fog) && (!inBounds || !engine.fog.isExplored(world.x, world.y));
+    if (!expeditions.open(inBounds ? world : null) && isUnknown) {
+      engine.toast('Terre inconnue', { tone: 'neutral', feedback: true });
+      return;
+    }
+    const info = isUnknown ? { ok: false } : engine.inspectNavalTarget(world.x, world.y);
+    const directOwnerId = inBounds && !isUnknown ? engine.shownGrid[world.y * engine.map.width + world.x] : 0;
     const dipTargetId = directOwnerId || info.targetOwnerId || 0;
 
     const anchorX = world.x + 0.5;
@@ -147,6 +157,7 @@ export function createContextMenuController({
     lastDipKey = '';
     syncDiplomacyButtons(dipTargetId, tile);
 
+    dom.btnCtxBoat.classList.toggle('is-hidden', isUnknown);
     dom.btnCtxBoat.disabled = !info.ok;
     const metaText = info.ok ? formatTroops(info.budget) : info.shortReason;
     lastBudgetStr = metaText;

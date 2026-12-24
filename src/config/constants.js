@@ -4,7 +4,7 @@
  * Dépendances : aucune.
  */
 
-export const GAME_VERSION = '0.10.75';
+export const GAME_VERSION = '0.10.95';
 
 export const SEA_LEVEL = 0.42;
 export const TICK_STEP = 1 / 15;
@@ -19,6 +19,8 @@ export const ATTACK_RATIO_KEY_STEP = 0.1;
 export const SHIP_SPEED = 9.4;
 // Vitesse maximale d'un front (cases par seconde), quels que soient l'armée et le terrain
 export const FRONT_MAX_SPEED = 6;
+// Deux offensives adverses menées côte à côte se heurtent dès que leurs assauts sont à moins de cette distance (cases)
+export const FLANK_CLASH_REACH = 34;
 // Débarquement : surcoût de chaque case prise à l'ennemi, pertes à l'accostage (part des troupes perdue)
 export const LANDING_COST_MULT = 1.35;
 export const LANDING_LOSS_ENEMY = 0.15;
@@ -42,6 +44,9 @@ export const SIEGE_CHECK_TICKS = 15;
 export const SIEGE_SURRENDER_PER_TILE = 1.2;
 // Cœur d'un pays enfermé d'un seul coup : effectif, en plus de celui par case, sous lequel il est annexé aussitôt
 export const CORE_SURRENDER_BASE = 150;
+
+// Taille sous laquelle un pays disparaît : ses dernières cases vont à celui qui lui a pris la précédente
+export const MIN_STATE_TILES = 5;
 
 export const ARCHETYPE_ORDER = ['continents', 'archipelago', 'pangea', 'fjords'];
 export const SIZE_ORDER = ['compact', 'standard', 'large', 'huge'];

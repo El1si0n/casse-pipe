@@ -1,7 +1,7 @@
 /**
  * Rôle : Peuplement initial de la carte : humains assis à la table (sans terre encore), nations et tribus posées sur leurs sites.
  * Exports : makeShuffle, seedCluster, populateWorldFactions.
- * Dépendances : src/config/constants.js, faction-names, factions, terrain, src/core/min-heap.js, noise, src/state/entity-store.js, ai-profiles.js, seasons.js, start-sites.js, det-math.js.
+ * Dépendances : src/config/constants.js, faction-names, factions, terrain, src/core/min-heap.js, noise, src/state/entity-store.js, ai-profiles.js, camps.js, seasons.js, start-sites.js, vision.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
@@ -19,7 +19,9 @@ import * as DMath from '../core/det-math.js';
 import { MinHeap } from '../core/min-heap.js';
 import { createRng } from '../core/noise.js';
 import { pickMixedLevel, pickTruceTemper } from './ai-profiles.js';
+import { formCamps } from './camps.js';
 import { openSeason } from './seasons.js';
+import { openVision } from './vision.js';
 import {
   collectStartSites, createFarthestPicker, findGroupSite, isClearOf, pickPlayerSite, spacingBase,
 } from './start-sites.js';
@@ -109,8 +111,9 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
 
   const { width, height } = state.map;
   const { nations, bots: targetBots } = computeFactionCounts(state.sizeKey, state.rules);
-  // En nombre automatique, chaque humain de plus prend la place d'une nation : la carte garde la même densité
-  const targetNations = state.rules.nations === 'auto' ? Math.max(0, nations - (state.humans.length - 1)) : nations;
+  // En nombre automatique, ou sur demande, chaque humain de plus prend la place d'une nation : la carte garde la même densité
+  const yieldsSeats = state.rules.nations === 'auto' || state.rules.extraHumans === 'replace';
+  const targetNations = yieldsSeats ? Math.max(0, nations - (state.humans.length - 1)) : nations;
 
   const shuffle = makeShuffle(state);
   const candidates = collectStartSites(state, shuffle);
@@ -224,6 +227,8 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
     }
   }
 
+  formCamps(state, shuffle);
+  openVision(state);
   state.updateLeader();
   state.territoryDirty = true;
 }

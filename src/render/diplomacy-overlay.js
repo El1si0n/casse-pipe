@@ -57,7 +57,7 @@ export class AllyHighlightLayer {
 
   _paintEntities(engine, ids, fillCol, borderCol) {
     const { width, height } = engine.map;
-    const owner = engine.ownerGrid;
+    const owner = engine.shownGrid;
     for (let a = 0; a < ids.length; a++) {
       const ent = engine.getEntity(ids[a]);
       if (!ent || !ent.alive || ent.tileCount === 0) continue;
@@ -107,7 +107,7 @@ export class AllyHighlightLayer {
     }
 
     if (!whiteIds && hoverTile && hoverTile.x >= 0 && hoverTile.x < width && hoverTile.y >= 0 && hoverTile.y < height) {
-      const ownerId = engine.ownerGrid[hoverTile.y * width + hoverTile.x];
+      const ownerId = engine.shownGrid[hoverTile.y * width + hoverTile.x];
       const hovered = ownerId !== 0 ? engine.getEntity(ownerId) : null;
       if (hovered && hovered.alive && hovered.type !== 'bot') {
         const allyIds = engine.getEntityAllyIds(hovered.id);

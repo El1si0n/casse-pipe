@@ -1,13 +1,14 @@
 /**
  * Rôle : Chef d'orchestre du jeu à plusieurs côté écran : salon du menu, réglages de l'hôte suivis par les invités, ouverture de la partie, case visée partagée au choix des capitales, retour au salon, coupures et reprises.
  * Exports : createMultiplayer.
- * Dépendances : src/config/factions.js, network.js, src/net/*, src/state/app-store.js, src/ui/lobby-panel.js (moteur et actions d'écran reçus en paramètres).
+ * Dépendances : src/config/factions.js, network.js, src/net/*, src/state/app-store.js, match-rules.js, src/ui/lobby-panel.js (moteur et actions d'écran reçus en paramètres).
  */
 
 import { getPlayerPalette, PLAYER_COLOR_PRESETS } from '../config/factions.js';
 import { AIM_MS, AIM_REPEAT_MS } from '../config/network.js';
 import { RoomClient } from '../net/room-client.js';
 import { cleanPlayerName, cleanSetup, mapKey } from '../net/room-setup.js';
+import { hidesStartMap } from '../state/match-rules.js';
 import {
   dropSeat, forgetTabSeat, loadPlayerName, loadSeat, savePlayerName, saveSeat,
 } from '../state/app-store.js';
@@ -28,7 +29,7 @@ const REPAIRABLE = ['lost', 'unreachable', 'version', 'replaced'];
 const LOST = 'Connexion au salon perdue';
 
 /**
- * screen : actions de l'écran dont ce module a besoin (buildMap(étatSuivant), openMatch(), backToMenu(), syncMenu(),
+ * screen : actions de l'écran dont ce module a besoin (buildMap(étatSuivant), openMatch(), backToMenu(), newMenuMap(), syncMenu(),
  * syncHud(), notify(message, options)) ; rivalFlags : drapeaux des autres joueurs (moveTo, clear).
  */
 export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
@@ -42,6 +43,7 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
   let away = new Set(); // noms des joueurs coupés, au dernier état du salon
   let repair = { seed: -1, isPending: false }; // dernière partie recalculée après un écart
   let aim = null; // dernière case visée envoyée aux autres : { x, y, at }
+  const sides = new Map(); // camp donné par l'hôte à un joueur : identifiant -> camp, en partant de 0
   let ownConfig = null; // réglages de l'invité, rendus quand il quitte le salon
 
   const client = new RoomClient({
@@ -83,6 +85,7 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
       play: () => dom.btnPlay.click(),
       leave,
       copy: copyCode,
+      side: moveToNextCamp,
     },
   });
 
@@ -116,14 +119,21 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
     exitRoom();
   }
 
+  // Le monde d'une partie finie est connu : la vieille carte du menu doit en cacher un autre
+  function changeKnownMap() {
+    if (hidesStartMap(app.config.rules) && mapKey(app.config) === loadedKey) screen.newMenuMap();
+  }
+
   function exitRoom() {
-    if (engine.isMultiplayer) screen.backToMenu();
+    const wasPlaying = engine.isMultiplayer;
+    if (wasPlaying) screen.backToMenu();
     if (ownConfig) {
       const config = ownConfig;
       ownConfig = null;
       app.isConfigBorrowed = false;
       adoptConfig(config);
     }
+    if (wasPlaying) changeKnownMap();
     panel.open();
     render();
   }
@@ -164,7 +174,10 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
     if (room.phase === 'match') saveSeat({ code: room.code, key: seatKey });
     else dropSeat(seatKey);
     if (room.phase === 'lobby') {
-      if (engine.isMultiplayer) screen.backToMenu();
+      if (engine.isMultiplayer) {
+        screen.backToMenu();
+        if (client.isHost) changeKnownMap();
+      }
       message = '';
       if (isGuest()) {
         if (room.setup) borrowConfig(room.setup);
@@ -211,10 +224,29 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
     client.sendProfile(profile());
   }
 
+  const campCount = (rules) => (typeof rules.camps === 'number' ? rules.camps : 0);
+
+  // Camp de chaque joueur dans l'ordre du salon ; sans choix de l'hôte, à tour de rôle
+  function hostSides() {
+    const count = campCount(app.config.rules);
+    return count === 0 ? [] : client.room.players.map((p, i) => (sides.get(p.id) ?? i) % count);
+  }
+
+  function moveToNextCamp(playerId) {
+    const count = campCount(app.config.rules);
+    const at = client.room?.players.findIndex((p) => p.id === playerId) ?? -1;
+    if (!client.isHost || count === 0 || at === -1) return;
+    // Tous les camps sont figés d'abord : une arrivée ou un départ ne redistribue plus personne
+    const current = hostSides();
+    client.room.players.forEach((p, i) => sides.set(p.id, current[i]));
+    sides.set(playerId, (current[at] + 1) % count);
+    shareSetup();
+  }
+
   /** Réglage du menu modifié : l'hôte le partage aussitôt. */
   function shareSetup() {
     if (!client.isHost || client.room.phase !== 'lobby') return;
-    const setup = cleanSetup(app.config);
+    const setup = cleanSetup({ ...app.config, sides: hostSides() });
     const text = JSON.stringify(setup);
     if (text === sentSetup) return;
     sentSetup = text;
@@ -238,6 +270,7 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
     rivalFlags.clear();
     saveSeat({ code: client.room.code, key: seatKey });
     if (engine.isMultiplayer) screen.backToMenu(); // partie recalculée depuis son ouverture
+    table.seats.forEach((seat, i) => (seat.side = setup.sides[i] ?? i));
     engine.joinTable(table, {
       sendOrder: (command) => client.sendOrder(command),
       sendPace: (pace) => client.sendPace(pace),
@@ -297,13 +330,19 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
     return room.players.every((p) => p.ready) ? 'Lancer la partie' : 'Cartes en cours…';
   }
 
+  // Camps montrés au salon : ceux que l'hôte a partagés, les mêmes pour tous
+  function campsView(room) {
+    const count = room?.setup ? campCount(room.setup.rules) : 0;
+    return count === 0 ? null : { sides: room.players.map((p, i) => (room.setup.sides[i] ?? i) % count), canMove: client.isHost };
+  }
+
   function render() {
     const { room } = client;
     const play = {
       label: room ? playLabel(room) : 'Jouer',
       isReady: room === null || (client.isHost && room.players.length >= 2 && room.players.every((p) => p.ready)),
     };
-    panel.render({ room, isBusy: client.isConnected && !room, message, canComeBack: !client.isConnected && loadSeat() !== null, play });
+    panel.render({ room, isBusy: client.isConnected && !room, message, canComeBack: !client.isConnected && loadSeat() !== null, play, camps: campsView(room) });
     dom.btnPlay.textContent = play.label;
     dom.btnPlay.disabled = !play.isReady;
     lockSettings(isGuest());
@@ -313,7 +352,7 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
   function lockSettings(locked) {
     const controls = [
       ...dom.atlasTabGroups, dom.btnCycleSize, dom.btnCycleDiff, dom.seedChip, dom.btnHeroReroll,
-      dom.btnSettingsReset, ...dom.settingsBody.querySelectorAll('.rule-row'),
+      dom.btnSettingsReset, ...dom.settingsBody.querySelectorAll('.rule-row, .mode-grid'),
     ];
     for (const el of controls) el.inert = locked;
   }

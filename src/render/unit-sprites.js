@@ -103,7 +103,7 @@ function mapDiagonal(dx, dy, oct) {
   return [dx, -dy];
 }
 
-export function paintBoatSprite(paintDot, map, x, y, ux, uy, troops, palette) {
+export function paintBoatSprite(paintDot, map, x, y, ux, uy, troops, palette, isMoving = true) {
   const count = computeUnitPixels(troops);
   const f = palette.fill;
   const cols = [
@@ -124,8 +124,8 @@ export function paintBoatSprite(paintDot, map, x, y, ux, uy, troops, palette) {
   const cx = Math.floor(x);
   const cy = Math.floor(y);
 
-  // Sillage droit en ligne derrière la poupe
-  const wakeLen = count === 1 ? 1 : count <= 3 ? 2 : 3;
+  // Sillage droit en ligne derrière la poupe, seulement quand le navire avance
+  const wakeLen = !isMoving ? 0 : count === 1 ? 1 : count <= 3 ? 2 : 3;
   const stern = isDiag ? STERN_DIAGONAL[count] : STERN_CARDINAL[count];
   for (let s = 1; s <= wakeLen; s++) {
     const [wx, wy] = isDiag ? mapFn(stern - s, stern - s, oct) : mapFn(stern - s, 0, oct);
@@ -264,10 +264,10 @@ function spyPalette(palette) {
 }
 
 // Émissaire : 1 px sur terre, 1 px en mer (+ 1 px d'écume derrière), aux couleurs de l'envoyeur (ternies pour un espion).
-export function paintEmissary(paintDot, map, e) {
+export function paintEmissary(paintDot, map, e, isMoving = true) {
   const palette = e.kind === 'spy' ? spyPalette(e.palette) : e.palette;
   if (e.sea) {
-    paintBoatSprite(paintDot, map, e.x, e.y, e.dirX || 1, e.dirY || 0, 1, palette);
+    paintBoatSprite(paintDot, map, e.x, e.y, e.dirX || 1, e.dirY || 0, 1, palette, isMoving);
     return;
   }
   const f = palette.fill;

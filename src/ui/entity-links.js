@@ -44,9 +44,9 @@ export function createEntityLinker({ app, camera, engine }) {
   function locate(ent, focus) {
     if (!ent.alive) return;
     const useFocus = focus && focus.entityId === ent.id;
-    const x = useFocus ? focus.x : ent.labelX || ent.centerX;
-    const y = useFocus ? focus.y : ent.labelY || ent.centerY;
-    camera.flyTo(x, y, Math.max(camera.zoom, 2.6), 0.6);
+    const at = useFocus ? focus : engine.whereIs(ent);
+    if (!at) return; // ses terres sont encore dans le brouillard
+    camera.flyTo(at.x, at.y, Math.max(camera.zoom, 2.6), 0.6);
   }
 
   function setHovered(entityId) {

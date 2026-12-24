@@ -1,10 +1,11 @@
 /**
  * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, poches encerclées hachurées, aplats et liserés de la vue Politique, chaleur combat, navires, contingents et émissaires).
  * Exports : paintTerritoryOverlay, createUnitTrace, paintUnitOverlay.
- * Dépendances : src/core/format.js, src/render/unit-sprites.js, src/render/political-marks.js.
+ * Dépendances : src/core/format.js, src/state/vision-store.js, src/render/unit-sprites.js, src/render/political-marks.js.
  */
 
 import { packRGBA } from '../core/format.js';
+import { CELL_SHIFT } from '../state/vision-store.js';
 import { paintBoatSprite, paintEmissary, paintLandContingent } from './unit-sprites.js';
 import { buildPoliticalMarks, politicalBorderColor, POLITICAL_HATCH_STEP } from './political-marks.js';
 
@@ -87,9 +88,16 @@ function politicalBorder(marks, owner, width, height, x, y, idx, id, tribeMask, 
 }
 
 // Peint le rectangle [x0, x1) × [y0, y1) ; les pixels sans propriétaire sont remis à zéro.
+// Limite réelle, et non simple lisière du nuage : au-delà d'une case inconnue, le pays se poursuit peut-être
+function hasSeenBorder(fog, owner, width, x, y, idx, id) {
+  return (owner[idx - 1] !== id && fog.isExplored(x - 1, y)) || (owner[idx + 1] !== id && fog.isExplored(x + 1, y))
+    || (owner[idx - width] !== id && fog.isExplored(x, y - 1)) || (owner[idx + width] !== id && fog.isExplored(x, y + 1));
+}
+
 function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
   const { width, height } = map;
-  const owner = engine.ownerGrid;
+  const owner = engine.shownGrid;
+  const { fog } = engine;
   const frontHeat = engine.frontHeat;
   const clashGrid = engine.clashGrid;
   const pocketGrid = engine.pockets.grid;
@@ -105,24 +113,27 @@ function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
         continue;
       }
 
-      const clash = clashGrid[idx];
+      // Hors de vue dans le brouillard : ni combats ni poches, seulement les frontières dont on se souvient
+      const isLive = !fog || fog.live[(y >> CELL_SHIFT) * fog.cols + (x >> CELL_SHIFT)] === 1;
+      const clash = isLive ? clashGrid[idx] : 0;
       if (clash > 0) {
         territoryU32[idx] = COMBAT_HEAT_LUT[clash & 0x0f];
         continue;
       }
 
-      const isBorder =
+      const isEdge =
         x === 0 || x === width - 1 || y === 0 || y === height - 1 ||
         owner[idx - 1] !== id || owner[idx + 1] !== id ||
         owner[idx - width] !== id || owner[idx + width] !== id;
+      const isBorder = isEdge && (!fog || hasSeenBorder(fog, owner, width, x, y, idx, id));
 
-      const heat = frontHeat[idx];
+      const heat = isLive ? frontHeat[idx] : 0;
       if (heat > 120) territoryU32[idx] = waveLUT[id];
       else if (isBorder) {
         if (heat > 40) territoryU32[idx] = waveLUT[id];
         else if (political) territoryU32[idx] = politicalBorder(political, owner, width, height, x, y, idx, id, tribeMask, luts);
         else territoryU32[idx] = borderLUT[id];
-      } else if (pocketGrid[idx] !== 0 && (x + y) % POCKET_HATCH_STEP === 0) {
+      } else if (isLive && pocketGrid[idx] !== 0 && (x + y) % POCKET_HATCH_STEP === 0) {
         territoryU32[idx] = POCKET_HATCH;
       } else if (political && political.traitor[id] && (x + y) % POLITICAL_HATCH_STEP === 0) {
         territoryU32[idx] = political.hatchLUT[id];
@@ -182,7 +193,26 @@ export function createUnitTrace() {
   return { pixels: [], rects: [] };
 }
 
-export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, unitImageData, unitU32, trace) {
+// Dernière position peinte de chaque unité, et l'instant où elle a changé
+const lastSeen = new WeakMap();
+// Un navire qui n'a pas bougé depuis ce temps de jeu est à l'arrêt (relevé, glaces) ; en pause l'horloge s'arrête, le sillage reste
+const STILL_SECONDS = 0.4;
+
+function isUnderWay(unit, now) {
+  const last = lastSeen.get(unit);
+  if (!last) {
+    lastSeen.set(unit, { x: unit.x, y: unit.y, movedAt: now });
+    return true;
+  }
+  if (last.x !== unit.x || last.y !== unit.y) {
+    last.x = unit.x;
+    last.y = unit.y;
+    last.movedAt = now;
+  }
+  return now - last.movedAt < STILL_SECONDS;
+}
+
+export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, unitImageData, unitU32, trace, now) {
   if (!map || !unitU32) return;
   const { width, height } = map;
   const dirtyPixels = trace.pixels;
@@ -223,7 +253,7 @@ export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, u
       paintBoatSprite(
         paintDot, map, ship.x, ship.y,
         Math.cos(ship.heading || 0), Math.sin(ship.heading || 0),
-        ship.troops, ship.palette
+        ship.troops, ship.palette, isUnderWay(ship, now)
       );
       endUnit();
     }
@@ -233,7 +263,7 @@ export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, u
     for (let i = 0; i < contingents.length; i++) {
       const c = contingents[i];
       if (c.mode === 'sea') {
-        paintBoatSprite(paintDot, map, c.x, c.y, c.dirX || 1, c.dirY || 0, c.troops, c.palette);
+        paintBoatSprite(paintDot, map, c.x, c.y, c.dirX || 1, c.dirY || 0, c.troops, c.palette, isUnderWay(c, now));
       } else {
         paintLandContingent(paintDot, map, c);
       }
@@ -243,7 +273,7 @@ export function paintUnitOverlay(map, ships, contingents, emissaries, unitCtx, u
 
   if (emissaries && emissaries.length > 0) {
     for (let i = 0; i < emissaries.length; i++) {
-      paintEmissary(paintDot, map, emissaries[i]);
+      paintEmissary(paintDot, map, emissaries[i], isUnderWay(emissaries[i], now));
       endUnit();
     }
   }

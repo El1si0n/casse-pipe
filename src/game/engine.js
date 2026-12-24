@@ -1,39 +1,27 @@
 /**
  * Rôle : Façade coordinatrice GameEngine : cadence de la simulation (15 pas/s en solo, tours du relais à plusieurs), passage unique des ordres de tous les humains, vue et lecture de l'Atlas affichées.
  * Exports : GameEngine.
- * Dépendances : constants, state/*, tick, capitals, world-setup, commands, enclaves, match-prep, match-report, player-fronts, shared-match, ships, sea-ice, diplomacy*, emissaries, espionage, unit-recall, ai.
+ * Dépendances : constants, state/view-mode, player-view (lecture de la partie), tick, capitals, world-setup, commands, outcome, match-prep, shared-match, sea-ice, unit-recall, vision, ai.
  */
 
 import { TICK_STEP } from '../config/constants.js';
-import {
-  areAllied, getActiveBetrayalTruceIds, getAllyIds, getPendingDiplomacyOffers,
-  getPlayerBetrayalMark, getTraitorRemaining, getTruceRemaining,
-} from '../state/diplomacy-store.js';
-import { GameState } from '../state/game-state.js';
-import { normalizeRules } from '../state/match-rules.js';
 import { cycleClimateLens, cycleViewMode, setClimateLens, setViewMode } from '../state/view-mode.js';
 import { AIController } from './ai.js';
-import { foundCapitalsAtRandom, inspectPlacement, isValidSpawnTile } from './capitals.js';
+import { foundCapitalsAtRandom } from './capitals.js';
 import { applyCommand, cleanCommand, readMapClick } from './commands.js';
-import { getContingentAt, inspectReinforceTarget } from './diplomacy-aid.js';
-import { inspectDiplomacyTarget, listExpiringPlayerAlliances } from './diplomacy-events.js';
-import { isActivelyAtWar } from './diplomacy.js';
-import { getEmissaryAt } from './emissaries.js';
-import { endMatch } from './enclaves.js';
-import { inspectSpyTarget, visibleEmissaries } from './espionage.js';
 import { ensureNaval, prepareAhead } from './match-prep.js';
-import { buildMatchReport } from './match-report.js';
-import { getPlayerFronts } from './player-fronts.js';
+import { endMatch } from './outcome.js';
+import { PlayerView } from './player-view.js';
 import { resetSeaIce } from './sea-ice.js';
 import { SharedMatch } from './shared-match.js';
-import { getShipAt, inspectNavalTarget } from './ships.js';
 import { advanceTick } from './tick.js';
 import { findPlayerUnitAt } from './unit-recall.js';
+import { refreshShown } from './vision.js';
 import { populateWorldFactions } from './world-setup.js';
 
-export class GameEngine {
+export class GameEngine extends PlayerView {
   constructor() {
-    this.world = new GameState();
+    super();
     this.ai = new AIController();
     this._onToast = null;
     this._onOutcome = null;
@@ -42,43 +30,6 @@ export class GameEngine {
     this.shared = null; // cadence d'une partie à plusieurs (SharedMatch), null en solo
     this._toastFn = (msg, opts) => this.toast(msg, opts);
   }
-
-  get state() { return this.world.state; }
-  set state(v) { this.world.state = v; }
-  get viewMode() { return this.world.viewMode; }
-  set viewMode(v) { this.world.viewMode = v; }
-  get climateLens() { return this.world.climateLens; }
-  get sizeKey() { return this.world.sizeKey; }
-  set sizeKey(v) { this.world.sizeKey = v; }
-  get rules() { return this.world.rules; }
-  set rules(v) { this.world.rules = normalizeRules(v); }
-  get map() { return this.world.map; }
-  get ownerGrid() { return this.world.ownerGrid; }
-  get frontHeat() { return this.world.frontHeat; }
-  get clashGrid() { return this.world.clashGrid; }
-  get pockets() { return this.world.pockets; }
-  get entities() { return this.world.entities; }
-  get player() { return this.world.player; }
-  get humans() { return this.world.humans; }
-  get isMultiplayer() { return this.world.table !== null; }
-  get leaderId() { return this.world.leaderId; }
-  get paused() { return this.world.paused; }
-  get speed() { return this.world.speed; }
-  get elapsedSeconds() { return this.world.elapsedSeconds; }
-  get season() { return this.world.season; }
-  get attackRatio() { return this.world.attackRatio; }
-  set attackRatio(v) { this.world.attackRatio = v; }
-  get matchOutcome() { return this.world.matchOutcome; }
-  get outcomeDismissed() { return this.world.outcomeDismissed; }
-  set outcomeDismissed(v) { this.world.outcomeDismissed = v; }
-  get territoryDirty() { return this.world.territoryDirty; }
-  set territoryDirty(v) { this.world.territoryDirty = v; }
-  get territoryNeedsPaint() { return this.world.territoryDirty || this.world.territoryPartialDirty; }
-  getTerritoryDirtyRegion() { return this.world.getDirtyRegion(); }
-  clearTerritoryDirty() { this.world.clearTerritoryDirty(); }
-  get ships() { return this.world.ships; }
-  get contingents() { return this.world.diplomacy.contingents; }
-  get emissaries() { return visibleEmissaries(this.world); }
 
   setToastHandler(fn) {
     this._onToast = fn;
@@ -155,6 +106,8 @@ export class GameEngine {
   toast(msg, opts = null) {
     // Après un abandon, le pays n'est plus le nôtre : seules les nouvelles du monde nous parviennent
     if (this.world.player?.hasResigned && opts?.scope !== 'world') return;
+    // Dans le brouillard, on n'apprend rien de factions jamais rencontrées
+    if (opts?.about && !opts.about.every((ent) => this.hasMetPlayer(ent))) return;
     const options = this.shared ? this.shared.filterNotice(opts) : opts;
     if (this._onToast && (options || !this.shared)) this._onToast(msg, options);
   }
@@ -165,10 +118,6 @@ export class GameEngine {
 
   setPlayerColor(colorId) {
     this.world.setPlayerColor(colorId);
-  }
-
-  getEntity(id) {
-    return this.world.getEntity(id);
   }
 
   /** Prépare la partie à venir pendant les temps morts ; true quand il ne reste rien à faire. */
@@ -217,10 +166,6 @@ export class GameEngine {
   setClimateLens(lens) { setClimateLens(this.world, lens); }
   cycleClimateLens() { return cycleClimateLens(this.world); }
 
-  isValidSpawnTile(tx, ty) {
-    return !this.world.player.alive && isValidSpawnTile(this.world, tx, ty);
-  }
-
   spawnAt(x, y) {
     ensureNaval(this.world);
     return this.command({ type: 'capital', x, y });
@@ -236,10 +181,6 @@ export class GameEngine {
     return ok;
   }
 
-  inspectPlacement() {
-    return inspectPlacement(this.world);
-  }
-
   launchExpansion(targetX, targetY) {
     return this.command(readMapClick(this.world, targetX, targetY, this.world.attackRatio, this._toastFn));
   }
@@ -249,24 +190,8 @@ export class GameEngine {
     return this.command({ type: 'haltFront', waveIds });
   }
 
-  inspectNavalTarget(rawX, rawY) {
-    return inspectNavalTarget(this.world, rawX, rawY);
-  }
-
   sendPlayerBoat(targetId, x, y) {
     return this.command({ type: 'boat', targetId, x, y, ratio: this.world.attackRatio });
-  }
-
-  getShipAt(wx, wy, maxDist = 3.2) {
-    return getShipAt(this.world, wx, wy, maxDist);
-  }
-
-  getContingentAt(wx, wy, maxDist = 3.2) {
-    return getContingentAt(this.world, wx, wy, maxDist);
-  }
-
-  getEmissaryAt(wx, wy, maxDist = 3.6) {
-    return getEmissaryAt(this.world, wx, wy, maxDist);
   }
 
   /** Clic gauche sur une unité du joueur en route : demi-tour, ou reprise de la route ; true si le clic en a visé une. */
@@ -274,22 +199,6 @@ export class GameEngine {
     const hit = this.isMatchInProgress() ? findPlayerUnitAt(this.world, wx, wy, reach) : null;
     if (hit) this.command({ type: 'recall', unit: hit.unit, id: hit.id });
     return Boolean(hit);
-  }
-
-  getMatchReport() {
-    return buildMatchReport(this.world);
-  }
-
-  getPlayerFronts() {
-    return getPlayerFronts(this.world);
-  }
-
-  getLeaderboard() {
-    return this.world.getLeaderboard();
-  }
-
-  inspectDiplomacyTarget(targetId) {
-    return inspectDiplomacyTarget(this.world, targetId);
   }
 
   proposePlayerAlliance(targetId) {
@@ -304,10 +213,6 @@ export class GameEngine {
     return this.command({ type: 'betray', targetId });
   }
 
-  inspectSpyTarget(targetId) {
-    return inspectSpyTarget(this.world, this.world.player, this.world.getEntity(targetId));
-  }
-
   sendPlayerSpy(targetId) {
     return this.command({ type: 'spy', targetId });
   }
@@ -316,66 +221,17 @@ export class GameEngine {
     return this.command({ type: 'answer', offerId, accepted });
   }
 
-  getPendingDiplomacyOffers() {
-    return getPendingDiplomacyOffers(this.world);
-  }
-
-  getExpiringPlayerAlliances() {
-    return listExpiringPlayerAlliances(this.world);
-  }
-
-  getPlayerBetrayalMark(entityId) {
-    return getPlayerBetrayalMark(this.world.diplomacy, entityId, this.world.elapsedSeconds);
-  }
-
-  getActiveBetrayalTruceIds() {
-    return getActiveBetrayalTruceIds(this.world);
-  }
-
-  isMatchInProgress() {
-    const p = this.world.player;
-    return this.world.state === 'PLAYING' && Boolean(p && p.alive) && !this.world.matchOutcome;
-  }
-
-  isAtWarWithPlayer(entityId) {
-    const p = this.world.player;
-    if (!p || !p.alive || entityId === p.id) return false;
-    const ent = this.world.getEntity(entityId);
-    return Boolean(ent && ent.alive && isActivelyAtWar(p, ent));
-  }
-
-  getEntityAllyIds(entityId) {
-    return getAllyIds(this.world.diplomacy, entityId);
-  }
-
-  areAlliedWithPlayer(entityId) {
-    return Boolean(this.world.player && areAllied(this.world.diplomacy, this.world.player.id, entityId));
-  }
-
-  getTruceRemainingWithPlayer(entityId) {
-    if (!this.world.player) return 0;
-    return getTruceRemaining(this.world.diplomacy, this.world.player.id, entityId, this.world.elapsedSeconds);
-  }
-
-  getTraitorRemaining(entityId) {
-    return getTraitorRemaining(this.world.diplomacy, entityId, this.world.elapsedSeconds);
-  }
-
-  // tile : case visée chez l'allié ; dans une poche encerclée, c'est elle qui reçoit les renforts
-  inspectReinforceTarget(targetId, tile) {
-    const target = this.world.getEntity(targetId);
-    return inspectReinforceTarget(this.world, this.world.player, target, this.world.attackRatio, tile);
-  }
-
   sendPlayerContingent(targetId, { x, y }) {
     return this.command({ type: 'contingent', x, y, targetId, ratio: this.world.attackRatio });
   }
 
   update(dt) {
-    if (this.shared) {
-      this.shared.advance(dt);
-      return;
-    }
+    if (this.shared) this.shared.advance(dt);
+    else this._advanceAlone(dt);
+    refreshShown(this.world);
+  }
+
+  _advanceAlone(dt) {
     const w = this.world;
     // En solo, le temps attend que la capitale soit posée ; à plusieurs, ce choix a un délai
     if (w.state !== 'PLAYING' || w.paused || !w.map) return;

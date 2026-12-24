@@ -1,11 +1,12 @@
 /**
  * Rôle : Seconde ligne de l'inspecteur selon la vue active : Paysage (effets chiffrés, zone de navigation en mer), Politique (nation, guerres, voisinage), Géographie (lecture active), précédée de l'état d'une poche encerclée.
  * Exports : describeOwnedTile, describeFreeTile.
- * Dépendances : src/config/terrain.js, src/core/format.js, src/state/entity-store.js, src/game/diplomacy.js, src/game/sea-hazards.js, src/game/seasons.js, src/ui/atlas-readout.js.
+ * Dépendances : src/config/terrain.js, src/core/format.js, src/state/entity-store.js, src/game/camps.js, src/game/diplomacy.js, src/game/sea-hazards.js, src/game/seasons.js, src/ui/atlas-readout.js.
  */
 
 import { getTerrainMeta, isNavigableOcean, TERRAIN } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
+import { campName, isCampAlly } from '../game/camps.js';
 import { isActivelyAtWar } from '../game/diplomacy.js';
 import { seaZoneAt } from '../game/sea-hazards.js';
 import { seasonalAttrition, seasonalMarchMult } from '../game/seasons.js';
@@ -77,10 +78,10 @@ function namesList(names, max = 2) {
 // Voisinage terrestre avec le joueur, recalculé au plus une fois par seconde de partie
 function sharesBorderWithPlayer(engine, ent) {
   const p = engine.player;
-  if (!p || !p.alive || p.id === ent.id || !engine.ownerGrid) return false;
+  if (!p || !p.alive || p.id === ent.id || !engine.shownGrid) return false;
   const key = `${ent.id}|${p.id}|${Math.floor(engine.elapsedSeconds)}`;
   if (borderCache.key === key) return borderCache.value;
-  const grid = engine.ownerGrid;
+  const grid = engine.shownGrid;
   const { width, height } = engine.map;
   let found = false;
   for (let y = 0; y < height && !found; y++) {
@@ -105,19 +106,23 @@ function describePolitics(engine, ent) {
   const human = ent.isHuman && !ent.isPlayer;
   const out = [ent.type === 'bot' ? 'Tribu' : human ? 'Joueur' : 'Nation'];
   const land = engine.map.totalPassableLand;
-  if (land > 0) out.push(`${((ent.tileCount / land) * 100).toFixed(1)} % des terres`);
+  // Dans le brouillard, l'étendue d'un pays étranger et ses affaires lointaines ne se devinent pas
+  if (land > 0 && (!engine.fog || ent.isPlayer)) out.push(`${((ent.tileCount / land) * 100).toFixed(1)} % des terres`);
   if (engine.state !== 'PLAYING') return out;
-  if (ent.type !== 'bot') {
+  // Un camp adverse se nomme : la liste de ses membres serait trop longue. « Allié » dit déjà le nôtre
+  if (ent.camp > 0) {
+    if (!ent.isPlayer && !isCampAlly(ent, engine.player)) out.push(campName(ent.camp));
+  } else if (ent.type !== 'bot') {
     const allies = [];
     for (const id of engine.getEntityAllyIds(ent.id)) {
       const ally = engine.getEntity(id);
-      if (ally && ally.alive) allies.push(ally.isPlayer ? 'vous' : ally.name);
+      if (ally && ally.alive && engine.hasMetPlayer(ally)) allies.push(ally.isPlayer ? 'vous' : ally.name);
     }
     if (allies.length > 0) out.push(`Allié de ${namesList(allies)}`);
   }
   const enemies = [];
   for (const other of engine.entities) {
-    if (other.alive && other.id !== ent.id && isActivelyAtWar(ent, other)) enemies.push(other.isPlayer ? 'vous' : other.name);
+    if (other.alive && other.id !== ent.id && engine.hasMetPlayer(other) && isActivelyAtWar(ent, other)) enemies.push(other.isPlayer ? 'vous' : other.name);
   }
   if (enemies.length > 0) out.push(`En guerre contre ${namesList(enemies)}`);
   if (!ent.isPlayer && sharesBorderWithPlayer(engine, ent)) out.push('Frontière commune avec vous');

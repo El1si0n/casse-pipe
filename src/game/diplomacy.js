@@ -76,6 +76,9 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
   if (!state.rules.alliances) {
     return { accept: false, chance: 0, score: -999, label: 'Interdit', reason: 'Alliances interdites dans cette partie' };
   }
+  if (proposer.camp > 0 || target.camp > 0) {
+    return { accept: false, chance: 0, score: -999, label: 'Camps fixes', reason: 'Les camps ne changent pas en cours de partie' };
+  }
   if (countAliveNations(state) <= 2) {
     return { accept: false, chance: 0, score: -999, label: 'Duel final', reason: 'Impossible en duel final' };
   }
@@ -172,7 +175,7 @@ export function signAlliance(state, entA, entB, toast, isRenewal = false) {
         { icon: 'alliance', tone: 'success' }
       );
     } else if (!isRenewal) {
-      toast(`${entA.name} et ${entB.name} concluent une alliance`, { logOnly: true, scope: 'world' });
+      toast(`${entA.name} et ${entB.name} concluent une alliance`, { logOnly: true, scope: 'world', about: [entA, entB] });
     }
   }
 }
@@ -208,7 +211,8 @@ export function betrayAlliance(state, betrayer, victim, toast) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
   const key = pairKey(betrayer.id, victim.id);
-  if (!dip.alliances.has(key)) return { ok: false };
+  // Entre membres d'un camp, l'alliance ne se rompt pas
+  if (!dip.alliances.has(key) || dip.alliances.get(key).isCamp) return { ok: false };
 
   dip.alliances.delete(key);
   dip.offers = dip.offers.filter((o) => pairKey(o.fromId, o.toId) !== key);
@@ -241,7 +245,7 @@ export function betrayAlliance(state, betrayer, victim, toast) {
     } else if (victim.isPlayer) {
       toast(`${betrayer.name} vous a trahi · Trêve ${BETRAYAL_TRUCE}s`, { icon: 'betrayal', tone: 'danger' });
     } else {
-      toast(`${betrayer.name} a trahi ${victim.name}`, { logOnly: true, scope: 'world' });
+      toast(`${betrayer.name} a trahi ${victim.name}`, { logOnly: true, scope: 'world', about: [betrayer, victim] });
     }
   }
   return { ok: true };

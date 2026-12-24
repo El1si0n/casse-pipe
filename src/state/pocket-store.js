@@ -23,11 +23,13 @@ export class PocketStore {
     return pocket && pocket.owner === ent ? pocket : ent;
   }
 
-  /** Rend des troupes à leur base de départ : la poche pocket, ou le pays si elle est absente. Une poche tombée n'accueille plus personne. */
+  /**
+   * Rend des troupes à leur base de départ : la poche pocket, ou le pays si elle est absente. Une poche tombée n'accueille plus
+   * personne ; une poche ouverte garde tous ses hommes, même au-delà de son plafond, elle cesse seulement de recruter.
+   */
   giveBack(ent, pocket, amount) {
-    const base = pocket || ent;
-    if (pocket && this.byId.get(pocket.id) !== pocket) return;
-    base.troops = Math.min(base.maxTroops, base.troops + amount);
+    if (!pocket) ent.troops = Math.min(ent.maxTroops, ent.troops + amount);
+    else if (this.byId.get(pocket.id) === pocket) pocket.troops += amount;
   }
 
   open(owner, troops, besiegers, announced) {

@@ -1,7 +1,7 @@
 /**
  * Rôle : Espions (règle « Effectifs étrangers : estimés ») : coût, envoi, sort à la frontière du pays visé selon la relation, rapport au retour et usage par l'IA.
  * Exports : inspectSpyTarget, sendSpy, spyDeathChance, resolveSpyArrival, reportSpy, exposeSpy, isHiddenSpy, visibleEmissaries, tryAISpy.
- * Dépendances : config/diplomacy.js, config/intel.js, core/format.js, state/diplomacy-store.js, state/intel-store.js, diplomacy.js, emissaries.js, intel.js, det-math.js.
+ * Dépendances : config/diplomacy.js, config/intel.js, core/format.js, state/diplomacy-store.js, state/intel-store.js, contacts.js, diplomacy.js, emissaries.js, intel.js, det-math.js.
  */
 
 import { TRUCE_WAR_MEMORY } from '../config/diplomacy.js';
@@ -14,6 +14,7 @@ import {
   adjustRelation, areAllied, canAttackEntity, findEmissary, getRelation, getTruce, getWarLedger, isDiplomaticNation,
 } from '../state/diplomacy-store.js';
 import { fileReport, reportedError } from '../state/intel-store.js';
+import { hasMet } from './contacts.js';
 import { isActivelyAtWar } from './diplomacy.js';
 import { sendEmissary } from './emissaries.js';
 import { knownTroops } from './intel.js';
@@ -28,7 +29,7 @@ function spyCost(nation) {
 export function inspectSpyTarget(state, human, target) {
   const { diplomacy } = state;
   if (!state.rules.intel || !isDiplomaticNation(human) || !isDiplomaticNation(target) || target === human
-    || areAllied(diplomacy, human.id, target.id)) {
+    || areAllied(diplomacy, human.id, target.id) || !hasMet(state, human, target)) {
     return { available: false, ok: false, meta: '' };
   }
   if (findEmissary(diplomacy, human.id, target.id, 'spy')) return { available: true, ok: false, meta: 'En route' };

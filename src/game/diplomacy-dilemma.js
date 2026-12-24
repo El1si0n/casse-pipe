@@ -180,6 +180,7 @@ export function updateDiplomacyDilemmas(state, toast) {
         toast(`${ally.name} choisit ${defender.name} et rompt avec ${attacker.name}`, {
           logOnly: true,
           scope: 'world',
+          about: [ally, attacker, defender],
         });
       }
     } else if (choice === 'back_attacker') {
@@ -202,6 +203,7 @@ export function updateDiplomacyDilemmas(state, toast) {
         toast(`${ally.name} choisit ${attacker.name} et rompt avec ${defender.name}`, {
           logOnly: true,
           scope: 'world',
+          about: [ally, attacker, defender],
         });
       }
     } else {
@@ -219,6 +221,7 @@ export function updateDiplomacyDilemmas(state, toast) {
         toast(`${ally.name} reste neutre et rompt avec ${attacker.name} et ${defender.name}`, {
           logOnly: true,
           scope: 'world',
+          about: [ally, attacker, defender],
         });
       }
     }

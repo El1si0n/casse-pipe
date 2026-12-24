@@ -1,6 +1,6 @@
 /**
  * Rôle : Palettes cartographiques, effectifs des nations/tribus et profils de difficulté IA.
- * Exports : TRIBE_VIGOR, TRIBE_RAID_GRACE, START_SPACING, AI_AGGRESSION, AI_TEMPER_SHARE, AI_LEVEL_MIX, DIFFICULTY_PRESETS, DIFF_LABELS, PLAYER_PALETTE, PLAYER_COLOR_PRESETS, getPlayerPalette, NATION_PALETTES, EXTRA_NATION_PALETTES, BOT_PALETTES, computeFactionCounts, brightenRGB.
+ * Exports : TRIBE_VIGOR, TRIBE_RAID_GRACE, TRIBE_WITS, START_SPACING, AI_AGGRESSION, AI_TEMPER_SHARE, AI_LEVEL_MIX, DIFFICULTY_PRESETS, DIFF_LABELS, PLAYER_PALETTE, PLAYER_COLOR_PRESETS, getPlayerPalette, NATION_PALETTES, EXTRA_NATION_PALETTES, BOT_PALETTES, computeFactionCounts, brightenRGB.
  * Dépendances : aucune (les noms sont dans faction-names.js).
  */
 
@@ -19,6 +19,8 @@ export const TRIBE_VIGOR = {
 };
 // Répit laissé aux nations avant les premiers raids des tribus féroces (secondes de jeu)
 export const TRIBE_RAID_GRACE = 60;
+// Présence d'esprit des tribus, comme wits des nations plus bas : peu organisées, elles voient mal leurs flancs et s'entêtent
+export const TRIBE_WITS = { watch: 0.3, loseRatio: 2, stubborn: 0.35, rescue: 0.35, panic: 0.2 };
 
 // Paramètre « Espacement des départs » : écart entre nations (× l'écart habituel). Serré : groupes de voisines sur une
 // même terre, entre near et far fois cet écart. Large : chaque nation s'installe au plus loin des précédentes, rough et
@@ -58,6 +60,10 @@ export const AI_LEVEL_MIX = {
 // defense   effort : part de la vague adverse opposée en riposte, hold : part sous laquelle elle est
 //           renforcée, maxCommit : part de troupes ajoutée au plafond de riposte, fronts : ripostes par réflexion,
 //           lapse : chance d'hésiter ou de s'entêter ailleurs sous une attaque
+// wits      présence d'esprit en pleine guerre, jamais parfaite : à chaque réflexion, watch : chance de voir une percée sur ses
+//           flancs ou un passage étroit menacé, rescue : chance de secourir une région coupée, panic : chance de prendre une
+//           escarmouche pour une invasion ; loseRatio : infériorité avant de se replier, stubborn : part des offensives menées
+//           jusqu'au dernier homme, misplace : chance d'envoyer un renfort au mauvais endroit
 export const DIFFICULTY_PRESETS = {
   calm: {
     id: 'calm',
@@ -81,6 +87,7 @@ export const DIFFICULTY_PRESETS = {
     timing: { opportunism: 0, discernment: 0 },
     commit: { shift: -0.05, reinforceCap: 0.7, reinforceEdge: 0.35, reserve: 0 },
     defense: { effort: 0.6, hold: 0.45, maxCommit: -0.1, fronts: 1, lapse: 0.4 },
+    wits: { watch: 0.3, rescue: 0.35, panic: 0.3, loseRatio: 2.2, stubborn: 0.35, misplace: 0.5 },
     navalSkill: 0.45,
     // Retenue envers les autres nations (joueur compris, sans traitement à part) : répit avant la première offensive (s),
     // avantage exigé en plus, réticence par agresseur déjà à l'œuvre contre la même cible, vitesse à laquelle l'impatience
@@ -109,6 +116,7 @@ export const DIFFICULTY_PRESETS = {
     timing: { opportunism: 0.34, discernment: 0 },
     commit: { shift: 0, reinforceCap: 0.52, reinforceEdge: 0.65, reserve: 0 },
     defense: { effort: 0.92, hold: 0.78, maxCommit: 0, fronts: 1, lapse: 0.14 },
+    wits: { watch: 0.5, rescue: 0.55, panic: 0.14, loseRatio: 1.8, stubborn: 0.22, misplace: 0.38 },
     navalSkill: 0.72,
     rivalGrace: 0,
     rivalMargin: 0,
@@ -135,6 +143,7 @@ export const DIFFICULTY_PRESETS = {
     timing: { opportunism: 0.6, discernment: 1 },
     commit: { shift: 0, reinforceCap: 0.52, reinforceEdge: 0.65, reserve: 0.3 },
     defense: { effort: 0.95, hold: 0.8, maxCommit: 0, fronts: 2, lapse: 0.03 },
+    wits: { watch: 0.7, rescue: 0.75, panic: 0.05, loseRatio: 1.6, stubborn: 0.12, misplace: 0.22 },
     navalSkill: 1.0,
     rivalGrace: 0,
     rivalMargin: 0,

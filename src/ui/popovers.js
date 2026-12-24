@@ -1,9 +1,10 @@
 /**
  * Rôle : Contrôleur des panneaux latéraux (menu compact en partie, légende, classement).
  * Exports : createPopoversController.
- * Dépendances : src/game/intel.js, src/ui/legend.js, src/ui/screen-mode.js (holdConfirm injecté : appui long pour abandonner).
+ * Dépendances : src/game/camps.js, src/game/intel.js, src/ui/legend.js, src/ui/screen-mode.js (holdConfirm injecté : appui long pour abandonner).
  */
 
+import { campName, isCampAlly, sideTiles } from '../game/camps.js';
 import { troopsLabel } from '../game/intel.js';
 import { createLegendController } from './legend.js';
 import { isCompactScreen } from './screen-mode.js';
@@ -36,10 +37,27 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
     );
   }
 
+  // En coalition : terres de chaque camp encore debout, au-dessus des nations
+  function campRowsHtml(board, totalLand) {
+    const heads = new Map();
+    for (const ent of board) if (ent.camp > 0 && !heads.has(ent.camp)) heads.set(ent.camp, ent);
+    return [...heads.values()]
+      .map((ent) => ({ ent, tiles: sideTiles(engine.world, ent), isOurs: ent.isPlayer || isCampAlly(ent, engine.player) }))
+      .sort((a, b) => b.tiles - a.tiles)
+      .map(({ ent, tiles, isOurs }) => `
+        <div class="rank-camp${isOurs ? ' is-ours' : ''}">
+          <span class="rank-name">${isOurs ? 'Votre camp' : campName(ent.camp)}</span>
+          <span class="rank-pct tabular">${((tiles / totalLand) * 100).toFixed(1)}%</span>
+        </div>
+      `)
+      .join('');
+  }
+
   function updateRankingUI() {
     if (!engine.map || engine.state === 'MENU') return;
     // Classement entre nations uniquement : les tribus neutres ne sont pas des rivales pour la victoire.
-    const board = engine.getLeaderboard().filter((e) => e.type !== 'bot');
+    // Dans le brouillard, on ne se mesure qu'aux nations rencontrées.
+    const board = engine.getLeaderboard().filter((e) => e.type !== 'bot' && engine.hasMetPlayer(e));
     const totalLand = Math.max(1, engine.map.totalPassableLand);
 
     const playerRankIdx = board.findIndex((e) => e.isPlayer);
@@ -49,31 +67,34 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
     dom.hudRankLabel.textContent = rankText;
     dom.btnRanking.title =
       playerRankIdx !== -1
-        ? `Classement : ${playerRankIdx + 1}e sur ${board.length} nations (Tab)`
+        ? `Classement : ${playerRankIdx + 1}e sur ${board.length} nations${engine.fog ? ' connues' : ''} (Tab)`
         : 'Classement des nations (Tab)';
 
     if (dom.rankingPopover.classList.contains('is-hidden')) return;
 
     const nationAlive = board.length;
-    dom.rankingAliveCount.textContent = nationAlive > 1 ? `${nationAlive} nations en lice` : `${nationAlive} nation en lice`;
+    const s = nationAlive > 1 ? 's' : '';
+    dom.rankingAliveCount.textContent = `${nationAlive} nation${s} ${engine.fog ? `connue${s}` : 'en lice'}`;
 
     const topRows = board.slice(0, 6);
     if (!topRows.some((e) => e.isPlayer) && playerRankIdx !== -1) {
       topRows.push(board[playerRankIdx]);
     }
 
-    let html = '';
+    let html = campRowsHtml(board, totalLand);
     for (let i = 0; i < topRows.length; i++) {
       const ent = topRows[i];
       const rankNum = board.indexOf(ent) + 1;
       const pct = ((ent.tileCount / totalLand) * 100).toFixed(1);
       const cls = `rank-row${ent.isPlayer ? ' is-player' : ''}${rankNum === 1 ? ' is-leader' : ''}`;
       let badge = '';
-      if (engine.state === 'PLAYING' && !ent.isPlayer && ent.type !== 'bot') {
+      if ((engine.state === 'PLAYING' || ent.camp > 0) && !ent.isPlayer && ent.type !== 'bot') {
         if (engine.areAlliedWithPlayer(ent.id)) {
           badge = '<span class="rank-badge is-ally">Allié</span>';
         } else if (engine.getTruceRemainingWithPlayer(ent.id) > 0) {
           badge = '<span class="rank-badge is-truce">Trêve</span>';
+        } else if (engine.rules.camps > 2) { // à deux camps, qui n'est pas allié est en face
+          badge = `<span class="rank-badge">${campName(ent.camp)}</span>`;
         }
       }
       html += `
@@ -82,7 +103,7 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
           <span class="rank-dot" style="background:${ent.palette.hex}"></span>
           <span class="rank-name">${ent.name}</span>
           ${badge}
-          <span class="rank-troops tabular">${troopsLabel(engine.world, ent)}</span>
+          <span class="rank-troops tabular">${engine.whereIs(ent)?.isLive ? troopsLabel(engine.world, ent) : ''}</span>
           <span class="rank-pct tabular">${pct}%</span>
         </button>
       `;
@@ -100,7 +121,9 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
     if (!row || !camera) return;
     const ent = engine.getEntity(Number(row.dataset.entityId));
     if (!ent || !ent.alive) return;
-    camera.flyTo(ent.labelX || ent.centerX, ent.labelY || ent.centerY, Math.max(camera.zoom, 2.35), 0.48);
+    const at = engine.whereIs(ent);
+    if (!at) return; // connue par ouï-dire : personne n'a encore vu ses terres
+    camera.flyTo(at.x, at.y, Math.max(camera.zoom, 2.35), 0.48);
     // Sur téléphone, le classement couvre la carte : il s'efface devant la nation choisie
     if (isCompactScreen()) closeSidePopovers();
   }

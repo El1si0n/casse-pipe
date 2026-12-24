@@ -1,0 +1,197 @@
+/**
+ * Rôle : Onglet Modes de la fenêtre Paramètres : cartes des modes proposés, modes du joueur et ligne d'enregistrement.
+ * Portée : .mode-grid, .mode-card, .mode-name, .mode-soon, .mode-pick, .mode-remove, .mode-save*, .mode-input.
+ * Dépendances : styles/tokens.css, styles/window.css, styles/match-settings.css (.rule-section, .rule-note, conteneur .settings-window).
+ */
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.mode-grid.is-hidden {
+  display: none;
+}
+
+.mode-grid[inert] {
+  opacity: 0.6;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 13px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: rgba(6, 7, 10, 0.38);
+  text-align: left;
+  color: var(--text-primary);
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+.mode-card:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+
+.mode-card:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mode-card.is-active,
+.mode-card.is-active:hover {
+  background: #f5f5f7;
+  border-color: #f5f5f7;
+  color: #090c11;
+}
+
+.mode-card.is-active .rule-note {
+  color: rgba(9, 12, 17, 0.68);
+}
+
+.mode-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.mode-soon {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Mode du joueur : le nom l'applique, la croix l'efface en deux clics */
+.mode-card.is-own {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.mode-pick {
+  flex: 1 1 auto;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 10px 0 11px 13px;
+  text-align: left;
+  color: inherit;
+}
+
+.mode-pick .mode-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-pick .rule-note {
+  overflow-wrap: anywhere;
+}
+
+/* Croix centrée sur la ligne du nom, description ou non */
+.mode-remove {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 11px;
+  color: inherit;
+  opacity: 0.55;
+}
+
+.mode-remove:hover,
+.mode-remove:focus-visible,
+.mode-remove.is-armed {
+  opacity: 1;
+}
+
+.mode-remove.is-armed {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.mode-save {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) auto;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+
+.mode-input {
+  min-width: 0;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: rgba(6, 7, 10, 0.6);
+  outline: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  user-select: text;
+  transition: border-color var(--duration-fast);
+}
+
+.mode-input:focus {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.mode-input::placeholder {
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.mode-save-btn {
+  flex: 0 0 auto;
+  min-width: 104px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: #f5f5f7;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #090c11;
+}
+
+.mode-save-btn:disabled {
+  background: var(--surface-hover);
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+/* Jeu de base pas encore jouable */
+.settings-pane .win-seg-btn:disabled {
+  color: var(--text-tertiary);
+  transform: none;
+  cursor: default;
+}
+
+@container (max-width: 480px) {
+  .mode-save {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mode-grid {
+    grid-template-columns: 1fr;
+  }
+}

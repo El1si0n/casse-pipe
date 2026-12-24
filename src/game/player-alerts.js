@@ -1,5 +1,5 @@
 /**
- * Rôle : Dépêches d'attaque adressées au joueur (nouvel agresseur et direction approximative du front).
+ * Rôle : Dépêches d'attaque adressées au joueur (nouvel agresseur et direction approximative du front, navire ennemi sorti du brouillard).
  * Exports : updatePlayerAlerts.
  * Dépendances : src/core/det-math.js (lit GameState, player.incomingFrom et player.announcedAttacks).
  */
@@ -31,6 +31,14 @@ function describeFront(player, x, y) {
 export function updatePlayerAlerts(state, toast) {
   const player = state.player;
   if (!toast || !player || !player.alive || !player.isHuman || state._simTick % 5 !== 0) return;
+
+  if (state.vision) {
+    for (const ship of state.ships) {
+      if (!ship.unseen || ship.returning || !state.vision.isLive(ship.x, ship.y)) continue;
+      ship.unseen = false;
+      if (ship.targetOwnerId === player.id) toast(`Bateau de ${ship.ownerName} en approche`, { icon: 'ship', tone: 'danger' });
+    }
+  }
 
   const announced = player.announcedAttacks;
   for (const [attackerId, alert] of player.incomingFrom) {

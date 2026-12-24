@@ -81,7 +81,7 @@ export function getPlayerFronts(state) {
 
     const buckets = [];
     for (let s = 0; s < sectors.length; s++) {
-      buckets.push({ playerWave: 0, enemyWave: 0, playerWaveId: null, playerWaveIds: [], firstWaveId: 0 });
+      buckets.push({ playerWave: 0, enemyWave: 0, playerWaveId: null, playerWaveIds: [], firstWaveId: 0, flankFoe: 0 });
     }
 
     for (let i = 0; i < playerWaves.length; i++) {
@@ -91,6 +91,7 @@ export function getPlayerFronts(state) {
       buckets[sIdx].playerWave += pw.remainingTroops;
       if (buckets[sIdx].playerWaveId === null) buckets[sIdx].playerWaveId = pw.id;
       buckets[sIdx].playerWaveIds.push(pw.id);
+      if (pw.inClash && pw.isFlankClash) buckets[sIdx].flankFoe += pw.clashOpponent.remainingTroops;
     }
 
     for (let i = 0; i < enemyWaves.length; i++) {
@@ -99,6 +100,7 @@ export function getPlayerFronts(state) {
       if (sIdx < 0) continue;
       buckets[sIdx].enemyWave += ew.remainingTroops;
       if (!buckets[sIdx].firstWaveId) buckets[sIdx].firstWaveId = ew.id;
+      if (ew.inClash && ew.isFlankClash) buckets[sIdx].flankFoe += ew.clashOpponent.remainingTroops;
     }
 
     for (let s = 0; s < sectors.length; s++) {
@@ -107,9 +109,10 @@ export function getPlayerFronts(state) {
       const hasEnemyWave = b.enemyWave >= MIN_FRONT_TROOPS;
       if (!hasPlayerWave && !hasEnemyWave) continue;
 
-      const isClash = hasPlayerWave && hasEnemyWave;
-      const pWave = hasPlayerWave ? b.playerWave : 0;
-      const eWave = hasEnemyWave ? b.enemyWave : 0;
+      // Offensive retenue de flanc par une voisine : la pastille montre l'écart avec elle, sinon on la croirait libre d'avancer
+      const isClash = (hasPlayerWave && hasEnemyWave) || b.flankFoe > 0;
+      const pWave = hasPlayerWave ? b.playerWave : b.flankFoe;
+      const eWave = hasEnemyWave ? b.enemyWave : b.flankFoe;
       const netDiff = pWave - eWave;
       const isBalanced = isClash && Math.abs(netDiff) <= Math.max(15, (pWave + eWave) * 0.04);
       const status = isBalanced ? 'clash' : netDiff > 0 ? 'winning' : 'losing';

@@ -1,7 +1,7 @@
 /**
- * Rôle : Sort des unités quand la mer gèle ou dégèle : navires pris ou déroutés, colonnes et vagues surprises par la débâcle, nations sans terre.
+ * Rôle : Sort des unités quand la mer gèle ou dégèle : navires pris ou déroutés, colonnes et vagues surprises par la débâcle.
  * Exports : settleUnitsOnIceChange.
- * Dépendances : config/seasons.js, config/terrain.js, core/format.js, enclaves.js, contingent-endpoints.js, naval-arrival.js, det-math.js.
+ * Dépendances : config/seasons.js, config/terrain.js, core/format.js, enclaves.js, contingent-endpoints.js, contingent-fate.js, naval-arrival.js, det-math.js.
  */
 
 import { SEA_ICE } from '../config/seasons.js';
@@ -9,7 +9,8 @@ import { TERRAIN } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { formatTroops } from '../core/format.js';
 import { isWaterTile } from './contingent-endpoints.js';
-import { handleElimination } from './enclaves.js';
+import { describeColumn } from './contingent-fate.js';
+import { dissolveRemnants } from './enclaves.js';
 import { findNearbyCoast, rerouteShip } from './naval-arrival.js';
 
 function tileAt(map, x, y) {
@@ -120,7 +121,7 @@ function settleContingents(state, zone, justThawed, toast) {
     c.mode = 'sea';
     c.gather = 0;
     const isPlayerSide = Boolean(state.player) && (c.fromId === state.player.id || c.toId === state.player.id);
-    log(isPlayerSide, toast, `La glace cède sous le contingent vers ${c.toName} · ${formatTroops(lost)} perdus`);
+    log(isPlayerSide, toast, `${describeColumn(c)} : la glace cède, ${formatTroops(lost)} hommes perdus`);
   }
 }
 
@@ -156,21 +157,11 @@ function settleWaves(state, remap, justThawed, toast) {
   }
 }
 
-// Une nation qui ne tenait plus que la glace disparaît avec elle
-function dropLandlessEntities(state, toast) {
-  for (const ent of state.entities) {
-    if (!ent.alive || ent.tileCount > 0) continue;
-    handleElimination(state, ent, null);
-    if (!toast) continue;
-    if (ent.isPlayer) toast('Vos dernières terres ont sombré avec la banquise', { icon: 'danger', tone: 'danger' });
-    else if (ent.type !== 'bot') toast(`${ent.name} a disparu avec la banquise`, { logOnly: true, scope: 'world' });
-  }
-}
-
 /** À appeler après chaque bascule d'une zone, une fois terrain, masses terrestres et grille navale à jour (thawed : cases dégelées ou null). */
 export function settleUnitsOnIceChange(state, { zone, thawed }, toast) {
   const justThawed = (idx) => thawed !== null && thawed.has(idx);
-  if (thawed) dropLandlessEntities(state, toast);
+  // Un pays qui ne tenait plus guère que la glace disparaît avec elle
+  if (thawed) dissolveRemnants(state, toast);
   settleShips(state, toast);
   settleContingents(state, zone, justThawed, toast);
   settleWaves(state, state.map.ice.labels, justThawed, toast);

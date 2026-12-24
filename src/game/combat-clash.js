@@ -1,9 +1,10 @@
 /**
- * Rôle : Décroissance thermique, consolidation sectorielle, chaleur jaune→rouge et chocs frontaux.
+ * Rôle : Décroissance thermique, consolidation sectorielle, chaleur jaune→rouge, chocs frontaux et chocs de flanc entre offensives voisines.
  * Exports : decayFrontHeat, resolveFrontlineClashes, computeCombatHeatLevel, packCombatHeat.
- * Dépendances : src/config/terrain.js, front-sectors.js, frontiers.js, det-math.js.
+ * Dépendances : src/config/constants.js, src/config/terrain.js, front-sectors.js, frontiers.js, det-math.js.
  */
 
+import { FLANK_CLASH_REACH } from '../config/constants.js';
 import { getTerrainMeta } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { assignWaveToSector, pruneFrontTracks, trackFrontSectors } from './front-sectors.js';
@@ -84,6 +85,7 @@ function consolidateCombatWaves(state, sectorCache) {
       const wave = ent.waves[w];
       wave.inClash = false;
       wave.clashOpponent = null;
+      wave.isFlankClash = false;
       wave._sectorIdx = -1;
 
       if (wave.targetOwnerId === 0) continue;
@@ -143,24 +145,20 @@ function paintThermalBorder(state, pts, baseLevel, ttl) {
   }
 }
 
-function paintClashSector(state, sector, aIsSideA, waveA, waveB) {
+function averageDefense(state, pts) {
   const { width, terrain } = state.map;
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) sum += getTerrainMeta(terrain[pts[i].y * width + pts[i].x]).defense || 1.0;
+  return pts.length > 0 ? sum / pts.length : 1.0;
+}
+
+function paintClashSector(state, sector, aIsSideA, waveA, waveB) {
   const ptsA = aIsSideA ? sector.points : sector.enemyPoints;
   const ptsB = aIsSideA ? sector.enemyPoints : sector.points;
   const baseLevel = computeCombatHeatLevel(waveA.remainingTroops + waveB.remainingTroops, sector.count);
 
   paintThermalBorder(state, ptsA, baseLevel, 5);
   paintThermalBorder(state, ptsB, Math.max(0, baseLevel - 2), 5);
-
-  let sumDefA = 0;
-  for (let i = 0; i < ptsA.length; i++) {
-    sumDefA += getTerrainMeta(terrain[ptsA[i].y * width + ptsA[i].x]).defense || 1.0;
-  }
-
-  let sumDefB = 0;
-  for (let i = 0; i < ptsB.length; i++) {
-    sumDefB += getTerrainMeta(terrain[ptsB[i].y * width + ptsB[i].x]).defense || 1.0;
-  }
 
   const fx = waveA.frontX * 0.7 + sector.x * 0.3;
   const fy = waveA.frontY * 0.7 + sector.y * 0.3;
@@ -170,8 +168,67 @@ function paintClashSector(state, sector, aIsSideA, waveA, waveB) {
   waveB.frontY = fy;
   waveA.frontWidth = Math.max(1, sector.count);
   waveB.frontWidth = Math.max(1, sector.count);
-  waveA.clashDef = ptsA.length > 0 ? sumDefA / ptsA.length : 1.0;
-  waveB.clashDef = ptsB.length > 0 ? sumDefB / ptsB.length : 1.0;
+  waveA.clashDef = averageDefense(state, ptsA);
+  waveB.clashDef = averageDefense(state, ptsB);
+}
+
+// Un pas de combat entre deux offensives : pertes des deux camps, puis chacune retient l'autre si elle tient encore debout
+function exchangeLosses(waveA, waveB) {
+  const smaller = Math.min(waveA.remainingTroops, waveB.remainingTroops);
+  const clashBurn = Math.max(3, Math.min(smaller, 5 + smaller * 0.02));
+  const ratioA = waveA.remainingTroops / Math.max(1, waveA.remainingTroops + waveB.remainingTroops);
+  const defA = Math.max(0.85, waveA.clashDef || 1.0);
+  const defB = Math.max(0.85, waveB.clashDef || 1.0);
+  const terrainModA = Math.sqrt(defB / defA);
+
+  const lossA = clashBurn * (1.24 - ratioA * 0.48) * terrainModA;
+  const lossB = (clashBurn * (0.76 + ratioA * 0.48)) / terrainModA;
+
+  waveA.remainingTroops = Math.max(0, waveA.remainingTroops - lossA);
+  waveB.remainingTroops = Math.max(0, waveB.remainingTroops - lossB);
+  if (waveA.remainingTroops < 1.5) waveA.remainingTroops = 0;
+  if (waveB.remainingTroops < 1.5) waveB.remainingTroops = 0;
+
+  const holds = waveA.remainingTroops > 0 && waveB.remainingTroops > 0;
+  waveA.inClash = holds;
+  waveB.inClash = holds;
+  waveA.clashOpponent = holds ? waveB : null;
+  waveB.clashOpponent = holds ? waveA : null;
+}
+
+/**
+ * Offensives adverses menées côte à côte, chacune sur sa part du front : sans choc, elles se contournaient sans fin et
+ * leurs avancées s'enroulaient l'une autour de l'autre. La plus forte passe, l'autre est retenue.
+ */
+function resolveFlankClashes(state, sectorCache) {
+  for (let i = 0; i < state.entities.length; i++) {
+    const a = state.entities[i];
+    if (!a.alive) continue;
+    for (const waveA of a.waves) {
+      if (waveA.targetOwnerId <= a.id || waveA.inClash || waveA.remainingTroops < 1.5 || waveA._sectorIdx < 0) continue;
+      const b = state.getEntity(waveA.targetOwnerId);
+      if (!b || !b.alive) continue;
+      let waveB = null;
+      let bestD2 = FLANK_CLASH_REACH * FLANK_CLASH_REACH;
+      for (const cand of b.waves) {
+        if (cand.targetOwnerId !== a.id || cand.inClash || cand.remainingTroops < 1.5 || cand._sectorIdx < 0) continue;
+        const d2 = DMath.sq(cand.frontX - waveA.frontX) + DMath.sq(cand.frontY - waveA.frontY);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          waveB = cand;
+        }
+      }
+      if (!waveB) continue;
+      const { sectors, aIsSideA } = getCachedSectors(state, sectorCache, a, b);
+      const secA = sectors[waveA._sectorIdx];
+      const secB = sectors[waveB._sectorIdx];
+      waveA.clashDef = averageDefense(state, aIsSideA ? secA.points : secA.enemyPoints);
+      waveB.clashDef = averageDefense(state, aIsSideA ? secB.enemyPoints : secB.points);
+      waveA.isFlankClash = true;
+      waveB.isFlankClash = true;
+      exchangeLosses(waveA, waveB);
+    }
+  }
 }
 
 export function resolveFrontlineClashes(state) {
@@ -208,42 +265,18 @@ export function resolveFrontlineClashes(state) {
       paintClashSector(state, sector, aIsSideA, waveA, waveB);
       heatChanged = true;
 
-      const smaller = Math.min(waveA.remainingTroops, waveB.remainingTroops);
-      const clashBurn = Math.max(3, Math.min(smaller, 5 + smaller * 0.02));
-      const ratioA = waveA.remainingTroops / Math.max(1, waveA.remainingTroops + waveB.remainingTroops);
-      const defA = Math.max(0.85, waveA.clashDef || 1.0);
-      const defB = Math.max(0.85, waveB.clashDef || 1.0);
-      const terrainModA = Math.sqrt(defB / defA);
-
-      const lossA = clashBurn * (1.24 - ratioA * 0.48) * terrainModA;
-      const lossB = (clashBurn * (0.76 + ratioA * 0.48)) / terrainModA;
-
-      waveA.remainingTroops = Math.max(0, waveA.remainingTroops - lossA);
-      waveB.remainingTroops = Math.max(0, waveB.remainingTroops - lossB);
-
-      if (waveA.remainingTroops < 1.5 || waveB.remainingTroops < 1.5) {
-        if (waveA.remainingTroops < 1.5) waveA.remainingTroops = 0;
-        if (waveB.remainingTroops < 1.5) waveB.remainingTroops = 0;
-        waveA.inClash = false;
-        waveB.inClash = false;
-        waveA.clashOpponent = null;
-        waveB.clashOpponent = null;
-      } else {
-        waveA.inClash = true;
-        waveB.inClash = true;
-        waveA.clashOpponent = waveB;
-        waveB.clashOpponent = waveA;
-      }
+      exchangeLosses(waveA, waveB);
     }
   }
+  resolveFlankClashes(state, sectorCache);
 
-  // Peint aussi la ligne jaune→rouge sur les offensives actives sans contre-vague (combat entre factions uniquement)
+  // Peint aussi la ligne jaune→rouge sur les offensives sans contre-vague dans leur secteur (combat entre factions uniquement)
   for (let i = 0; i < state.entities.length; i++) {
     const a = state.entities[i];
     if (!a.alive || a.waves.length === 0) continue;
     for (let wa = 0; wa < a.waves.length; wa++) {
       const wave = a.waves[wa];
-      if (wave.targetOwnerId === 0 || wave.inClash || wave.remainingTroops < 1.5 || wave._sectorIdx < 0) {
+      if (wave.targetOwnerId === 0 || (wave.inClash && !wave.isFlankClash) || wave.remainingTroops < 1.5 || wave._sectorIdx < 0) {
         continue;
       }
       const b = state.getEntity(wave.targetOwnerId);
