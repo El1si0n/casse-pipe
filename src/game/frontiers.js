@@ -5,11 +5,15 @@
  */
 
 import { DX4, DY4 } from '../config/constants.js';
-import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { getTerrainMeta, isIceSheet, isPassableTerrain } from '../config/terrain.js';
 import { BitGrid } from '../core/bit-grid.js';
 import * as DMath from '../core/det-math.js';
 import { MinHeap } from '../core/min-heap.js';
 import { getCanonicalSectors } from './front-sectors.js';
+
+// Attrait du but pour une expansion, par case de distance : sur la glace, elle file vers lui au lieu de s'étaler
+const LAND_PULL = 0.085;
+const ICE_PULL = 0.26;
 
 export function countOwnerNeighbors(state, x, y, entityId) {
   const { width, height } = state.map;
@@ -22,15 +26,15 @@ export function countOwnerNeighbors(state, x, y, entityId) {
   return count;
 }
 
-export function scoreFrontierTile(state, x, y, tid, attackerId, targetOwnerId, waveDepth, focusX, focusY) {
+// iceReach : distance du but au départ d'une expansion admise sur la glace, où la première case glacée vaut une case de terre
+export function scoreFrontierTile(state, x, y, tid, attackerId, targetOwnerId, waveDepth, focusX, focusY, iceReach = 0) {
   const meta = getTerrainMeta(tid);
   const friendlyN = countOwnerNeighbors(state, x, y, attackerId);
   const jitter = (((x * 73856093) ^ (y * 19349663) ^ (attackerId * 83492791)) & 63) * 0.012;
 
   if (targetOwnerId === 0) {
-    // Sur la glace, une expansion file vers son but au lieu de s'étaler
-    const pull = tid === TERRAIN.SEA_ICE ? 0.26 : 0.085;
-    const dirBias = focusX >= 0 ? DMath.hypot(x - focusX, y - focusY) * pull : 0;
+    const reach = focusX >= 0 ? DMath.hypot(x - focusX, y - focusY) : 0;
+    const dirBias = isIceSheet(tid) ? iceReach * LAND_PULL + (reach - iceReach) * ICE_PULL : reach * LAND_PULL;
     return waveDepth * 0.4 + meta.moveCost * 2.1 - friendlyN * 1.15 + dirBias + jitter;
   }
 
@@ -54,13 +58,13 @@ export function feedWaveFrontier(state, wave, attackerId, targetPts) {
     heap.push({
       idx,
       depth,
-      score: scoreFrontierTile(state, x, y, terrain[idx], attackerId, wave.targetOwnerId, depth, wave.focusX, wave.focusY),
+      score: scoreFrontierTile(state, x, y, terrain[idx], attackerId, wave.targetOwnerId, depth, wave.focusX, wave.focusY, wave.iceReach),
     });
   }
 }
 
-// overIce : une expansion sur terre libre n'emprunte la banquise que si elle la vise ou doit la traverser
-export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focusY, onlyComp = 0, overIce = false) {
+// iceReach : 0 pour une expansion qui évite la glace des mers et des lacs, sinon la distance de son but au départ
+export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focusY, onlyComp = 0, iceReach = 0) {
   const { width, height, terrain, landComponent } = state.map;
   const owner = state.ownerGrid;
   const heap = new MinHeap();
@@ -130,7 +134,7 @@ export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focu
         }
         const tid = terrain[nIdx];
         if (!isPassableTerrain(tid)) continue;
-        if (targetOwnerId === 0 && tid === TERRAIN.SEA_ICE && !overIce) continue;
+        if (targetOwnerId === 0 && isIceSheet(tid) && iceReach === 0) continue;
 
         queued.add(nIdx);
         sumFX += nx;
@@ -139,7 +143,7 @@ export function buildSharedFrontier(state, attacker, targetOwnerId, focusX, focu
         heap.push({
           idx: nIdx,
           depth: 0,
-          score: scoreFrontierTile(state, nx, ny, tid, attacker.id, targetOwnerId, 0, focusX, focusY),
+          score: scoreFrontierTile(state, nx, ny, tid, attacker.id, targetOwnerId, 0, focusX, focusY, iceReach),
         });
       }
     }

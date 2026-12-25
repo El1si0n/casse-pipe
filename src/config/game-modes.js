@@ -10,7 +10,7 @@ export const GAME_BASES = [
   { id: 'full', label: 'Complet', isReady: false },
 ];
 
-// isLoose : le mode reste actif quelle que soit la valeur choisie ensuite, tant qu'elle n'est pas celle de la partie classique
+// accepts : autres valeurs d'un réglage qui laissent le mode actif ('any' : toutes)
 export const GAME_MODES = [
   {
     id: 'intel',
@@ -25,7 +25,7 @@ export const GAME_MODES = [
     label: 'Rivaux',
     note: 'Une seule nation contre vous, ou les joueurs entre eux, parmi les tribus',
     isReady: true,
-    rules: { nations: 1, extraHumans: 'replace', alliances: false, victoryShare: 'lastNation' },
+    rules: { nations: 1, extraHumans: 'replace', alliesMax: 0, victoryShare: 'lastNation' },
   },
   {
     id: 'fog',
@@ -39,8 +39,17 @@ export const GAME_MODES = [
     label: 'Coalition',
     note: 'Deux camps fixes, une victoire partagée. Leur nombre se règle dans Factions',
     isReady: true,
-    isLoose: true,
     rules: { camps: 2 },
+    accepts: { camps: ['humans', 3, 4] },
+  },
+  {
+    // Quatre nations : gouverné par l'IA la plus forte, un pays seul tient 11 à 20 min contre elles, 5 à 7 contre treize
+    id: 'versus',
+    label: 'Seul contre tous',
+    note: 'Les nations liguées contre vous, ou contre tous les joueurs réunis',
+    isReady: true,
+    rules: { camps: 'versus', nations: 4 },
+    accepts: { nations: 'any' },
   },
 ];
 

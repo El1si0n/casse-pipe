@@ -1,10 +1,11 @@
 /**
  * Rôle : Devoir d'assistance entre alliés : appel à l'aide d'un allié agressé, suivi de l'aide apportée et rancune envers l'allié resté inactif.
  * Exports : callAllyToDefense, judgeDefenseCalls.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, camps.js, diplomacy.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, camps.js, diplomacy.js, core/french.js.
  */
 
 import { DEFENSE_CALL_DURATION, DEFENSE_EXCUSE_CAP, REL_ALLY_ABSENT } from '../config/diplomacy.js';
+import { TheName, theName, toName } from '../core/french.js';
 import { adjustRelation, areAllied, isDiplomaticNation } from '../state/diplomacy-store.js';
 import { isCampAlly } from './camps.js';
 import { isActivelyAtWar } from './diplomacy.js';
@@ -35,9 +36,10 @@ export function callAllyToDefense(state, ally, aggressor, defender, toast) {
   });
   // Tout un camp en guerre lancerait un appel par front : seul celui d'un autre joueur mérite une dépêche
   if (ally.isPlayer && toast && (!sameCamp || defender.isHuman)) {
-    toast(`${aggressor.name} attaque votre allié ${defender.name}, qui compte sur votre aide`, {
+    toast(`${TheName(aggressor)} attaque votre allié ${theName(defender)}, qui compte sur votre aide`, {
       icon: 'shield',
       tone: 'warning',
+      important: true,
       group: `call:${defender.id}`,
       focus: { entityId: defender.id, x: defender.labelX, y: defender.labelY },
     });
@@ -79,9 +81,9 @@ export function judgeDefenseCalls(state, toast) {
         if (!call.helped && defender.incomingFrom.has(aggressorId) && !isExcused(state, ally)) {
           adjustRelation(dip, allyId, defender.id, REL_ALLY_ABSENT);
           if (ally.isPlayer && toast) {
-            toast(`${defender.name} vous reproche votre inaction face à ${aggressor.name}`, { logOnly: true });
+            toast(`${TheName(defender)} vous reproche votre inaction face ${toName(aggressor)}`, { logOnly: true });
           } else if (defender.isPlayer && toast) {
-            toast(`Votre allié ${ally.name} n’a rien fait contre ${aggressor.name}`, { logOnly: true });
+            toast(`Votre allié ${theName(ally)} n’a rien fait contre ${theName(aggressor)}`, { logOnly: true });
           }
         }
       }

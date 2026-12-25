@@ -5,7 +5,7 @@
  */
 
 import { DX4, DY4 } from '../config/constants.js';
-import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { getTerrainMeta, isIceSheet, isPassableTerrain } from '../config/terrain.js';
 import { findLandAcrossIce, scoreExpansionTile } from './ai-terrain.js';
 import { knownForce, knownTroops } from './intel.js';
 import { cancelEntityWave } from './orders.js';
@@ -33,7 +33,7 @@ export function scanBorders(state, ent) {
   // Meilleure terre libre en bordure (échantillon déterministe d'une tuile sur cinq) : cap de l'expansion
   let expansionFocus = null;
   let expansionScore = -Infinity;
-  // Banquise : ni terre à prendre ni frontière, sauf si une terre libre se devine sur l'autre rive
+  // Banquise et lacs gelés : ni terre à prendre ni frontière, sauf si une terre libre se devine sur l'autre rive
   let iceCrossing = null;
   let iceBorder = 0;
 
@@ -60,7 +60,7 @@ export function scanBorders(state, ent) {
         if (!isPassableTerrain(tid)) continue;
 
         const meta = getTerrainMeta(tid);
-        if (nOwner === 0 && tid === TERRAIN.SEA_ICE) {
+        if (nOwner === 0 && isIceSheet(tid)) {
           iceBorder++;
           if (ent.type === 'nation' && nIdx % 5 === 0) {
             const land = findLandAcrossIce(state, nx, ny, DX4[d], DY4[d]);

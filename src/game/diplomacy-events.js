@@ -1,7 +1,7 @@
 /**
  * Rôle : Réactions diplomatiques en combat (dont bilan de guerre), inspection UI (cible, alliance, trêve) et mise à jour périodique.
  * Exports : getAttitudeLabel, listExpiringPlayerAlliances, inspectDiplomacyTarget, onHostileAction, updateDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, alliance-duty.js, contacts.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, intel.js, truces.js, war-fatigue.js, det-math.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, alliance-duty.js, contacts.js, diplomacy.js, diplomacy-dilemma.js, emissaries.js, intel.js, truces.js, war-fatigue.js, det-math.js, core/format.js, french.js.
  */
 
 import {
@@ -20,6 +20,8 @@ import {
   RELATION_DECAY_PER_SEC,
 } from '../config/diplomacy.js';
 import * as DMath from '../core/det-math.js';
+import { formatDelay, GAP } from '../core/format.js';
+import { TheName, theName } from '../core/french.js';
 import {
   adjustRelation,
   areAllied,
@@ -49,6 +51,7 @@ import {
   drawAcceptance,
   evaluateAllianceAcceptance,
   isActivelyAtWar,
+  isBreakable,
   pushHumanOffer,
   signAlliance,
 } from './diplomacy.js';
@@ -116,7 +119,7 @@ export function inspectDiplomacyTarget(state, targetId) {
   let proposeMeta = '';
   if (!alliance) {
     if (playerTraitorRem > 0) proposeMeta = `Traître ${Math.ceil(playerTraitorRem)}s`;
-    else if (truceRemaining > 0 && truce.reason !== 'negotiated') proposeMeta = `Trêve ${Math.ceil(truceRemaining)}s`;
+    else if (truceRemaining > 0 && truce.reason !== 'negotiated') proposeMeta = `Trêve ${formatDelay(truceRemaining)}`;
     else if (cooldownRemaining > 0) proposeMeta = `Attente ${Math.ceil(cooldownRemaining)}s`;
     else if (getAllyCount(dip, player.id) >= state.rules.alliesMax) proposeMeta = `Max ${state.rules.alliesMax}`;
     else if (allyIds.length >= state.rules.alliesMax) proposeMeta = 'Complet';
@@ -139,13 +142,12 @@ export function inspectDiplomacyTarget(state, targetId) {
 
   return {
     eligible: true,
-    alliancesAllowed: state.rules.alliances && player.camp === 0 && target.camp === 0,
+    alliancesAllowed: state.rules.alliesMax > 0 && player.camp === 0 && target.camp === 0,
     targetId: target.id,
-    targetName: target.name,
     relation: Math.round(rel),
     attitudeLabel: getAttitudeLabel(rel),
     allied: Boolean(alliance),
-    sameCamp: Boolean(alliance && alliance.isCamp),
+    canBetray: isBreakable(state, alliance),
     allianceRemaining,
     canRenew,
     truceRemaining,
@@ -223,7 +225,7 @@ export function updateDiplomacy(state, _stepDt, toast) {
     // Offre d'alliance ignorée : l'envoyeur attend comme après un refus, sans rancune
     if (o.kind === 'alliance') dip.cooldowns.set(dirKey(o.fromId, o.toId), now + PROPOSAL_COOLDOWN);
     const from = state.getEntity(o.fromId);
-    if (toast && from && from.isPlayer) toast(`${state.getEntity(o.toId).name} n’a pas répondu à votre proposition`, { logOnly: true });
+    if (toast && from && from.isPlayer) toast(`${TheName(state.getEntity(o.toId))} n’a pas répondu à votre proposition`, { logOnly: true });
   }
   for (const [id, mark] of dip.playerBetrayers.entries()) {
     if (mark.until <= now) dip.playerBetrayers.delete(id);
@@ -238,7 +240,7 @@ export function updateDiplomacy(state, _stepDt, toast) {
     const player = state.player;
     if (toast && t.reason === 'negotiated' && player && (t.a === player.id || t.b === player.id)) {
       const other = state.getEntity(t.a === player.id ? t.b : t.a);
-      if (isDiplomaticNation(other)) toast(`Fin de la trêve avec ${other.name}`, { icon: 'truce', tone: 'warning' });
+      if (isDiplomaticNation(other)) toast(`Fin de la trêve avec ${theName(other)}`, { icon: 'truce', tone: 'warning' });
     }
   }
   for (const [id, until] of dip.traitorUntil.entries()) {
@@ -265,7 +267,7 @@ export function updateDiplomacy(state, _stepDt, toast) {
       state.territoryDirty = true;
       if (toast && (entA.isPlayer || entB.isPlayer)) {
         const other = entA.isPlayer ? entB : entA;
-        toast(`Alliance avec ${other.name} expirée · Trêve ${ALLIANCE_EXPIRE_TRUCE}s`, {
+        toast(`Alliance avec ${theName(other)} expirée${GAP}Trêve\u00a0${ALLIANCE_EXPIRE_TRUCE}s`, {
           icon: 'truce',
           tone: 'warning',
         });

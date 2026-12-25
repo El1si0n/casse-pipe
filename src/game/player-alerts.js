@@ -1,10 +1,11 @@
 /**
  * Rôle : Dépêches d'attaque adressées au joueur (nouvel agresseur et direction approximative du front, navire ennemi sorti du brouillard).
  * Exports : updatePlayerAlerts.
- * Dépendances : src/core/det-math.js (lit GameState, player.incomingFrom et player.announcedAttacks).
+ * Dépendances : src/core/det-math.js, french.js (lit GameState, player.incomingFrom et player.announcedAttacks).
  */
 
 import * as DMath from '../core/det-math.js';
+import { ofName, TheName } from '../core/french.js';
 
 const DIRECTIONS = [
   'à l’est',
@@ -36,7 +37,7 @@ export function updatePlayerAlerts(state, toast) {
     for (const ship of state.ships) {
       if (!ship.unseen || ship.returning || !state.vision.isLive(ship.x, ship.y)) continue;
       ship.unseen = false;
-      if (ship.targetOwnerId === player.id) toast(`Bateau de ${ship.ownerName} en approche`, { icon: 'ship', tone: 'danger' });
+      if (ship.targetOwnerId === player.id) toast(`Bateau ${ofName(state.getEntity(ship.ownerId))} en approche`, { icon: 'ship', tone: 'danger', important: true });
     }
   }
 
@@ -54,11 +55,12 @@ export function updatePlayerAlerts(state, toast) {
 
     const where = describeFront(player, alert.x, alert.y);
     const msg = isCounter
-      ? `${attacker.name} contre-attaque ${where}`
-      : `${attacker.name} vous attaque ${where}`;
+      ? `${TheName(attacker)} contre-attaque ${where}`
+      : `${TheName(attacker)} vous attaque ${where}`;
     toast(msg, {
       icon: 'attack',
       tone: isCounter || attacker.type === 'bot' ? 'warning' : 'danger',
+      important: !isCounter && attacker.type !== 'bot',
       group: `attack:${attackerId}`,
       focus: { entityId: attackerId, x: alert.x, y: alert.y },
     });

@@ -1,13 +1,13 @@
 /**
- * Rôle : Sort des unités quand la mer gèle ou dégèle : navires pris ou déroutés, colonnes et vagues surprises par la débâcle.
+ * Rôle : Sort des unités quand une mer, un lac ou un fleuve gèle ou dégèle : navires pris ou déroutés, colonnes et vagues surprises par la débâcle.
  * Exports : settleUnitsOnIceChange.
  * Dépendances : config/seasons.js, config/terrain.js, core/format.js, enclaves.js, contingent-endpoints.js, contingent-fate.js, naval-arrival.js, det-math.js.
  */
 
 import { SEA_ICE } from '../config/seasons.js';
-import { TERRAIN } from '../config/terrain.js';
+import { isMeltingGround } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
 import { isWaterTile } from './contingent-endpoints.js';
 import { describeColumn } from './contingent-fate.js';
 import { dissolveRemnants } from './enclaves.js';
@@ -31,7 +31,7 @@ function routeHitsIce(map, ship) {
     const steps = Math.max(1, Math.ceil(DMath.hypot(b.x - ax, b.y - ay)));
     for (let s = 1; s <= steps; s++) {
       const idx = tileAt(map, ax + ((b.x - ax) * s) / steps, ay + ((b.y - ay) * s) / steps);
-      if (map.terrain[idx] === TERRAIN.SEA_ICE) return true;
+      if (isMeltingGround(map.terrain[idx])) return true;
     }
     ax = b.x;
     ay = b.y;
@@ -69,7 +69,7 @@ function settleShips(state, toast) {
     const owner = state.getEntity(ship.ownerId);
     if (!owner || !owner.alive) continue;
     const wasBound = Boolean(ship.icebound);
-    const inIce = map.terrain[tileAt(map, ship.x, ship.y)] === TERRAIN.SEA_ICE;
+    const inIce = isMeltingGround(map.terrain[tileAt(map, ship.x, ship.y)]);
     let free = false;
     if (!inIce) {
       if (!routeHitsIce(map, ship)) {
@@ -85,7 +85,7 @@ function settleShips(state, toast) {
     }
     ship.icebound = !free;
     if (!free && !wasBound) {
-      log(ship.isPlayer, toast, `Bateau pris dans les glaces · ${formatTroops(ship.troops)} hommes attendent le dégel`);
+      log(ship.isPlayer, toast, `Bateau pris dans les glaces${GAP}${formatTroops(ship.troops)} hommes attendent le dégel`);
     } else if (free && wasBound) {
       log(ship.isPlayer, toast, 'Les glaces libèrent votre bateau');
     }
@@ -121,7 +121,7 @@ function settleContingents(state, zone, justThawed, toast) {
     c.mode = 'sea';
     c.gather = 0;
     const isPlayerSide = Boolean(state.player) && (c.fromId === state.player.id || c.toId === state.player.id);
-    log(isPlayerSide, toast, `${describeColumn(c)} : la glace cède, ${formatTroops(lost)} hommes perdus`);
+    log(isPlayerSide, toast, `${describeColumn(state, c)} : la glace cède, ${formatTroops(lost)} hommes perdus`);
   }
 }
 
@@ -152,7 +152,7 @@ function settleWaves(state, remap, justThawed, toast) {
       if (!justThawed(tileAt(state.map, wave.frontX, wave.frontY))) continue;
       const lost = Math.floor(wave.remainingTroops * SEA_ICE.breakupLoss);
       wave.remainingTroops -= lost;
-      if (lost > 0) log(ent.isPlayer, toast, `La glace cède sous votre offensive · ${formatTroops(lost)} perdus`);
+      if (lost > 0) log(ent.isPlayer, toast, `La glace cède sous votre offensive${GAP}${formatTroops(lost)}\u00a0perdus`);
     }
   }
 }

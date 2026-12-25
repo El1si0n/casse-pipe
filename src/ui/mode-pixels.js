@@ -1,6 +1,6 @@
 /**
  * Rôle : Outils de dessin en pixels des cartes de modes : grille à basse définition, bruit, palettes, chiffres, drapeau, étincelles et nuages.
- * Exports : PixelGrid, Sparks, packColor, FIRE, IVORY, NIGHT, PALETTES, mix, hash, valueNoise, valueFbm, bayer, textWidth, writeText, drawFlag, drawClouds.
+ * Exports : PixelGrid, Sparks, packColor, FIRE, IVORY, PALETTES, mix, hash, valueNoise, valueFbm, bayer, textWidth, writeText, drawFlag, drawClouds.
  * Dépendances : src/core/format.js (packRGBA), src/core/noise.js (clamp01).
  */
 
@@ -8,7 +8,6 @@ import { packRGBA } from '../core/format.js';
 import { clamp01 } from '../core/noise.js';
 
 export const IVORY = [245, 245, 247];
-export const NIGHT = [13, 14, 19];
 export const FIRE = [[255, 244, 200], [255, 214, 90], [255, 159, 10], [255, 69, 58], [120, 30, 30]];
 
 // Teinte du pays et liseré, comme sur la carte
@@ -177,14 +176,18 @@ export function drawFlag(grid, x, y, palette, time) {
   grid.set(x, y, palette.border);
 }
 
-/** Particules du calque qui dépasse du bouton. glyph : un caractère à la place d'un point. */
+/** Particules du calque qui dépasse du bouton. glyph : un caractère à la place d'un point ; unit : échelle des vitesses (UNIT de mode-art.js). */
 export class Sparks {
-  constructor() {
+  constructor(unit = 1) {
+    this.unit = unit;
     this.list = [];
   }
 
   add(particle) {
-    if (this.list.length < 160) this.list.push({ vx: 0, vy: 0, gravity: 0, life: 1, age: 0, ...particle });
+    if (this.list.length >= 160) return;
+    const p = { vx: 0, vy: 0, gravity: 0, life: 1, age: 0, ...particle };
+    for (const key of ['vx', 'vy', 'gravity']) p[key] *= this.unit;
+    this.list.push(p);
   }
 
   /** floor : rien ne se dessine plus bas, pour ne jamais passer sur le texte. */

@@ -1,11 +1,12 @@
 /**
- * Rôle : Fenêtre flottante « À plusieurs » ouverte au-dessus du titre : nom du joueur, création ou code d'un salon, puis joueurs présents.
+ * Rôle : Fenêtre flottante « À plusieurs » ouverte au-dessus du titre : nom du joueur, création ou code d'un salon, puis joueurs présents et, chez un invité, réglages changés par l'hôte.
  * Exports : createLobbyPanel.
- * Dépendances : src/config/factions.js (couleurs), src/config/network.js, src/ui/floating-window.js, src/ui/screen-mode.js.
+ * Dépendances : src/config/factions.js (couleurs), src/config/network.js, src/state/match-rules.js, src/ui/floating-window.js, src/ui/screen-mode.js.
  */
 
 import { getPlayerPalette } from '../config/factions.js';
 import { MAX_PLAYERS, PLAYER_NAME_MAX, ROOM_CODE_LENGTH } from '../config/network.js';
+import { listActiveCustomRules } from '../state/match-rules.js';
 import { createFloatingWindow } from './floating-window.js';
 import { isTouchDevice } from './screen-mode.js';
 
@@ -64,7 +65,10 @@ export function createLobbyPanel({ dom, name, on }) {
   const count = node('span', 'tabular');
   title.append(count);
   const list = node('ul', 'lobby-players');
-  room.append(codeRow, title, list);
+  // Réglages changés par l'hôte : un invité sait à quoi il va jouer sans fouiller la fenêtre Paramètres
+  const rulesTitle = node('h3', 'rule-section-title lobby-players-title', 'Réglages de l’hôte');
+  const rulesList = node('ul', 'lobby-rules');
+  room.append(codeRow, title, list, rulesTitle, rulesList);
 
   const foot = node('div', 'lobby-foot');
   // Sur téléphone, la fenêtre couvre le bouton Jouer : elle en porte le double (styles/menu-compact.css)
@@ -138,6 +142,19 @@ export function createLobbyPanel({ dom, name, on }) {
     return line;
   }
 
+  function renderRules({ hostId, you, setup }) {
+    const isShown = you !== hostId && Boolean(setup);
+    rulesTitle.hidden = rulesList.hidden = !isShown;
+    if (!isShown) return;
+    const custom = listActiveCustomRules(setup.rules);
+    rulesList.replaceChildren(...custom.map(({ label, value }) => {
+      const line = node('li', 'lobby-rule');
+      line.append(node('span', 'lobby-rule-label', label), node('span', '', value));
+      return line;
+    }));
+    if (custom.length === 0) rulesList.append(node('li', 'lobby-rule lobby-rule-label', 'Partie classique'));
+  }
+
   function resetCopy() {
     clearTimeout(copiedTimer);
     codeBtn.textContent = 'Copier';
@@ -171,6 +188,7 @@ export function createLobbyPanel({ dom, name, on }) {
       count.textContent = filled;
       list.replaceChildren(...current.players.map((p, i) => playerRow(p, current, camps?.sides[i], camps?.canMove)));
       if (current.players.length === 1) list.append(emptyRow());
+      renderRules(current);
     } else {
       openBtn.textContent = 'À plusieurs';
     }
@@ -215,5 +233,10 @@ export function createLobbyPanel({ dom, name, on }) {
     if (e.key === 'Escape' && lobbyWindow.isOpen() && !dom.menuOverlay.classList.contains('is-hidden')) lobbyWindow.close();
   });
 
-  return { render, open };
+  /** Nom changé ailleurs (fenêtre Paramètres), ou nettoyé après la saisie. */
+  function setName(value) {
+    nameInput.value = value;
+  }
+
+  return { render, open, setName };
 }

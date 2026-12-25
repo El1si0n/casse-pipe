@@ -1,19 +1,24 @@
 /**
  * Rôle : Fondation des capitales des humains (choisie ou au hasard) et ouverture de la partie : aussitôt en solo, une fois tout le monde installé à plusieurs.
  * Exports : isValidSpawnTile, foundCapital, foundCapitalsAtRandom, giveUpCapital, advancePlacement, inspectPlacement.
- * Dépendances : src/config/constants.js, terrain.js, src/state/entity-store.js, match-rules.js, camps.js, start-sites.js, vision.js, world-setup.js.
+ * Dépendances : src/config/constants.js, terrain.js, src/state/entity-store.js, match-rules.js, src/core/french.js, camps.js, identities.js, start-sites.js, vision.js, world-setup.js.
  */
 
 import { DX4, DY4, PLACEMENT_SECONDS, TICK_STEP } from '../config/constants.js';
-import { isPassableTerrain } from '../config/terrain.js';
+import { isMeltingGround, isPassableTerrain } from '../config/terrain.js';
+import { theName } from '../core/french.js';
 import { recomputeEntityStats, wipeEntityTiles } from '../state/entity-store.js';
 import { hidesStartMap } from '../state/match-rules.js';
 import { isCampAlly } from './camps.js';
+import { christenHuman } from './identities.js';
 import { pickPlayerSite } from './start-sites.js';
 import { updateVision } from './vision.js';
 import { makeShuffle, seedCluster } from './world-setup.js';
 
 const PLACEMENT_TICKS = Math.round(PLACEMENT_SECONDS / TICK_STEP);
+
+// Terre où fonder une capitale : franchissable, et qui ne fondra pas
+const isFirmGround = (tid) => isPassableTerrain(tid) && !isMeltingGround(tid);
 
 function hasMinimumSpawnArea(state, tx, ty, minTiles = 16) {
   const { width, height, terrain } = state.map;
@@ -27,7 +32,7 @@ function hasMinimumSpawnArea(state, tx, ty, minTiles = 16) {
       const ny = y + DY4[d];
       if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
       const nIdx = ny * width + nx;
-      if (state.ownerGrid[nIdx] !== 0 || !isPassableTerrain(terrain[nIdx])) continue;
+      if (state.ownerGrid[nIdx] !== 0 || !isFirmGround(terrain[nIdx])) continue;
       if (seen.indexOf(nIdx) !== -1) continue;
       seen.push(nIdx);
       if (seen.length >= minTiles) return true;
@@ -41,7 +46,7 @@ export function isValidSpawnTile(state, tx, ty) {
   const { width, height, terrain } = state.map;
   if (tx < 0 || tx >= width || ty < 0 || ty >= height) return false;
   const idx = ty * width + tx;
-  if (!isPassableTerrain(terrain[idx]) || state.ownerGrid[idx] !== 0) return false;
+  if (!isFirmGround(terrain[idx]) || state.ownerGrid[idx] !== 0) return false;
   return hasMinimumSpawnArea(state, tx, ty, 16);
 }
 
@@ -56,14 +61,15 @@ export function foundCapital(state, human, tx, ty, toast) {
   if (tx < 0 || tx >= width || ty < 0 || ty >= height) return false;
 
   const startIdx = ty * width + tx;
+  if (isMeltingGround(terrain[startIdx])) return refuse('Cette glace fondra, choisissez la terre ferme');
   if (!isPassableTerrain(terrain[startIdx])) return refuse('Choisissez une terre praticable pour établir votre capitale');
   if (state.ownerGrid[startIdx] !== 0) {
     const occupant = state.getEntity(state.ownerGrid[startIdx]);
     // Dans le brouillard ou sur la vieille carte, on sait que la place est prise, pas par qui
-    return refuse(state.rules.fog || hidesStartMap(state.rules) ? 'Des gens vivent déjà ici' : `Territoire déjà occupé par ${occupant ? occupant.name : 'une faction'}`);
+    return refuse(state.rules.fog || hidesStartMap(state.rules) ? 'Des gens vivent déjà ici' : `Territoire déjà occupé par ${occupant ? theName(occupant) : 'une faction'}`);
   }
 
-  const claimed = seedCluster(state, human, tx, ty, 135);
+  const claimed = seedCluster(state, human, tx, ty, state.rules.startLand);
   if (claimed < 16) {
     wipeEntityTiles(state, human);
     return refuse('Zone trop étroite, choisissez un espace plus dégagé');
@@ -72,6 +78,7 @@ export function foundCapital(state, human, tx, ty, toast) {
   human.alive = true;
   human.troops = state.rules.startTroops;
   recomputeEntityStats(state, human);
+  christenHuman(state, human, tx, ty);
   state.updateLeader();
   state.territoryDirty = true;
   openWhenSettled(state, toast);

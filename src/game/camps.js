@@ -1,6 +1,6 @@
 /**
- * Rôle : Camps d'une partie en coalition : composition équilibrée au peuplement, alliance permanente de leurs membres, terres tenues ensemble.
- * Exports : formCamps, isCampAlly, sideTiles, isSideAlive, leadingSide, campName.
+ * Rôle : Camps d'une partie en coalition : composition au peuplement (équilibrée, ou les joueurs contre toutes les nations), alliance permanente de leurs membres, terres tenues ensemble.
+ * Exports : formCamps, isCampAlly, sideTiles, isSideAlive, leadingSide, campName, theCamp.
  * Dépendances : src/state/diplomacy-store.js.
  */
 
@@ -17,6 +17,10 @@ export function formCamps(state, shuffle) {
     // Seul, il n'y a personne avec qui s'allier : la partie reste ordinaire
     if (humans.length < 2) return;
     for (const human of humans) human.camp = 1;
+  } else if (camps === 'versus') {
+    // Tous les joueurs, ou le seul présent, contre les nations liguées
+    for (const human of humans) human.camp = 1;
+    for (const ent of state.entities) if (ent.type === 'nation') ent.camp = 2;
   } else {
     const sizes = new Array(camps).fill(0);
     humans.forEach((human, i) => {
@@ -80,6 +84,14 @@ export function leadingSide(state) {
   return best;
 }
 
-export function campName(camp) {
+/** Nom d'un camp, féminin pour la coalition des nations. */
+export function campName(camp, rules) {
+  if (rules.camps === 'versus') return camp === 1 ? 'Joueurs' : 'Coalition';
   return `Camp ${camp}`;
+}
+
+/** Le même, article compris, pour le milieu d'une phrase au singulier. */
+export function theCamp(camp, rules) {
+  if (rules.camps === 'versus') return camp === 1 ? 'le camp des joueurs' : 'la coalition';
+  return `le camp ${camp}`;
 }

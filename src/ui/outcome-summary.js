@@ -9,8 +9,6 @@ import { ARCHETYPE_LABELS, MAP_PRESETS } from '../config/map-presets.js';
 import { formatClock, formatTroops } from '../core/format.js';
 import { listActiveCustomRules } from '../state/match-rules.js';
 
-const NEUTRAL_DOT = '#63636a';
-
 function plural(n, one, many) {
   return `${formatTroops(n)} ${n > 1 ? many : one}`;
 }
@@ -95,12 +93,11 @@ function row(label, value, { detail = null, empty = false, color = null } = {}) 
   return el;
 }
 
-function nationChips(names, rivals) {
+function nationChips(nations) {
   const list = node('div', 'sum-chips');
-  for (const name of names) {
-    const rival = rivals.find((x) => x.name === name);
+  for (const { name, hex } of nations) {
     const chip = node('span', 'sum-chip');
-    chip.append(dot(rival ? rival.hex : NEUTRAL_DOT), document.createTextNode(name));
+    chip.append(dot(hex), document.createTextNode(name));
     list.appendChild(chip);
   }
   return list;
@@ -125,7 +122,7 @@ function buildGroups(r) {
     group(
       'Conquête',
       [
-        row('Nations vaincues', String(beaten.length), { empty: beaten.length === 0, detail: beaten.length ? nationChips(beaten, r.rivals) : null }),
+        row('Nations vaincues', String(beaten.length), { empty: beaten.length === 0, detail: beaten.length ? nationChips(beaten) : null }),
         row('Tribus annexées', String(r.tribesAnnexed), { empty: r.tribesAnnexed === 0 }),
         row('Plus grande offensive', off ? formatTroops(off.troops) : 'Aucune', { empty: !off, detail: off ? `contre ${off.name} à ${formatClock(off.t)}` : null }),
         row('Pire adversaire', foe ? foe.name : 'Aucun', { empty: !foe, color: foe ? foe.hex : null, detail: foe ? `vous a pris ${plural(foe.tiles, 'tuile', 'tuiles')}` : null }),
@@ -134,7 +131,7 @@ function buildGroups(r) {
     ),
     group('Mer', [
       row('Débarquements réussis', String(r.landings), { empty: r.landings === 0, detail: r.landingsRepelled > 0 ? plural(r.landingsRepelled, 'repoussé', 'repoussés') : null }),
-      row('Débarquement majeur', land ? formatTroops(land.troops) : 'Aucun', { empty: !land, detail: land ? `${land.name ? `chez ${land.name}` : 'sur une côte libre'}, ${plural(land.tiles, 'tuile', 'tuiles')}` : null }),
+      row('Débarquement majeur', land ? formatTroops(land.troops) : 'Aucun', { empty: !land, detail: land ? `${land.name ? `contre ${land.name}` : 'sur une côte libre'}, ${plural(land.tiles, 'tuile', 'tuiles')}` : null }),
     ]),
     group('Diplomatie', [
       row('Alliances conclues', String(r.alliancesSigned), { empty: r.alliancesSigned === 0 }),

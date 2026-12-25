@@ -10,7 +10,7 @@ import { RoomClient } from '../net/room-client.js';
 import { cleanPlayerName, cleanSetup, mapKey } from '../net/room-setup.js';
 import { hidesStartMap } from '../state/match-rules.js';
 import {
-  dropSeat, forgetTabSeat, loadPlayerName, loadSeat, savePlayerName, saveSeat,
+  dropSeat, forgetTabSeat, loadSeat, saveSeat,
 } from '../state/app-store.js';
 import { createLobbyPanel } from './lobby-panel.js';
 
@@ -30,10 +30,9 @@ const LOST = 'Connexion au salon perdue';
 
 /**
  * screen : actions de l'écran dont ce module a besoin (buildMap(étatSuivant), openMatch(), backToMenu(), newMenuMap(), syncMenu(),
- * syncHud(), notify(message, options)) ; rivalFlags : drapeaux des autres joueurs (moveTo, clear).
+ * renamePlayer(nom), syncHud(), notify(message, options)) ; rivalFlags : drapeaux des autres joueurs (moveTo, clear).
  */
 export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
-  let playerName = loadPlayerName();
   let message = '';
   let loadedKey = '';
   let sentSetup = '';
@@ -73,12 +72,9 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
 
   const panel = createLobbyPanel({
     dom,
-    name: playerName,
+    name: app.playerName,
     on: {
-      name(raw) {
-        playerName = raw.trim() ? cleanPlayerName(raw) : '';
-        savePlayerName(playerName);
-      },
+      name: (raw) => screen.renamePlayer(raw),
       comeBack,
       create: () => enter(() => client.create(profile())),
       join: (code) => enter(() => client.join(code, profile())),
@@ -89,7 +85,7 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
     },
   });
 
-  const profile = () => ({ name: cleanPlayerName(playerName), color: app.config.playerColor });
+  const profile = () => ({ name: cleanPlayerName(app.playerName), color: app.config.playerColor });
   const isGuest = () => client.room !== null && !client.isHost;
 
   function enter(connect) {
@@ -352,7 +348,7 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
   function lockSettings(locked) {
     const controls = [
       ...dom.atlasTabGroups, dom.btnCycleSize, dom.btnCycleDiff, dom.seedChip, dom.btnHeroReroll,
-      dom.btnSettingsReset, ...dom.settingsBody.querySelectorAll('.rule-row, .mode-grid'),
+      dom.btnSettingsReset, ...dom.settingsBody.querySelectorAll('.rule-row:not(.is-own), .mode-grid'),
     ];
     for (const el of controls) el.inert = locked;
   }
@@ -374,7 +370,9 @@ export function createMultiplayer({ dom, app, engine, screen, rivalFlags }) {
       loadedKey = key;
       reportReady();
     },
-    onColorPicked() {
+    /** Nom ou couleur du joueur modifiés au menu. */
+    onProfileChanged() {
+      panel.setName(app.playerName);
       if (client.room) client.sendProfile(profile());
     },
     /** Bouton Jouer : dans un salon, il lance la partie de tous ; renvoie true si le clic est traité ici. */

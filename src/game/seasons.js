@@ -5,9 +5,7 @@
  */
 
 import {
-  DRY_SEASON_ATTRITION, MONSOON_MARCH_PENALTY, MONSOON_MOVE_PENALTY, SEASON_LENGTH, SEASON_PEAK_HALF_WIDTH,
-  SEASON_SEVERITY, SEASON_START_PHASE, SEASONS,
-  WINTER_ATTRITION, WINTER_MARCH_PENALTY, WINTER_MOVE_PENALTY,
+  FROZEN_MARSH, SEASON_EFFECTS, SEASON_LENGTH, SEASON_PEAK_HALF_WIDTH, SEASON_SEVERITY, SEASON_START_PHASE, SEASONS,
 } from '../config/seasons.js';
 import { TERRAIN } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
@@ -89,35 +87,42 @@ function seasonOf(state) {
   return state.season || CALM;
 }
 
-// Coût de progression d'une vague : neige profonde au nord, boue des pluies sous les tropiques
+// Poids de la saison sur une tuile, selon la table d'effets donnée (SEASON_EFFECTS) : 0 hors saison rude
+function seasonalLoad(state, idx, effect) {
+  const s = seasonOf(state);
+  const map = state.map;
+  if ((s.winter <= 0 && s.monsoon <= 0) || !isSeasonalLand(map, idx)) return 0;
+  const t = map.temperature[idx];
+  const m = map.moisture ? map.moisture[idx] : 0.5;
+  return effect.winter * s.winter * coldOf(t)
+    + effect.monsoon * s.monsoon * wetTropicOf(t, m)
+    + effect.drought * s.drought * aridTropicOf(t, m);
+}
+
+// Part d'un marais prise par le gel, 0 pour tout autre terrain
+function marshFrost(state, idx) {
+  const { winter } = seasonOf(state);
+  if (winter <= 0 || state.map.terrain[idx] !== TERRAIN.MARSH || !state.map.temperature) return 0;
+  return Math.min(1, winter * coldOf(state.map.temperature[idx]));
+}
+
+/** Coût de progression d'une vague : neige profonde au nord, boue des pluies et sables brûlants sous les tropiques. */
 export function seasonalMoveMult(state, idx) {
-  const s = seasonOf(state);
-  const map = state.map;
-  if ((s.winter <= 0 && s.monsoon <= 0) || !isSeasonalLand(map, idx)) return 1;
-  const t = map.temperature[idx];
-  const m = map.moisture ? map.moisture[idx] : 0.5;
-  return 1 + WINTER_MOVE_PENALTY * s.winter * coldOf(t) + MONSOON_MOVE_PENALTY * s.monsoon * wetTropicOf(t, m);
+  const frost = marshFrost(state, idx);
+  if (frost > 0) return 1 + (FROZEN_MARSH.move - 1) * frost;
+  return 1 + seasonalLoad(state, idx, SEASON_EFFECTS.move);
 }
 
-// Vitesse des colonnes à pied (contingents, émissaires)
+/** Vitesse des colonnes à pied (contingents, émissaires). */
 export function seasonalMarchMult(state, idx) {
-  const s = seasonOf(state);
-  const map = state.map;
-  if ((s.winter <= 0 && s.monsoon <= 0) || !isSeasonalLand(map, idx)) return 1;
-  const t = map.temperature[idx];
-  const m = map.moisture ? map.moisture[idx] : 0.5;
-  const slow = WINTER_MARCH_PENALTY * s.winter * coldOf(t) + MONSOON_MARCH_PENALTY * s.monsoon * wetTropicOf(t, m);
-  return Math.max(0.4, 1 - slow);
+  const frost = marshFrost(state, idx);
+  if (frost > 0) return 1 + (FROZEN_MARSH.march - 1) * frost;
+  return Math.max(0.4, 1 - seasonalLoad(state, idx, SEASON_EFFECTS.march));
 }
 
-// Usure supplémentaire par seconde : froid de l'hiver, points d'eau taris de la saison sèche
+/** Usure supplémentaire par seconde : froid de l'hiver, fièvres de la mousson, points d'eau taris de la saison sèche. */
 export function seasonalAttrition(state, idx) {
-  const s = seasonOf(state);
-  const map = state.map;
-  if (s.winter <= 0 || !isSeasonalLand(map, idx)) return 0;
-  const t = map.temperature[idx];
-  const m = map.moisture ? map.moisture[idx] : 0.5;
-  return WINTER_ATTRITION * s.winter * coldOf(t) + DRY_SEASON_ATTRITION * s.drought * aridTropicOf(t, m);
+  return seasonalLoad(state, idx, SEASON_EFFECTS.attrition);
 }
 
 // Part des terres froides et tropicales de la carte, mesurée une fois : les annonces ne parlent que de ce qui existe
@@ -145,11 +150,11 @@ function seasonMessage(key, shares, harsh) {
   const arid = harsh && shares.arid > 0.05;
   if (key === 'winter') {
     if (cold) return "L'hiver s'installe : offensives ralenties et troupes usées dans les terres froides";
-    if (arid) return 'La saison sèche commence : les colonnes souffrent dans les terres arides';
+    if (arid) return 'La saison sèche commence : offensives et colonnes peinent dans les terres arides';
     return "L'hiver s'installe";
   }
   if (key === 'summer') {
-    if (wet) return 'La saison des pluies noie les tropiques : offensives embourbées';
+    if (wet) return 'La saison des pluies noie les tropiques : offensives embourbées, colonnes minées par les fièvres';
     return "L'été s'installe";
   }
   if (key === 'spring') return cold ? 'Le printemps revient : dégel des terres du nord' : 'Le printemps revient';

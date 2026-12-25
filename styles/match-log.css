@@ -9,7 +9,7 @@
   left: 16px;
   bottom: 20px;
   z-index: 12;
-  width: clamp(190px, 19.5vw, 250px);
+  width: clamp(190px, calc(50vw - 330px), 300px); /* jusqu’au dock, sans le toucher */
   max-height: 71px;
   padding: 0;
   background: transparent;

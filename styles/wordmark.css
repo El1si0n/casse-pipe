@@ -1,0 +1,30 @@
+/**
+ * Rôle : Textes écrits dans une police tirée au hasard (titre du menu, Victoire ou Défaite, nom du jeu en partie) : même hauteur de lettres et même ligne de base quelle que soit la police.
+ * Portée : .wordmark, .wordmark-fade.
+ * Dépendances : réglages --wordmark-* donnés par src/ui/wordmark.js ; --wordmark-size (corps) donné par la feuille de chaque texte.
+ */
+
+.wordmark {
+  position: relative;
+  top: var(--wordmark-shift, 0);
+  margin-left: var(--wordmark-lead, 0);
+  font-size: calc(var(--wordmark-size) * var(--wordmark-scale, 1));
+  letter-spacing: -0.01em;
+  line-height: calc(1.06 / var(--wordmark-scale, 1));
+  white-space: nowrap;
+}
+
+/* Fondu lent et régulier : --ease-apple ferait presque tout le chemin dès le premier cinquième */
+.wordmark-fade {
+  opacity: 0;
+}
+
+.wordmark-fade.is-set {
+  animation: wordmark-in 2200ms ease-in-out forwards;
+}
+
+@keyframes wordmark-in {
+  to {
+    opacity: 1;
+  }
+}

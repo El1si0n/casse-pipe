@@ -1,13 +1,14 @@
 /**
  * Rôle : Devenir d'un navire à l'arrivée (cible revérifiée, renfort de tête de pont, accostage voisin) et retours visibles au port le plus proche.
  * Exports : rerouteShip, findNearbyCoast, resolveShipArrival, startShipReturn, completeShipReturn, toggleShipCourse.
- * Dépendances : constants.js, terrain.js, core/format.js, diplomacy-store.js, frontiers.js, amphibious.js, diplomacy.js, det-math.js.
+ * Dépendances : constants.js, terrain.js, core/format.js, french.js, diplomacy-store.js, frontiers.js, amphibious.js, diplomacy.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
-import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { isIceSheet, isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
+import { theName } from '../core/french.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { landShip } from './amphibious.js';
 import { isActivelyAtWar } from './diplomacy.js';
@@ -90,35 +91,36 @@ function reinforceFromBeachhead(state, ship, attacker, toast) {
     }
     if (best) {
       best.remainingTroops += ship.troops;
-      logPlayer(ship, toast, `Renforts débarqués sur la tête de pont · ${formatTroops(ship.troops)}`);
+      logPlayer(ship, toast, `Renforts débarqués sur la tête de pont${GAP}${formatTroops(ship.troops)}`);
       return;
     }
     const { landComponent, terrain, width } = state.map;
-    const overIce = targetId === 0 && terrain[ship.landY * width + ship.landX] === TERRAIN.SEA_ICE;
+    const iceReach = targetId === 0 && isIceSheet(terrain[ship.landY * width + ship.landX]) ? 1 : 0;
     const onlyComp = targetId === 0 && landComponent ? landComponent[ship.landY * width + ship.landX] : 0;
-    const frontier = buildSharedFrontier(state, attacker, targetId, ship.landX, ship.landY, onlyComp, overIce);
+    const frontier = buildSharedFrontier(state, attacker, targetId, ship.landX, ship.landY, onlyComp, iceReach);
     const near = frontier.count > 0 && DMath.hypot(frontier.midX - ship.landX, frontier.midY - ship.landY) < 30;
     if (near) {
       attacker.waves.push({
-        id: state._nextWaveId++, targetOwnerId: targetId, onlyComp, overIce,
+        id: state._nextWaveId++, targetOwnerId: targetId, onlyComp, iceReach,
         focusX: ship.landX, focusY: ship.landY, remainingTroops: ship.troops,
         heap: frontier.heap, queued: frontier.queued, frontWidth: frontier.count,
         frontX: frontier.midX, frontY: frontier.midY,
         inClash: false, clashOpponent: null, clashDef: 1.0, ticks: 0, captureAccum: 0,
       });
-      logPlayer(ship, toast, `Renforts débarqués sur la tête de pont · ${formatTroops(ship.troops)}`);
+      logPlayer(ship, toast, `Renforts débarqués sur la tête de pont${GAP}${formatTroops(ship.troops)}`);
       return;
     }
   }
   addTroops(attacker, ship.troops);
-  logPlayer(ship, toast, `Bateau débarqué sur vos terres · ${formatTroops(ship.troops)}`);
+  logPlayer(ship, toast, `Bateau débarqué sur vos terres${GAP}${formatTroops(ship.troops)}`);
 }
 
 function describeBlock(state, attacker, ownerId) {
   const ent = state.getEntity(ownerId);
-  const name = ent ? ent.name : 'une autre nation';
+  const name = ent ? theName(ent) : 'une autre nation';
   const check = canAttackEntity(state, attacker.id, ownerId);
   if (check.blockedBy === 'ally') return `Côte alliée (${name}) : le bateau fait demi-tour`;
+  if (check.blockedBy === 'peace') return `Paix d’ouverture avec ${name} : le bateau fait demi-tour`;
   if (check.blockedBy === 'truce') return `Trêve avec ${name} : le bateau fait demi-tour`;
   return `Côte prise par ${name} : le bateau fait demi-tour`;
 }
@@ -158,7 +160,7 @@ export function resolveShipArrival(state, ship, attacker, toast, changed) {
       ship.retargets = (ship.retargets || 0) + 1;
       ship.landX = coast.landX;
       ship.landY = coast.landY;
-      const who = curEnt ? curEnt.name : 'un tiers';
+      const who = curEnt ? theName(curEnt) : 'un tiers';
       logPlayer(ship, toast, `Côte prise par ${who} : accostage déplacé`);
       return true;
     }
@@ -194,7 +196,7 @@ export function startShipReturn(state, ship, owner, toast, reason = null) {
   }
 
   addTroops(owner, ship.troops);
-  logPlayer(ship, toast, `Aucun port joignable : troupes rapatriées · ${formatTroops(ship.troops)}`);
+  logPlayer(ship, toast, `Aucun port joignable : troupes rapatriées${GAP}${formatTroops(ship.troops)}`);
   return false;
 }
 
@@ -205,7 +207,7 @@ export function completeShipReturn(state, ship, owner, toast) {
     return startShipReturn(state, ship, owner, toast, null);
   }
   addTroops(owner, ship.troops);
-  logPlayer(ship, toast, `Bateau rentré au port · ${formatTroops(ship.troops)}`);
+  logPlayer(ship, toast, `Bateau rentré au port${GAP}${formatTroops(ship.troops)}`);
   return false;
 }
 

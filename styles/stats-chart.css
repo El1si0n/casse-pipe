@@ -230,9 +230,8 @@
 }
 
 .stats-series-name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.15;
+  text-wrap: balance;
 }
 
 .stats-series-val {

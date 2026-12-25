@@ -29,6 +29,11 @@
   transform: translateY(-4px) scale(0.97);
 }
 
+/* Place pour les noms complets : « Sérénissime République de Marévenise » */
+.side-popover.ranking-popover {
+  width: 336px;
+}
+
 .side-popover.compact-menu {
   width: 194px;
   padding: 5px;
@@ -249,9 +254,7 @@
   font-weight: 500;
   line-height: 1.15;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-wrap: balance;
 }
 
 .rank-troops {

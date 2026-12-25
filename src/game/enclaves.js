@@ -1,13 +1,14 @@
 /**
  * Rôle : Absorption d'enclaves intérieures mal défendues et éliminations (dont pays réduits à quelques cases).
  * Exports : handleElimination, dissolveRemnants, captureAdjacentEnclaves.
- * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, camps.js, match-report.js.
+ * Dépendances : constants.js, terrain.js, diplomacy-store.js, entity-store.js, camps.js, match-report.js, core/french.js.
  */
 
 import {
   CORE_SURRENDER_BASE, DX4, DY4, MAX_INLAND_ENCLAVE, MIN_ATTACK_TROOPS, MIN_STATE_TILES, POCKET_MIN_TILES, SIEGE_SURRENDER_PER_TILE,
 } from '../config/constants.js';
-import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { isIceSheet, isMeltingGround, isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
+import { agree, TheName, theName } from '../core/french.js';
 import { canAttackEntity, clearEntityDiplomacy } from '../state/diplomacy-store.js';
 import { assignTile, releaseTile } from '../state/entity-store.js';
 import { isSideAlive } from './camps.js';
@@ -99,14 +100,13 @@ export function handleElimination(state, defender, attacker, encircled = false, 
   if (!toast) return;
   if (attacker.isPlayer) {
     state.eliminatedByPlayer++;
-    const e = defender.isHuman ? '' : 'e'; // un joueur, une nation ou une tribu
-    const verb = encircled ? `encerclé${e} et annexé${e}` : defender.type === 'bot' ? 'annexée' : `vaincu${e}`;
-    toast(`${defender.name} ${verb}`, { icon: 'conquest', tone: 'success' });
+    const verb = encircled ? `${agree(defender, 'encerclé')} et ${agree(defender, 'annexé')}` : agree(defender, defender.type === 'bot' ? 'annexé' : 'vaincu');
+    toast(`${TheName(defender)} est ${verb}`, { icon: 'conquest', tone: 'success', important: defender.type !== 'bot' });
   } else if (defender.isPlayer) {
     const isCampFighting = defender.camp > 0 && isSideAlive(state, defender);
-    toast(`Votre empire a été conquis par ${attacker.name}${isCampFighting ? ', votre camp se bat encore' : ''}`, { icon: 'danger', tone: 'danger' });
+    toast(`Votre pays a été conquis par ${theName(attacker)}${isCampFighting ? ', votre camp se bat encore' : ''}`, { icon: 'danger', tone: 'danger', important: true });
   } else if (defender.type !== 'bot') {
-    toast(`${attacker.name} a vaincu ${defender.name}`, { logOnly: true, scope: 'world', about: [attacker, defender] });
+    toast(`${TheName(attacker)} a vaincu ${theName(defender)}`, { logOnly: true, scope: 'world', about: [attacker, defender] });
   }
 }
 
@@ -125,8 +125,8 @@ function yieldLastTiles(state, ent, taker) {
         state.heat.setFront(idx, 255);
       } else {
         releaseTile(state, idx, x, y);
-        // Seule la banquise occupée compte dans les parts de terres
-        if (terrain[idx] === TERRAIN.SEA_ICE) state.map.totalPassableLand--;
+        // Seule la glace occupée compte dans les parts de terres
+        if (isMeltingGround(terrain[idx])) state.map.totalPassableLand--;
       }
     }
   }
@@ -145,9 +145,9 @@ export function dissolveRemnants(state, toast) {
     handleElimination(state, ent, taker, false, taker ? toast : null);
     if (taker || !toast) continue;
     if (ent.isPlayer) {
-      toast(thawed ? 'Vos dernières terres ont sombré avec la banquise' : 'Votre empire a disparu', { icon: 'danger', tone: 'danger' });
+      toast(thawed ? 'Vos dernières terres ont sombré avec la glace' : 'Votre pays a disparu', { icon: 'danger', tone: 'danger', important: true });
     } else if (ent.type !== 'bot') {
-      toast(`${ent.name} a disparu${thawed ? ' avec la banquise' : ''}`, { logOnly: true, scope: 'world', about: [ent] });
+      toast(`${TheName(ent)} a disparu${thawed ? ' avec la glace' : ''}`, { logOnly: true, scope: 'world', about: [ent] });
     }
   }
   return dissolved;
@@ -186,7 +186,7 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
     const sOwner = owner[sIdx];
     if (sOwner === attacker.id || !isPassableTerrain(terrain[sIdx])) continue;
     if (sOwner !== 0 && !attackable(sOwner)) continue;
-    if (terrain[sIdx] === TERRAIN.SEA_ICE) continue;
+    if (isIceSheet(terrain[sIdx])) continue;
     if (visit[sIdx] > baseStamp) continue;
 
     state._enclaveStamp++;
@@ -209,8 +209,8 @@ export function captureAdjacentEnclaves(state, attacker, cx, cy, toast) {
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
         const nIdx = ny * width + nx;
         const nTid = terrain[nIdx];
-        // Les têtes de pont côtières ouvertes sur l'océan, même gelé, ne sont jamais supprimées
-        if (isNavigableOcean(nTid) || nTid === TERRAIN.SEA_ICE) {
+        // Les têtes de pont côtières ouvertes sur l'océan ou un lac, même gelés, ne sont jamais supprimées
+        if (isNavigableOcean(nTid) || isIceSheet(nTid)) {
           escaped = true;
           break;
         }

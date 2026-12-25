@@ -1,11 +1,10 @@
 /**
  * Rôle : Peuplement initial de la carte : humains assis à la table (sans terre encore), nations et tribus posées sur leurs sites.
  * Exports : makeShuffle, seedCluster, populateWorldFactions.
- * Dépendances : src/config/constants.js, faction-names, factions, terrain, src/core/min-heap.js, noise, src/state/entity-store.js, ai-profiles.js, camps.js, seasons.js, start-sites.js, vision.js, det-math.js.
+ * Dépendances : src/config/constants.js, factions, terrain, src/core/min-heap.js, noise, src/state/entity-store.js, ai-profiles.js, camps.js, identities.js, sea-ice.js, seasons.js, start-sites.js, vision.js, det-math.js.
  */
 
 import { DX4, DY4 } from '../config/constants.js';
-import { BOT_NAMES, NATION_NAMES } from '../config/faction-names.js';
 import {
   BOT_PALETTES,
   computeFactionCounts,
@@ -14,12 +13,14 @@ import {
   PLAYER_PALETTE,
   START_SPACING,
 } from '../config/factions.js';
-import { getTerrainMeta, isPassableTerrain } from '../config/terrain.js';
+import { getTerrainMeta, isMeltingGround, isPassableTerrain } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { MinHeap } from '../core/min-heap.js';
 import { createRng } from '../core/noise.js';
 import { pickMixedLevel, pickTruceTemper } from './ai-profiles.js';
 import { formCamps } from './camps.js';
+import { createChristening } from './identities.js';
+import { openSeaIce } from './sea-ice.js';
 import { openSeason } from './seasons.js';
 import { openVision } from './vision.js';
 import {
@@ -37,7 +38,7 @@ export function seedCluster(state, ent, startX, startY, targetCluster) {
   const startIdx = startY * width + startX;
   if (!isPassableTerrain(terrain[startIdx]) || state.ownerGrid[startIdx] !== 0) return 0;
 
-  // Quelques centaines de cases au plus : un ensemble évite un tampon pleine carte par faction
+  // Deux milliers de cases au plus (réglage startLand) : un ensemble évite un tampon pleine carte par faction
   const visited = new Set();
   const heap = new MinHeap();
   heap.push({ idx: startIdx, score: 0 });
@@ -61,7 +62,7 @@ export function seedCluster(state, ent, startX, startY, targetCluster) {
       visited.add(nIdx);
 
       const tid = terrain[nIdx];
-      if (!isPassableTerrain(tid)) continue;
+      if (!isPassableTerrain(tid) || isMeltingGround(tid)) continue;
 
       const meta = getTerrainMeta(tid);
       const dist = DMath.hypot(nx - startX, ny - startY);
@@ -119,22 +120,13 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
   const candidates = collectStartSites(state, shuffle);
 
   const placed = [];
-  let nationNames = [...NATION_NAMES];
-  let botNames = [...BOT_NAMES];
+  const christen = createChristening(state);
   const distSqRgb = (a, b) => DMath.sq(a[0] - b[0]) + DMath.sq(a[1] - b[1]) + DMath.sq(a[2] - b[2]);
   // Aucune nation ne porte une couleur proche de celle d'un humain
   const isFree = (p) => state.humans.every((h) => distSqRgb(p.fill, h.palette.fill) > 4900);
   const nationPalettes = NATION_PALETTES.filter(isFree);
   if (isFree(PLAYER_PALETTE)) nationPalettes.push(PLAYER_PALETTE);
   const botPalettes = [...BOT_PALETTES];
-  shuffle(nationNames);
-  shuffle(botNames);
-  if (state.table) {
-    // Une faction ne porte jamais le nom d'un joueur (retiré après le tirage, qui reste le même qu'en solo)
-    const isUnused = (name) => state.table.seats.every((seat) => seat.name !== name);
-    nationNames = nationNames.filter(isUnused);
-    botNames = botNames.filter(isUnused);
-  }
   shuffle(nationPalettes);
   if (targetNations > nationPalettes.length) {
     nationPalettes.push(...EXTRA_NATION_PALETTES.filter(isFree));
@@ -151,12 +143,12 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
   const placeNation = (site) => {
     const ent = createEntityRecord(state, {
       id: nextId++,
-      name: nationNames[nationsPlaced % nationNames.length],
+      name: '',
       type: 'nation',
       palette: nationPalettes[nationsPlaced % nationPalettes.length],
       aiLevel: state.rules.mixedLevels ? pickMixedLevel(state.rng, state.difficulty) : null,
     });
-    const claimed = seedCluster(state, ent, site.x, site.y, 135);
+    const claimed = seedCluster(state, ent, site.x, site.y, state.rules.startLand);
     if (claimed < 35) {
       wipeEntityTiles(state, ent);
       state.entities.pop();
@@ -167,6 +159,7 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
     ent.troops = state.rules.startTroops;
     ent.truceTemper = pickTruceTemper(state.rng);
     recomputeEntityStats(state, ent);
+    christen(ent, site.x, site.y);
     placed.push({ x: site.x, y: site.y, isNation: true });
     nationsPlaced++;
     return true;
@@ -207,7 +200,7 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
 
       const bot = createEntityRecord(state, {
         id: nextId++,
-        name: botNames[botsPlaced % botNames.length],
+        name: '',
         type: 'bot',
         palette: botPalettes[botsPlaced % botPalettes.length],
       });
@@ -217,6 +210,7 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
         bot.alive = true;
         bot.troops = 620 + Math.floor(state.rng() * 180);
         recomputeEntityStats(state, bot);
+        christen(bot, c.x, c.y);
         placed.push({ x: c.x, y: c.y, isNation: false });
         botsPlaced++;
       } else {
@@ -228,6 +222,8 @@ export function populateWorldFactions(state, matchSeed = drawMatchSeed()) {
   }
 
   formCamps(state, shuffle);
+  // Après la pose des pays : leurs sites ne dépendent pas de la saison
+  openSeaIce(state);
   openVision(state);
   state.updateLeader();
   state.territoryDirty = true;

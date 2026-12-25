@@ -1,16 +1,17 @@
 /**
  * Rôle : Étapes de génération qu'une bande de lignes calcule seule, avec les tableaux qu'elle garde d'une étape à l'autre.
  * Exports : createBand.
- * Dépendances : half-fields, map-noises, coastline, plates, elevation, climate, moisture, bathymetry, sea-distance, classify, fertility, base-layers, bands (takeRows).
+ * Dépendances : src/config/constants.js, half-fields, map-noises, coastline, plates, elevation, climate, moisture, bathymetry, sea-distance, classify, fertility, base-layers, bands (takeRows).
  */
 
+import { SEA_LEVEL } from '../config/constants.js';
 import { bakeLandscapeRows } from './base-layers.js';
 import { takeRows } from './bands.js';
 import { profileSeabed, sampleSeaNoises } from './bathymetry.js';
 import { classifyTiles } from './classify.js';
 import { computeTemperature, prepareLatitudes } from './climate.js';
 import { locateRaisedTiles, synthesizeBaseLand } from './coastline.js';
-import { applyLandDelta, countLandLevels, countRaisedTiles, synthesizeElevation } from './elevation.js';
+import { applyLandDelta, countLandLevels, raiseDryTiles, synthesizeElevation } from './elevation.js';
 import { computeFertility } from './fertility.js';
 import { buildHalfResFields, createHalfSampler, halfSize } from './half-fields.js';
 import { createMapNoises } from './map-noises.js';
@@ -32,13 +33,15 @@ const STAGES = {
     return {
       baseLand: baseLandArr.slice(),
       levels: countLandLevels(baseLandArr),
-      raised: countRaisedTiles(baseLandArr),
       meander: takeRows(kept.fields.halfMeander, hw, band.halfRows),
       plateId: takeRows(kept.borders.plateId, hw, band.halfRows).slice(),
     };
   },
 
-  /** Relief des frontières de plaques et retouche des terres ; plates : plaques dont la nature est désormais connue. */
+  /**
+   * Relief des frontières de plaques et retouche des terres ; plates : plaques dont la nature est désormais connue.
+   * Rend aussi les terres retouchées, pour y chercher les flaques.
+   */
   relief(band, { plates }) {
     const { kept, noises } = band;
     kept.uplift = computePlateBoundaryRelief({
@@ -48,19 +51,24 @@ const STAGES = {
     applyLandDelta({ ...band, baseLand, landDelta: kept.uplift.landDelta, detailNoise: noises.detailNoise });
     locateRaisedTiles({ ...band, halfFields: kept.fields, baseLand, pnxArr, pnyArr });
     kept.borders = null;
-    return { levels: countLandLevels(baseLand) };
+    return { levels: countLandLevels(baseLand), baseLand: baseLand.slice() };
   },
 
-  /** Relief avant érosion ; ranges : cordillères côtières des lignes halfNeeds, à la suite. */
-  elevation(band, { seaShift, ranges }) {
-    const { kept, primitives, hw, halfNeeds } = band;
+  /** Relief avant érosion ; ranges et dry : cordillères côtières et flaques asséchées des lignes halfNeeds, à la suite. */
+  elevation(band, { seaShift, ranges, dry }) {
+    const { kept, primitives, hw, hh, halfNeeds } = band;
     const { baseLandArr: baseLand, pnxArr, pnyArr } = kept.base;
     const { orogeny, plateau } = kept.uplift;
     halfNeeds.forEach((hy, r) => {
       for (let hx = 0; hx < hw; hx++) orogeny[hy * hw + hx] += ranges[r * hw + hx];
     });
+    const puddles = new Uint8Array(hw * hh);
+    halfNeeds.forEach((hy, r) => puddles.set(dry.subarray(r * hw, (r + 1) * hw), hy * hw));
+    raiseDryTiles({ ...band, baseLand, dry: puddles, seaLevel: SEA_LEVEL - seaShift });
+    locateRaisedTiles({ ...band, halfFields: kept.fields, baseLand, pnxArr, pnyArr });
     const { elevation, moisture, detail } = synthesizeElevation({
-      ...band, mountainArcs: primitives.mountainArcs, halfFields: kept.fields, baseLand, pnxArr, pnyArr, orogeny, plateau, seaShift,
+      ...band, mountainArcs: primitives.mountainArcs, halfFields: kept.fields,
+      baseLand, pnxArr, pnyArr, orogeny, plateau, seaShift,
     });
     kept.elevation = elevation;
     kept.baseMoisture = moisture;
@@ -138,10 +146,10 @@ const STAGES = {
   },
 
   /** Couleurs du Paysage et fertilité, dernière étape : la bande oublie ensuite toute la carte. */
-  landscape(band, { terrain, coastDist, softDepth, floodDist, soil }) {
+  landscape(band, { terrain, coastDist, softDepth, silt, soil }) {
     const { kept, width, rows } = band;
     const pixels = bakeLandscapeRows({ ...band, ...kept, elevation: kept.map, terrain, coastDist, softDepth });
-    const fertility = computeFertility({ ...kept, terrain: takeRows(terrain, width, rows), floodDist, soil });
+    const fertility = computeFertility({ ...kept, terrain: takeRows(terrain, width, rows), silt, soil });
     band.kept = {};
     return { pixels, fertility };
   },

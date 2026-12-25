@@ -1,10 +1,11 @@
 /**
  * Rôle : Contrôleur du panneau de légende à 2 onglets (Terrains aux couleurs de la vue active, lecture de la vue Politique ou de l'Atlas, Commandes).
  * Exports : createLegendController.
- * Dépendances : src/config/terrain.js, src/map/climate-lenses.js, src/map/plate-layer.js, src/ui/screen-mode.js.
+ * Dépendances : src/config/terrain.js, src/core/format.js, src/map/climate-lenses.js, src/map/plate-layer.js, src/ui/screen-mode.js.
  */
 
 import { getClimateColor, TERRAIN_META } from '../config/terrain.js';
+import { GAP } from '../core/format.js';
 import { CLIMATE_SCALES } from '../map/climate-lenses.js';
 import { PLATE_BOUNDARY_COLORS } from '../map/plate-layer.js';
 import { isTouchDevice } from './screen-mode.js';
@@ -34,14 +35,14 @@ const LENS_READINGS = {
   ],
   winds: [
     { swatch: 'is-wind', name: 'Vents dominants', desc: 'Alizés, vents d\'ouest, vents polaires ; calmes aux limites' },
-    { swatch: 'is-currents', name: 'Courants côtiers', desc: 'Bleu : froid, assèche · Ocre : chaud, arrose' },
+    { swatch: 'is-currents', name: 'Courants côtiers', desc: `Bleu : froid, assèche${GAP}Ocre : chaud, arrose` },
     SEA_TEMPERATURE_ITEM,
   ],
   plates: [
     { swatch: rgb(PLATE_BOUNDARY_COLORS.convergent), name: 'Convergence', desc: 'Chaînes de montagnes, arcs volcaniques, fosses' },
     { swatch: rgb(PLATE_BOUNDARY_COLORS.divergent), name: 'Divergence', desc: 'Rifts et dorsales océaniques' },
     { swatch: rgb(PLATE_BOUNDARY_COLORS.transform), name: 'Coulissement', desc: 'Failles transformantes' },
-    { swatch: 'is-plate-sea', name: 'Teinte en mer', desc: 'Claire : plaque continentale · Sombre : océanique' },
+    { swatch: 'is-plate-sea', name: 'Teinte en mer', desc: `Claire : plaque continentale${GAP}Sombre : océanique` },
     { swatch: 'is-wind', name: 'Flèches', desc: 'Sens et vitesse de déplacement des plaques' },
   ],
 };
@@ -131,8 +132,8 @@ export function createLegendController(dom, getViewMode = () => 'landscape', get
         <div class="legend-item">
           <span class="legend-swatch" style="background:${climateView ? `rgb(${getClimateColor(m.id).join(',')})` : m.swatch}"></span>
           <div class="legend-meta">
-            <span class="legend-name">${m.name}</span>
-            <span class="legend-desc">${m.desc}</span>
+            <span class="legend-name">${m.legendName || m.name}</span>
+            <span class="legend-desc">${m.desc.join(GAP)}</span>
           </div>
         </div>`
       )

@@ -1,7 +1,7 @@
 /**
  * Rôle : Un pas de la simulation (1/15 s) : ordre fixe des mécanismes, le même sur toutes les machines.
  * Exports : advanceTick.
- * Dépendances : constants.js, entity-store.js, capitals, seasons, sea-ice, ships, combat*, contacts, siege, diplomacy-*, emissary-transit, player-alerts, vision, enclaves, labels, outcome, match-report.
+ * Dépendances : constants.js, entity-store.js, capitals, seasons, sea-ice, ships, combat*, contacts, siege, diplomacy-*, opening-peace, emissary-transit, player-alerts, vision, enclaves, labels, titles, outcome, match-report.
  */
 
 import { TICK_STEP } from '../config/constants.js';
@@ -16,12 +16,14 @@ import { updateEmissaries } from './emissary-transit.js';
 import { dissolveRemnants } from './enclaves.js';
 import { refreshDirtyLabels } from './labels.js';
 import { sampleMatchRecord } from './match-report.js';
+import { announceOpeningPeace } from './opening-peace.js';
 import { checkMatchOutcome } from './outcome.js';
 import { updatePlayerAlerts } from './player-alerts.js';
 import { updateSeaIce } from './sea-ice.js';
 import { updateSeason } from './seasons.js';
 import { updateShips } from './ships.js';
 import { updateSieges } from './siege.js';
+import { updateTitles } from './titles.js';
 import { updateVision } from './vision.js';
 
 const VISION_PERIOD = 5; // en pas : trois fois par seconde de partie
@@ -36,6 +38,7 @@ export function advanceTick(w, ai, toast, onOutcome) {
   w._simTick++;
   w.elapsedSeconds += TICK_STEP;
   updateSeason(w, toast);
+  announceOpeningPeace(w, toast);
   const iceChanged = updateSeaIce(w, toast);
 
   let heatChanged = decayFrontHeat(w);
@@ -56,6 +59,7 @@ export function advanceTick(w, ai, toast, onOutcome) {
   if (updateSieges(w, toast)) anyTileChanged = true;
   if (dissolveRemnants(w, toast)) anyTileChanged = true;
 
+  updateTitles(w, toast);
   updateDiplomacy(w, TICK_STEP, toast);
   updateContingents(w, TICK_STEP, toast);
   updateEmissaries(w, TICK_STEP, toast);

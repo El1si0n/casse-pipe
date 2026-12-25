@@ -66,7 +66,7 @@ export function createContextMenuController({
       dom.btnCtxAid.classList.remove('is-hidden');
       dom.btnCtxAid.disabled = !aid.ok;
       dom.ctxAidMeta.textContent = aidMeta;
-      dom.btnCtxBetray.classList.toggle('is-hidden', dip.sameCamp);
+      dom.btnCtxBetray.classList.toggle('is-hidden', !dip.canBetray);
       dom.ctxBetrayMeta.textContent = `Trêve ${BETRAYAL_TRUCE}s`;
       if (dip.canRenew) {
         dom.btnCtxAlly.classList.remove('is-hidden');

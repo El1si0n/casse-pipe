@@ -26,6 +26,7 @@ export class GameState {
     this.difficulty = 'normal';
     this.sizeKey = 'standard';
     this.playerColorId = 'blue';
+    this.playerName = ''; // nom choisi par le joueur de cet écran, utilisé en solo (à plusieurs : celui de sa place)
     // Paramètres de partie, remplacés en bloc au chargement d'une carte ou au lancement, jamais modifiés en cours de jeu
     this.rules = defaultRules();
 
@@ -229,7 +230,7 @@ export class GameState {
    * carte : toutes les machines assoient les mêmes. Une couleur déjà prise cède la place à la première libre.
    */
   seatHumans() {
-    const seats = this.table ? this.table.seats : [{ color: this.playerColorId }];
+    const seats = this.table ? this.table.seats : [{ name: this.playerName || 'VOUS', color: this.playerColorId }];
     const mine = this.table ? this.table.seat : 0;
     const taken = new Set();
     this.rng = createRng(hashSeed(this.map.seed) ^ 0x517cc1b7);
@@ -240,7 +241,7 @@ export class GameState {
       if (taken.has(palette.id)) palette = PLAYER_COLOR_PRESETS.find((p) => !taken.has(p.id)) || palette;
       taken.add(palette.id);
       const isPlayer = i === mine;
-      return createEntityRecord(this, { id: i + 1, name: isPlayer ? 'VOUS' : seat.name, type: 'player', isPlayer, palette });
+      return createEntityRecord(this, { id: i + 1, name: seat.name, type: 'player', isPlayer, palette });
     });
     this.player = this.humans[mine];
   }

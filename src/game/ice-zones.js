@@ -1,7 +1,7 @@
 /**
- * Rôle : Choix, une fois par carte, des petites zones de mer qui gèleront (détroits, fjords et baies des eaux froides) et de l'ordre de gel de leurs cases.
+ * Rôle : Choix, une fois par carte, des zones de mer qui gèleront (détroits, fjords et baies des eaux froides), de leur lisière au large et du moment de leur gel.
  * Exports : iceZoneSteps.
- * Dépendances : config/constants.js, config/seasons.js, config/terrain.js, core/min-heap.js, core/noise.js, det-math.js.
+ * Dépendances : config/constants.js, config/seasons.js, config/terrain.js, core/min-heap.js, core/noise.js, det-math.js, ice-fronts.js.
  */
 
 import { DX4, DY4, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
@@ -10,9 +10,11 @@ import { TERRAIN } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { TypedMinHeap } from '../core/min-heap.js';
 import { createNoise2D, hashSeed } from '../core/noise.js';
+import { zoneSteps } from './ice-fronts.js';
 
-// Lignes de carte traitées à chaque étape de la préparation
+// Lignes de carte et cases d'une zone traitées à chaque étape de la préparation
 const STEP_ROWS = 96;
+const STEP_TILES = 4000;
 
 function isSea(tid) {
   return tid === TERRAIN.DEEP_OCEAN || tid === TERRAIN.SHALLOW_WATER;
@@ -49,10 +51,26 @@ function createShelter(map, sum) {
   };
 }
 
-// Douceur de l'eau : 0 dans les mers les plus froides, 1 et plus là où la glace ne prend jamais
+// Douceur de l'eau : 0 dans les mers les plus froides, 1 et plus là où la glace ne prend jamais. Le bruit, large puis fin,
+// déchire cette limite, qui suivrait sinon une ligne est-ouest
 function mildness(map, idx, x, y, noise) {
-  const t = map.temperature[idx] + noise(x * 0.018, y * 0.018) * SEA_ICE.roughness;
+  const ragged = noise(x * 0.018, y * 0.018) + noise(x * 0.055 + 90, y * 0.055) * 0.55 + noise(x * 0.17, y * 0.17 + 90) * 0.2;
+  const t = map.temperature[idx] + ragged * SEA_ICE.roughness;
   return Math.max(0, (t - SEA_ICE.coldest) / (SEA_ICE.mildest - SEA_ICE.coldest));
+}
+
+// Eau libre, en cases, entre une case et la lisière que la glace ne dépasse pas près du cadre de la carte (négative au-delà).
+// La lisière ondule largement au large et se resserre le long des côtes : la glace ne s'arrête jamais au cordeau
+function createRim(map, shelter, noise) {
+  const { width, height } = map;
+  const { rimMargin, rimSway, rimFade } = SEA_ICE;
+  return (x, y) => {
+    const edge = Math.min(x, y, width - 1 - x, height - 1 - y) - rimMargin;
+    if (edge <= 0 || edge >= rimSway + rimFade) return edge;
+    const wave = 0.5 + noise(x * 0.021 + 170, y * 0.021) * 0.42 + noise(x * 0.06, y * 0.06 + 170) * 0.13 + noise(x * 0.22 + 60, y * 0.22) * 0.05;
+    const offing = 1 - Math.min(1, shelter(x, y) * 2.6);
+    return edge - Math.max(0.08, wave) * rimSway * (0.35 + 0.65 * offing);
+  };
 }
 
 // Nombre de masses terrestres distinctes en vue : au-delà d'une, la glace y ouvrira un passage à pied
@@ -75,17 +93,17 @@ function landsInSight(map, x, y) {
 }
 
 // Points de départ possibles, au contact d'une terre, sur les lignes y0 à y1 (exclue)
-function collectSeeds(map, shelter, noise, seeds, y0, y1) {
+function collectSeeds(map, shelter, rim, noise, seeds, y0, y1) {
   const { width, terrain, landComponent } = map;
-  const rim = SEA_ICE.rimMargin;
+  const margin = SEA_ICE.rimMargin;
   for (let y = y0; y < y1; y++) {
     // Échantillon d'une case sur sept, décalé à chaque ligne
-    for (let x = rim + ((y * 3) % 7); x < width - rim; x += 7) {
+    for (let x = margin + ((y * 3) % 7); x < width - margin; x += 7) {
       const idx = y * width + x;
       if (!isSea(terrain[idx])) continue;
       if (!landComponent[idx - 1] && !landComponent[idx + 1] && !landComponent[idx - width] && !landComponent[idx + width]) continue;
       const mild = mildness(map, idx, x, y, noise);
-      if (mild >= 1) continue;
+      if (mild >= 1 || rim(x, y) <= 0) continue;
       const strait = landsInSight(map, x, y) > 1 ? SEA_ICE.straitBonus : 0;
       seeds.push({ x, y, score: shelter(x, y) + strait - mild * 0.6 });
     }
@@ -93,21 +111,18 @@ function collectSeeds(map, shelter, noise, seeds, y0, y1) {
 }
 
 /**
- * Étend une zone depuis son point de départ, case la plus abritée d'abord : l'ordre obtenu est celui du gel, et
- * toute portion déjà prise reste d'un seul tenant. Deux zones ne se touchent jamais (gelées séparément).
+ * Étend une zone depuis son point de départ, case la plus abritée d'abord ; elle est d'un seul tenant et borde une terre.
+ * Deux zones ne se touchent jamais (gelées séparément). Générateur : les cases sont rendues à la fin.
  */
-function growZone(map, seed, id, size, zoneAt, queued, stamp, shelter, noise) {
-  const { width, height, terrain } = map;
+function* growZone(map, seed, id, size, zoneAt, queued, stamp, shelter, rim, noise) {
+  const { width, terrain } = map;
   const radius = Math.sqrt(size);
-  const rim = SEA_ICE.rimMargin;
   const heap = new TypedMinHeap(size * 4 + 8);
   const tiles = [];
   const start = seed.y * width + seed.x;
   queued[start] = stamp;
   heap.push(start, 0);
-  let floor = 0;
   while (heap.size > 0 && tiles.length < size) {
-    floor = Math.max(floor, heap.val[0]);
     const idx = heap.pop();
     const x = idx % width;
     const y = (idx / width) | 0;
@@ -119,64 +134,38 @@ function growZone(map, seed, id, size, zoneAt, queued, stamp, shelter, noise) {
     if (touchesOther) continue;
     zoneAt[idx] = id;
     tiles.push(idx);
+    if (tiles.length % STEP_TILES === 0) yield;
     for (let d = 0; d < 4; d++) {
       const nx = x + DX4[d];
       const ny = y + DY4[d];
-      if (nx < rim || nx >= width - rim || ny < rim || ny >= height - rim) continue;
       const n = ny * width + nx;
       if (queued[n] === stamp || zoneAt[n] !== 0 || !isSea(terrain[n])) continue;
+      const room = rim(nx, ny);
+      if (room <= 0) continue;
       const mild = mildness(map, n, nx, ny, noise);
       if (mild >= 1) continue;
       queued[n] = stamp;
+      const reluctance = Math.max(0, 1 - room / SEA_ICE.rimFade);
       const cost =
-        DMath.hypot(nx - seed.x, ny - seed.y) / radius + (1 - shelter(nx, ny)) * 2.4 + mild * 0.3 +
-        noise(nx * 0.045 + 300, ny * 0.045) * 0.4 + noise(nx * 0.13, ny * 0.13 + 300) * 0.09;
-      heap.push(n, Math.max(floor, cost));
+        DMath.hypot(nx - seed.x, ny - seed.y) / radius + (1 - shelter(nx, ny)) * 2.4 + mild * 0.3 + reluctance * reluctance * 1.5 +
+        noise(nx * 0.045 + 300, ny * 0.045) * 0.24 + noise(nx * 0.13, ny * 0.13 + 300) * 0.06;
+      heap.push(n, cost);
     }
   }
   return tiles;
 }
 
-function describeZone(map, id, seed, tiles) {
-  const { width, terrain, landComponent } = map;
-  const steps = SEA_ICE.zoneSteps;
-  const n = tiles.length;
-  let minX = map.width;
-  let maxX = 0;
-  let minY = map.height;
-  let maxY = 0;
-  // Terres touchées à chaque palier : la glace les relie entre elles
-  const lands = [[]];
-  const touched = new Set();
-  let done = 0;
-  for (let s = 1; s <= steps; s++) {
-    const end = Math.ceil((n * s) / steps);
-    for (; done < end; done++) {
-      const idx = tiles[done];
-      const x = idx % width;
-      const y = (idx / width) | 0;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-      for (let d = 0; d < 4; d++) {
-        const comp = landComponent[idx + DY4[d] * width + DX4[d]];
-        if (comp !== 0) touched.add(comp);
-      }
-    }
-    lands.push([...touched]);
-  }
-  const mild = map.temperature[seed.y * width + seed.x];
-  return {
-    id, minX, minY, maxX, maxY, lands, mild,
-    tiles: Int32Array.from(tiles),
-    original: Uint8Array.from(tiles, (i) => terrain[i]),
-    level: 0, label: 0, start: 0, front: 0,
-  };
+// Rend à la mer les fils de glace d'une case de large, eau libre des deux côtés, laissés par une zone arrêtée en plein contournement
+function trimThreads(map, tiles, id, zoneAt) {
+  const { width, terrain } = map;
+  const isOpen = (idx) => zoneAt[idx] !== id && isSea(terrain[idx]);
+  const threads = new Set(tiles.filter((i) => (isOpen(i - 1) && isOpen(i + 1)) || (isOpen(i - width) && isOpen(i + width))));
+  for (const i of threads) zoneAt[i] = 0;
+  return tiles.filter((i) => !threads.has(i));
 }
 
 /**
- * Zones de gel de la carte, des plus froides aux plus douces, et numéro de zone de chaque case (0 : jamais gelée).
+ * Zones de gel de la carte, des plus froides aux plus douces, numéro de zone de chaque case (0 : hors de ces zones) et image intégrale des terres.
  * Générateur : chaque étape dure quelques millisecondes, le résultat est rendu à la fin.
  */
 export function* iceZoneSteps(map) {
@@ -196,12 +185,13 @@ export function* iceZoneSteps(map) {
 
   const noise = createNoise2D(hashSeed(map.seed) ^ 0x1ce);
   const shelter = createShelter(map, landSum);
+  const rim = createRim(map, shelter, noise);
   const queued = new Uint16Array(width * height);
   const picked = [];
   const seeds = [];
   const lastRow = height - SEA_ICE.rimMargin;
   for (let y = SEA_ICE.rimMargin; y < lastRow; y += STEP_ROWS) {
-    collectSeeds(map, shelter, noise, seeds, y, Math.min(lastRow, y + STEP_ROWS));
+    collectSeeds(map, shelter, rim, noise, seeds, y, Math.min(lastRow, y + STEP_ROWS));
     yield;
   }
   // Des plus intéressants aux moins intéressants
@@ -213,7 +203,8 @@ export function* iceZoneSteps(map) {
     picked.push(seed);
     const id = zones.length + 1;
     const varied = size * (1 + noise(seed.x * 0.37, seed.y * 0.37) * 0.4);
-    const tiles = growZone(map, seed, id, Math.floor(Math.min(budget, varied)), zoneAt, queued, picked.length, shelter, noise);
+    const grown = yield* growZone(map, seed, id, Math.floor(Math.min(budget, varied)), zoneAt, queued, picked.length, shelter, rim, noise);
+    const tiles = trimThreads(map, grown, id, zoneAt);
     seed.keepOff = spacing * Math.min(1, 0.35 + tiles.length / size);
     yield;
     if (tiles.length < size * SEA_ICE.zoneMinSize) {
@@ -222,12 +213,20 @@ export function* iceZoneSteps(map) {
       continue;
     }
     budget -= tiles.length;
-    zones.push(describeZone(map, id, seed, tiles));
+    const zone = yield* zoneSteps(map, tiles, SEA_ICE.zoneSteps, noise);
+    // Un morceau que plus rien ne relie à une rive ne gèle pas
+    for (const i of tiles) zoneAt[i] = 0;
+    if (!zone) continue;
+    for (const i of zone.tiles) zoneAt[i] = id;
+    zones.push({ ...zone, kind: 'sea', ice: TERRAIN.SEA_ICE, mild: map.temperature[seed.y * width + seed.x] });
   }
   // Les eaux les plus froides prennent les premières et fondent les dernières
   zones.sort((a, b) => a.mild - b.mild);
+  const wholeFreeze = SEA_ICE.fullWinter - SEA_ICE.startWinter;
   zones.forEach((z, i) => {
-    z.start = zones.length > 1 ? (i / (zones.length - 1)) * (1 - SEA_ICE.zoneSpan) : 0;
+    const start = zones.length > 1 ? (i / (zones.length - 1)) * (1 - SEA_ICE.zoneSpan) : 0;
+    z.winterStart = SEA_ICE.startWinter + start * wholeFreeze;
+    z.winterSpan = SEA_ICE.zoneSpan * wholeFreeze;
   });
-  return { zones, zoneAt };
+  return { zones, zoneAt, landSum };
 }

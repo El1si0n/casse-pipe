@@ -5,7 +5,7 @@
  */
 
 import { DX4, DY4 } from '../config/constants.js';
-import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { getTerrainMeta, isIceSheet, isPassableTerrain } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, recordIncomingAttack } from '../state/entity-store.js';
@@ -65,7 +65,7 @@ export function advanceAllWaves(state, toast) {
           wave.frontX,
           wave.frontY,
           wave.onlyComp || 0,
-          wave.overIce
+          wave.iceReach
         );
         if (refreshed.count === 0) {
           state.pockets.giveBack(attacker, wave.pocket, wave.remainingTroops);
@@ -210,13 +210,13 @@ export function advanceAllWaves(state, toast) {
           if (owner[nIdx] !== targetId || wave.queued.has(nIdx)) continue;
           const nTid = terrain[nIdx];
           if (!isPassableTerrain(nTid)) continue;
-          if (targetId === 0 && nTid === TERRAIN.SEA_ICE && !wave.overIce) continue;
+          if (targetId === 0 && isIceSheet(nTid) && !wave.iceReach) continue;
 
           wave.queued.add(nIdx);
           wave.heap.push({
             idx: nIdx,
             depth: nextDepth,
-            score: scoreFrontierTile(state, nx, ny, nTid, attacker.id, targetId, nextDepth, wave.focusX, wave.focusY),
+            score: scoreFrontierTile(state, nx, ny, nTid, attacker.id, targetId, nextDepth, wave.focusX, wave.focusY, wave.iceReach),
           });
         }
       }
@@ -238,7 +238,7 @@ export function advanceAllWaves(state, toast) {
           wave.frontX,
           wave.frontY,
           wave.onlyComp || 0,
-          wave.overIce
+          wave.iceReach
         );
         if (refreshed.count === 0) {
           state.pockets.giveBack(attacker, wave.pocket, wave.remainingTroops);

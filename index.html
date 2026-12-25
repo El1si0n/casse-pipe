@@ -18,9 +18,12 @@
     <link rel="apple-touch-icon" href="favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+    <!-- Écriture des noms sur la carte, une police par culture (src/config/label-fonts.js), et des titres du jeu (src/ui/wordmark.js) ; Zen Antique réduite aux lettres utiles -->
+    <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Almendra:wght@700&family=Caudex:wght@700&family=El+Messiri:wght@700&family=Philosopher:wght@700&family=Skranji&family=Texturina:wght@700&family=Trade+Winds&family=Yatra+One&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Antique&text=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789%C3%80%C3%82%C3%84%C3%87%C3%89%C3%88%C3%8A%C3%8B%C3%8E%C3%8F%C3%94%C3%96%C3%99%C3%9B%C3%9C%C5%92%C3%86%C3%A0%C3%A2%C3%A4%C3%A7%C3%A9%C3%A8%C3%AA%C3%AB%C3%AE%C3%AF%C3%AD%C3%AC%C3%B4%C3%B6%C3%B3%C3%B2%C3%B1%C3%A1%C3%A3%C3%A5%C3%B8%C3%B9%C3%BB%C3%BC%C3%BA%C5%93%C3%A6%C3%9F%C3%BF%20-%27%E2%80%99.%2C&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles/tokens.css" />
     <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/wordmark.css" />
     <link rel="stylesheet" href="styles/title.css" />
     <link rel="stylesheet" href="styles/patch-notes.css" />
     <link rel="stylesheet" href="styles/atlas-dock.css" />
@@ -56,7 +59,7 @@
       <!-- Top Bar: Left Version + Right Seed Chip -->
       <div class="title-top-bar">
         <div class="title-version-wrap">
-          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.10.95</button>
+          <button id="app-version" type="button" class="title-version tabular" title="Notes de version" aria-label="Version du jeu, voir les notes de version">v0.16.0</button>
         </div>
         <div class="title-top-right">
           <button id="btn-title-sound" type="button" class="title-sound-btn glass-surface" hidden title="Couper le son (M)" aria-label="Couper le son" aria-pressed="false">
@@ -87,7 +90,7 @@
       <!-- Bottom Editorial Bar: Left Hero + Right Integrated Atlas Controls -->
       <div class="title-bottom-bar">
         <div id="title-hero" class="title-hero">
-          <h1 id="brand-title" class="title-wordmark">Casse-Pipe</h1>
+          <h1 id="brand-title" class="title-wordmark wordmark wordmark-fade">Casse-Pipe</h1>
           <p class="title-tagline">Conquête territoriale en temps réel</p>
           <div class="title-actions">
             <button id="btn-play" type="button" class="hero-play-btn">Jouer</button>
@@ -210,7 +213,7 @@
       <!-- Top-Left Pill -->
       <div class="hud-island hud-top-left glass-surface">
         <button id="btn-ingame-menu" type="button" class="brand-menu-btn" title="Options de partie (Échap)" aria-label="Options de partie" aria-expanded="false">
-          <span class="hud-brand-name">Casse-Pipe</span>
+          <span id="hud-brand-name" class="hud-brand-name wordmark">Casse-Pipe</span>
           <svg class="hud-menu-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M5 7h14M5 12h14M5 17h14" />
           </svg>
@@ -287,7 +290,7 @@
       </aside>
 
       <!-- Minimalist Ranking Popover -->
-      <aside id="ranking-popover" class="side-popover glass-surface is-hidden" aria-label="Classement">
+      <aside id="ranking-popover" class="side-popover ranking-popover glass-surface is-hidden" aria-label="Classement">
         <div class="popover-header">
           <span class="popover-title">Classement</span>
           <span id="ranking-alive-count" class="popover-meta tabular">0 actives</span>
@@ -305,6 +308,7 @@
         <div id="match-controls" class="match-controls is-hidden">
           <span id="timer-readout" class="timer-readout tabular">00:00</span>
           <span id="season-readout" class="season-readout" title="Saison en cours">Printemps</span>
+          <span id="peace-readout" class="peace-readout tabular" title="Paix d’ouverture : les nations ne peuvent pas encore s’attaquer" hidden></span>
           <button id="btn-pause" type="button" class="pill-btn pill-icon-btn" title="Pause (Espace)" aria-label="Mettre en pause">
             <svg id="icon-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="4.5" width="4.2" height="15" rx="1.6" />
@@ -336,10 +340,11 @@
       <!-- Top-Right Minimal Contextual Inspector -->
       <div id="terrain-inspector" class="hud-island hud-top-right glass-surface" aria-live="polite">
         <span id="inspector-swatch" class="inspector-swatch"></span>
-        <div class="inspector-body">
-          <span id="inspector-name" class="inspector-name">Plaine</span>
-          <span id="inspector-stats" class="inspector-stats is-hidden"></span>
+        <div class="inspector-line">
+          <span id="inspector-name" class="inspector-name"></span>
+          <div id="inspector-stats" class="inspector-stats"></div>
         </div>
+        <dl id="inspector-rows" class="inspector-rows" hidden></dl>
       </div>
 
       <!-- Colonne de notifications : décisions diplomatiques puis dépêches (3 cartes max) -->
@@ -384,7 +389,7 @@
         <div class="dock-metric">
           <div class="dock-label-row">
             <span class="dock-label">Offensif</span>
-            <span id="dock-ratio-text" class="dock-sub tabular">25% · 250</span>
+            <span id="dock-ratio-text" class="dock-sub tabular">25%&emsp;250</span>
           </div>
           <div class="ratio-control">
             <input id="attack-slider" class="apple-slider" type="range" min="5" max="95" step="5" value="25" aria-label="Ratio d'attaque" />
@@ -487,8 +492,8 @@
       <!-- Full-Bleed Editorial Victory / Defeat Overlay -->
       <div id="outcome-overlay" class="outcome-overlay is-hidden" role="dialog" aria-labelledby="outcome-title">
         <div class="outcome-hero">
-          <h2 id="outcome-title" class="outcome-wordmark">Victoire</h2>
-          <p id="outcome-summary" class="outcome-summary tabular">00:00 · 0.0% du territoire · 0 annexion</p>
+          <h2 id="outcome-title" class="outcome-wordmark wordmark wordmark-fade">Victoire</h2>
+          <p id="outcome-summary" class="outcome-summary tabular">00:00&emsp;0.0% du territoire&emsp;0 annexion</p>
           <div class="outcome-actions">
             <button id="btn-outcome-new" type="button" class="hero-play-btn">Nouvelle partie</button>
             <button id="btn-outcome-lobby" type="button" class="hero-play-btn" hidden>Ramener tous au salon</button>

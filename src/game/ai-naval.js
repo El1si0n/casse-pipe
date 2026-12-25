@@ -6,7 +6,7 @@
 
 import { AI_AGGRESSION } from '../config/factions.js';
 import { FOG_AI } from '../config/fog.js';
-import { isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { isMeltingGround, isPassableTerrain } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { getAIProfile, getTileCapWeight } from '../state/entity-store.js';
@@ -61,7 +61,7 @@ export function tryAINavalExpansion(
     const tx = 8 + Math.floor(state.rng() * (width - 16));
     const ty = 8 + Math.floor(state.rng() * (height - 16));
     const idx = ty * width + tx;
-    if (owner[idx] !== 0 || !isPassableTerrain(terrain[idx]) || terrain[idx] === TERRAIN.SEA_ICE) continue;
+    if (owner[idx] !== 0 || !isPassableTerrain(terrain[idx]) || isMeltingGround(terrain[idx])) continue;
     const comp = landComponent ? landComponent[idx] : 0;
     if (comp === 0 || nation.compCounts.has(comp)) continue;
 

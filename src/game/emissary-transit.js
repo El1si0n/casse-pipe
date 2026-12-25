@@ -1,14 +1,15 @@
 /**
  * Rôle : Transit des émissaires, de leur escorte et des espions (aller, remise de la demande, retour au pays, rappel au clic), usure du terrain, tempêtes, naufrages et interceptions.
  * Exports : toggleEmissaryCourse, updateEmissaries.
- * Dépendances : config/diplomacy.js, config/intel.js, config/terrain.js, core/format.js, state/diplomacy-store.js, state/intel-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, espionage.js, intel.js, sea-hazards.js, seasons.js, truces.js, det-math.js.
+ * Dépendances : config/diplomacy.js, config/intel.js, config/terrain.js, core/format.js, french.js, state/diplomacy-store.js, state/intel-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, diplomacy.js, espionage.js, intel.js, sea-hazards.js, seasons.js, truces.js, det-math.js.
  */
 
 import { EMISSARY_ESCORT_LOST, EMISSARY_MAX_AGE, EMISSARY_RISK_PER_TILE, EMISSARY_SPEED, TRUCE_FRONT_RISK } from '../config/diplomacy.js';
 import { INTEL_ERROR } from '../config/intel.js';
 import { getMarchFactor, getTerrainMeta } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
+import { theName, toName } from '../core/french.js';
 import { areAllied, findEmissary, getTruce, hasPendingEmissary, isDiplomaticNation } from '../state/diplomacy-store.js';
 import { fileReport } from '../state/intel-store.js';
 import { classifyTileHostility, isWaterTile } from './contingent-endpoints.js';
@@ -109,15 +110,15 @@ function returnHome(state, e, from, to, toast) {
   from.troops = Math.min(from.maxTroops, from.troops + back);
   if (e.kind === 'spy') {
     if (e.report && isDiplomaticNation(to)) reportSpy(state, e, from, to, toast);
-    else logFor(from, toast, `Espion rentré · ${formatTroops(back)} hommes`);
+    else logFor(from, toast, `Espion rentré${GAP}${formatTroops(back)}\u00a0hommes`);
     return;
   }
   let seen = '';
   if (state.rules.intel && e.received && isDiplomaticNation(to)) {
     fileReport(state.diplomacy.intel, from.id, to.id, INTEL_ERROR.envoy, state.elapsedSeconds);
-    seen = ` · ${to.name} : ${troopsLabel(state, to)} hommes`;
+    seen = `${GAP}${theName(to)} : ${troopsLabel(state, to)}\u00a0hommes`;
   }
-  logFor(from, toast, `Émissaire rentré · escorte de ${formatTroops(back)}${seen}`);
+  logFor(from, toast, `Émissaire rentré${GAP}escorte\u00a0de\u00a0${formatTroops(back)}${seen}`);
 }
 
 // Risque d'interception par tuile traversée en territoire hostile (jamais en mer ni en terre amie).
@@ -132,7 +133,7 @@ function tileRisk(state, e, a, b, ownerId) {
 // Libellé de l'émissaire dans le journal du joueur selon le sens du trajet.
 function where(e, to) {
   const who = e.kind === 'spy' ? 'Espion' : 'Émissaire';
-  return e.returning ? `${who} sur le chemin du retour` : `${who} vers ${to ? to.name : e.toName}`;
+  return e.returning ? `${who} sur le chemin du retour` : `${who} vers ${theName(to)}`;
 }
 
 /** Périls du tick (front, mer, terrain, territoire hostile) ; renvoie true si l'émissaire est perdu. */
@@ -169,7 +170,7 @@ function rollEmissaryPerils(state, e, from, to, idx, water, step, stepDt, toast)
       exposeSpy(state, e, from, risk.owner, toast);
       return true;
     }
-    logFor(from, toast, `${where(e, to)} intercepté${risk.owner ? ` par ${risk.owner.name}` : ''}`, { icon: 'betrayal', tone: 'danger' });
+    logFor(from, toast, `${where(e, to)} intercepté${risk.owner ? ` par ${theName(risk.owner)}` : ''}`, { icon: 'betrayal', tone: 'danger' });
     return true;
   }
   return false;
@@ -230,8 +231,8 @@ export function updateEmissaries(state, stepDt, toast = null) {
     if (!e.returning && isEmissaryObsolete(state, e, from, to)) {
       startEmissaryReturn(state, e, from);
       if (isDiplomaticNation(to)) {
-        if (e.kind === 'spy') logFor(from, toast, `Espion chez ${to.name} rappelé : l’alliance le rend inutile`);
-        else logFor(from, toast, `${e.kind === 'truce' ? 'Demande de trêve' : 'Demande d’alliance'} à ${to.name} annulée : l’émissaire rentre`);
+        if (e.kind === 'spy') logFor(from, toast, `Espion envoyé vers ${theName(to)} rappelé : l’alliance le rend inutile`);
+        else logFor(from, toast, `${e.kind === 'truce' ? 'Demande de trêve' : 'Demande d’alliance'} ${toName(to)} annulée : l’émissaire rentre`);
       }
     }
 

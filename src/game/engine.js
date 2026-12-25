@@ -120,6 +120,11 @@ export class GameEngine extends PlayerView {
     this.world.setPlayerColor(colorId);
   }
 
+  /** Nom du joueur en solo, pris à l'ouverture de la prochaine partie ; '' : « VOUS ». */
+  setPlayerName(name) {
+    this.world.playerName = name;
+  }
+
   /** Prépare la partie à venir pendant les temps morts ; true quand il ne reste rien à faire. */
   prepareAhead(budgetMs) {
     return prepareAhead(this.world, budgetMs);

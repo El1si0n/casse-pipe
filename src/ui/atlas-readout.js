@@ -1,16 +1,18 @@
 /**
- * Rôle : Lignes de l'inspecteur propres à chaque lecture de la vue Géographie (biomes, altitude, température, humidité, vents, plaques).
- * Exports : describeAtlasTile, compassName.
- * Dépendances : src/config/constants.js, src/config/ocean.js, src/config/terrain.js, src/game/seasons.js, src/map/climate.js, src/map/climate-lenses.js, src/map/plate-layer.js.
+ * Rôle : Contenu de l'inspecteur propre à chaque lecture de la vue Géographie (biomes, altitude, température, humidité, vents, plaques) : la valeur lue en titre, puis ce qui l'explique.
+ * Exports : describeAtlasTile, describeTerrain.
+ * Dépendances : src/config/constants.js, src/config/ocean.js, src/config/terrain.js, src/game/sea-hazards.js, src/game/seasons.js, src/map/climate.js, src/map/climate-lenses.js, src/map/plate-layer.js, src/state/entity-store.js (capacité).
  */
 
 import { SEA_LEVEL } from '../config/constants.js';
 import { ABYSS_DEPTH, SEA_FEATURE, SEA_FEATURE_NAMES, SHELF_BREAK_DEPTH, TRENCH_DEPTH } from '../config/ocean.js';
-import { FERTILITY_CAP_BONUS, TERRAIN } from '../config/terrain.js';
-import { tileSeasonExposure } from '../game/seasons.js';
+import { isNavigableOcean, TERRAIN } from '../config/terrain.js';
+import { seaZoneAt } from '../game/sea-hazards.js';
+import { seasonalAttrition, seasonalMarchMult, tileSeasonExposure } from '../game/seasons.js';
 import { coastalCurrentAt, latitudeOf, prevailingWind } from '../map/climate.js';
 import { landHeightRatio } from '../map/climate-lenses.js';
 import { classifyPlateBoundary } from '../map/plate-layer.js';
+import { getTileCapWeight } from '../state/entity-store.js';
 
 const COMPASS = ['est', 'nord-est', 'nord', 'nord-ouest', 'ouest', 'sud-ouest', 'sud', 'sud-est'];
 // Températures moyennes annuelles indicatives : pôle vers -25 °C, 60° vers 0 °C, 45° vers 12 °C, équateur vers 27 °C
@@ -21,13 +23,17 @@ const SHADOW_BARRIER = 0.18;
 const BOUNDARY_REACH = 8;
 
 // Direction d'un vecteur écran (y vers le bas) sur la rose des 8 vents
-export function compassName(dx, dy) {
+function compassName(dx, dy) {
   const a = Math.atan2(-dy, dx);
   return COMPASS[(((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8)];
 }
 
-function fromCompass(name) {
-  return name === 'est' || name === 'ouest' ? `de l'${name}` : `du ${name}`;
+const isElided = (name) => name === 'est' || name === 'ouest';
+const fromCompass = (name) => (isElided(name) ? `de l'${name}` : `du ${name}`);
+const toCompass = (name) => (isElided(name) ? `vers l'${name}` : `vers le ${name}`);
+
+function factor(v) {
+  return `×${Number(v.toFixed(2))}`;
 }
 
 function bump(x, center, half) {
@@ -35,14 +41,18 @@ function bump(x, center, half) {
   return t * t >= 1 ? 0 : (1 - t * t) * (1 - t * t);
 }
 
-// Mer, banquise comprise : le climat et les fonds restent ceux de la mer gelée
+// Terrain sans la glace du moment : le climat et les fonds restent ceux de l'eau gelée
+function groundAt(map, idx) {
+  return (map.ground || map.terrain)[idx];
+}
+
 function isOpenSea(map, idx) {
-  const t = map.terrain[idx];
-  return t === TERRAIN.DEEP_OCEAN || t === TERRAIN.SHALLOW_WATER || t === TERRAIN.SEA_ICE;
+  const t = groundAt(map, idx);
+  return t === TERRAIN.DEEP_OCEAN || t === TERRAIN.SHALLOW_WATER;
 }
 
 function isInlandWater(map, idx) {
-  const t = map.terrain[idx];
+  const t = groundAt(map, idx);
   return t === TERRAIN.LAKE || t === TERRAIN.FLEUVE;
 }
 
@@ -75,16 +85,8 @@ function toCelsius(t) {
   return y0 + ((t - x0) / (x1 - x0)) * (y1 - y0);
 }
 
-function tempWord(t) {
-  return t < 0.08 ? 'Glacial' : t < 0.3 ? 'Froid' : t < 0.55 ? 'Tempéré' : t < 0.75 ? 'Chaud' : 'Torride';
-}
-
 function wetWord(m) {
-  return m < 0.15 ? 'aride' : m < 0.35 ? 'sec' : m < 0.65 ? 'modéré' : m < 0.85 ? 'humide' : 'détrempé';
-}
-
-function seaWord(t) {
-  return t < 0.25 ? 'Eaux froides' : t < 0.6 ? 'Eaux tempérées' : 'Eaux chaudes';
+  return m < 0.15 ? 'Aride' : m < 0.35 ? 'Sec' : m < 0.65 ? 'Modéré' : m < 0.85 ? 'Humide' : 'Détrempé';
 }
 
 // Distance à la mer ouverte la plus proche sur 8 directions, plafonnée à maxDist
@@ -112,12 +114,12 @@ function westSeaDistance(map, x, y) {
 }
 
 function hasTerrainNear(map, x, y, radius, ids) {
-  const { width, height, terrain } = map;
+  const { width, height } = map;
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const nx = x + dx;
       const ny = y + dy;
-      if ((dx || dy) && nx >= 0 && ny >= 0 && nx < width && ny < height && ids.includes(terrain[ny * width + nx])) return true;
+      if ((dx || dy) && nx >= 0 && ny >= 0 && nx < width && ny < height && ids.includes(groundAt(map, ny * width + nx))) return true;
     }
   }
   return false;
@@ -152,17 +154,19 @@ function seasonEffect(map, idx, season) {
   return '';
 }
 
-function describeBiome({ map, idx, meta, season }) {
-  const t = map.temperature ? map.temperature[idx] : 0.5;
-  if (map.terrain[idx] === TERRAIN.SEA_ICE) return [seaWord(t), 'Mer gelée'];
-  if (isOpenSea(map, idx)) return seaWord(t);
-  if (isInlandWater(map, idx)) return 'Eau douce';
-  const m = map.moisture ? map.moisture[idx] : 0.5;
-  const parts = [`${tempWord(t)}, ${wetWord(m)}`];
-  const fert = map.fertility ? map.fertility[idx] / 255 : 0;
-  if (fert > 0.2 && meta.capWeight > 0) parts.push(`Terres fertiles +${Math.round(FERTILITY_CAP_BONUS * fert * 100)} %`);
-  const effect = seasonEffect(map, idx, season);
-  if (effect) parts.push(effect);
+/** Lecture Biomes : nom du terrain, puis ce qu'il change (combat, marche, effectif nourri, usure), saison en cours comprise. */
+export function describeTerrain({ map, idx, meta, world }) {
+  if (isNavigableOcean(map.terrain[idx])) {
+    const zone = seaZoneAt(map, idx);
+    return [meta.name, zone ? `Navigation ${factor(zone.speed)}` : 'Navigable'];
+  }
+  if (!meta.passable) return [meta.name, 'Infranchissable'];
+  const march = meta.march * (world ? seasonalMarchMult(world, idx) : 1);
+  const wear = (meta.attrition + (world ? seasonalAttrition(world, idx) : 0)) * 100;
+  // Capacité : ce que la case nourrit vraiment, terrain, climat et fertilité réunis
+  const parts = [meta.name, `Déf ${factor(meta.defense)}`, `Marche ${factor(march)}`, `Capacité ${factor(getTileCapWeight(map, idx))}`];
+  if (wear > 0.05) parts.push(`Usure ${wear.toFixed(1)} %/s`);
+  if (map.fertility && map.fertility[idx] / 255 > 0.2) parts.push('Terres fertiles');
   return parts;
 }
 
@@ -170,9 +174,9 @@ function describeAltitude({ map, idx, x, y }) {
   const e = map.elevation[idx];
   if (e <= SEA_LEVEL || isOpenSea(map, idx)) {
     const meters = map.seaDepth ? map.seaDepth[idx] : 0;
-    return [`Fond ${formatNumber(meters, meters < 1000 ? 10 : 50)} m`, seaFloorName(meters, map.seaFeature ? map.seaFeature[idx] : 0)];
+    return [`${formatNumber(meters, meters < 1000 ? 10 : 50)} m de fond`, seaFloorName(meters, map.seaFeature ? map.seaFeature[idx] : 0)];
   }
-  const alt = `Alt. ${formatNumber(altitudeMeters(e), 50)} m`;
+  const alt = `${formatNumber(altitudeMeters(e), 50)} m`;
   if (isInlandWater(map, idx)) return [alt, "Plan d'eau"];
   // Relief local : dénivelé dans un rayon de 2 tuiles, crête ou fond de vallée si la tuile en est l'extrême
   const { width, height, elevation } = map;
@@ -227,7 +231,7 @@ function describeTemperature({ map, idx, x, y, season }) {
   const lat = band ? latitudeOf(y / map.height, band) : 0.5;
   const floor = sea ? -2 : -60;
   const mean = Math.max(floor, toCelsius(t));
-  const parts = [`Moyenne ${Math.round(mean)} °C`];
+  const parts = [`${Math.round(mean)} °C en moyenne`];
   if (season) parts.push(`${season.name} ${Math.round(Math.max(floor, mean + seasonalSwing(map, x, y, lat, season, sea)))} °C`);
   if (band) parts.push(temperatureCause(map, idx, x, y, lat));
   const effect = sea ? '' : seasonEffect(map, idx, season);
@@ -261,7 +265,7 @@ function describeMoisture({ map, idx, x, y, season }) {
   const m = map.moisture ? map.moisture[idx] : 0.5;
   const band = map.latitudeBand;
   const lat = band ? latitudeOf(y / map.height, band) : 0.5;
-  const parts = [`${wetWord(m).replace(/^./, (c) => c.toUpperCase())}`, `${formatNumber(100 + 3900 * m * m, 50)} mm/an`];
+  const parts = [`${formatNumber(100 + 3900 * m * m, 50)} mm/an`, wetWord(m)];
   const cause = moistureCause(map, idx, x, y, lat, m);
   if (cause) parts.push(cause);
   const effect = seasonEffect(map, idx, season);
@@ -279,7 +283,7 @@ function describeWinds({ map, idx, x, y }) {
     parts.push(wind.lat < 0.08 ? 'Pot-au-noir, calmes équatoriaux' : wind.lat < 0.5 ? 'Calmes subtropicaux' : 'Front polaire, vents variables');
   } else {
     const name = wind.cell === 0 ? 'Alizés' : wind.cell === 1 ? "Vents d'ouest" : 'Vents polaires';
-    const force = wind.strength < 0.45 ? 'faibles' : wind.strength < 0.8 ? 'modérés' : 'soutenus';
+    const force = wind.strength < 0.45 ? 'Faibles' : wind.strength < 0.8 ? 'Modérés' : 'Soutenus';
     parts.push(`${name} ${fromCompass(compassName(-wind.dx, -wind.dy))}`, force);
   }
   if (isOpenSea(map, idx)) {
@@ -313,7 +317,7 @@ function describePlates({ map, x, y }) {
   const P = plates[id];
   const speed = Math.hypot(P.vx, P.vy);
   const pace = speed < 0.55 ? 'lente' : speed < 0.8 ? 'modérée' : 'rapide';
-  const parts = [P.continental ? 'Continentale' : 'Océanique', `Dérive vers le ${compassName(P.vx, P.vy)}, ${pace}`];
+  const parts = [P.continental ? 'Plaque continentale' : 'Plaque océanique', `Dérive ${toCompass(compassName(P.vx, P.vy))}, ${pace}`];
   // Frontière la plus proche dans un rayon de quelques cases demi-résolution
   let best = Infinity;
   let other = -1;
@@ -339,7 +343,7 @@ function describePlates({ map, x, y }) {
 }
 
 const LENS_READERS = {
-  biomes: describeBiome,
+  biomes: describeTerrain,
   altitude: describeAltitude,
   temperature: describeTemperature,
   moisture: describeMoisture,
@@ -347,9 +351,9 @@ const LENS_READERS = {
   plates: describePlates,
 };
 
-// Infos de la lecture active pour la tuile idx (ctx : map, idx, meta, season), une entrée par bloc affiché
+// Infos de la lecture active pour la tuile idx (ctx : map, idx, meta, season, world), le titre d'abord, une entrée par bloc affiché
 export function describeAtlasTile(lens, ctx) {
-  const reader = LENS_READERS[lens] || describeBiome;
+  const reader = LENS_READERS[lens] || describeTerrain;
   const x = ctx.idx % ctx.map.width;
   const y = (ctx.idx / ctx.map.width) | 0;
   const out = reader({ ...ctx, x, y });

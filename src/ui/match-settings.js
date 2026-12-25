@@ -1,12 +1,13 @@
 /**
- * Rôle : Fenêtre flottante Paramètres de l'écran titre, ouverte au-dessus du dock (onglet Modes, puis 3 onglets de réglages à rubriques titrées, réinitialisation, pastille des réglages modifiés).
+ * Rôle : Fenêtre flottante Paramètres de l'écran titre, ouverte au-dessus du dock (onglet Modes précédé du nom du joueur, puis 3 onglets de réglages à rubriques titrées ; réglages modifiés marqués d'un point qui rend la valeur d'origine).
  * Exports : initMatchSettings.
- * Dépendances : src/config/match-rules.js, src/config/factions.js (effectifs automatiques), src/state/match-rules.js, src/ui/floating-window.js, src/ui/mode-picker.js, src/ui/sliding-pill.js.
+ * Dépendances : src/config/match-rules.js, src/config/factions.js (effectifs automatiques), src/config/network.js (longueur du nom), src/state/match-rules.js, src/ui/floating-window.js, src/ui/mode-picker.js, src/ui/sliding-pill.js.
  */
 
 import { computeFactionCounts } from '../config/factions.js';
 import { RULE_GROUPS } from '../config/match-rules.js';
-import { countCustomRules, defaultRules, normalizeRules } from '../state/match-rules.js';
+import { PLAYER_NAME_MAX } from '../config/network.js';
+import { countCustomRules, defaultRules, describeRule, isCustomRule, normalizeRules, whyInert } from '../state/match-rules.js';
 import { createFloatingWindow } from './floating-window.js';
 import { createModePicker } from './mode-picker.js';
 import { attachSlidingPill } from './sliding-pill.js';
@@ -19,8 +20,8 @@ function node(tag, className, text) {
   return n;
 }
 
-// onChange(previous) : appelé après chaque modification avec les anciens réglages, app.config.rules étant déjà à jour
-export function initMatchSettings({ dom, app, onChange }) {
+// onChange(previous) : appelé après chaque modification avec les anciens réglages, app.config.rules étant déjà à jour ; onRename(texte) : nom saisi, à nettoyer
+export function initMatchSettings({ dom, app, onChange, onRename }) {
   const openBtn = dom.btnMatchSettings;
   const syncers = [];
 
@@ -41,14 +42,44 @@ export function initMatchSettings({ dom, app, onChange }) {
     const head = node('div', 'rule-head');
     const label = node('span', 'rule-label', rule.label);
     label.id = `rule-${rule.key}`;
-    head.appendChild(label);
-    if (rule.note) head.appendChild(node('span', 'rule-note', rule.note));
+    const line = node('div', 'rule-title');
+    line.append(label);
+    const note = node('span', 'rule-note', rule.note);
+    head.append(line, note);
     row.appendChild(head);
-    return { row, labelId: label.id };
+    return { row, line, note, labelId: label.id };
   }
 
-  function buildChoice(rule) {
-    const { row, labelId } = buildRow(rule);
+  // Réglage modifié : un point, au survol le mot « Rétablir » ; un clic rend la valeur d'origine
+  function buildReset(rule) {
+    const btn = node('button', 'rule-reset');
+    btn.append(node('span', 'rule-reset-label', 'Rétablir'));
+    const original = describeRule(rule, rule.def);
+    btn.title = `Modifié. Remettre la valeur d’origine : ${original}`;
+    btn.setAttribute('aria-label', `${rule.label} modifié, remettre la valeur d’origine : ${original}`);
+    btn.addEventListener('click', () => commit({ [rule.key]: rule.def }));
+    return btn;
+  }
+
+  // Ligne d'un réglage : point s'il est modifié, commande éteinte et raison affichée s'il est sans effet
+  function buildRuleRow(rule) {
+    const { row, line, note, labelId } = buildRow(rule);
+    const control = rule.kind === 'count' ? buildCount(rule, labelId) : buildChoice(rule, labelId);
+    row.appendChild(control);
+    const reset = buildReset(rule);
+    line.append(reset);
+    syncers.push((rules) => {
+      const why = whyInert(rules, rule);
+      note.textContent = why || (rule.notes?.[rules[rule.key]] ?? rule.note ?? '');
+      note.hidden = !note.textContent;
+      row.classList.toggle('is-inert', why !== '');
+      control.inert = why !== '';
+      reset.hidden = !isCustomRule(rules, rule);
+    });
+    return row;
+  }
+
+  function buildChoice(rule, labelId) {
     const group = node('div', 'win-seg');
     group.setAttribute('role', 'radiogroup');
     group.setAttribute('aria-labelledby', labelId);
@@ -59,7 +90,6 @@ export function initMatchSettings({ dom, app, onChange }) {
       group.appendChild(btn);
       return btn;
     });
-    row.appendChild(group);
     const pill = attachSlidingPill(group, { itemSelector: '.win-seg-btn', pillClass: 'win-pill' });
     syncers.push((rules) => {
       buttons.forEach((btn, i) => {
@@ -68,15 +98,11 @@ export function initMatchSettings({ dom, app, onChange }) {
         btn.setAttribute('aria-checked', String(active));
       });
       pill.sync();
-      const inert = Boolean(rule.inertWhen) && rules[rule.inertWhen.key] === rule.inertWhen.value;
-      row.classList.toggle('is-inert', inert);
-      row.inert = inert;
     });
-    return row;
+    return group;
   }
 
-  function buildCount(rule) {
-    const { row, labelId } = buildRow(rule);
+  function buildCount(rule, labelId) {
     const value = node('span', 'rule-value tabular');
     const line = node('div', 'rule-count');
     const slider = node('input', 'apple-slider rule-slider');
@@ -92,7 +118,6 @@ export function initMatchSettings({ dom, app, onChange }) {
     auto.addEventListener('click', () => commit({ [rule.key]: 'auto' }));
     autoTrack.appendChild(auto);
     line.append(slider, value, autoTrack);
-    row.appendChild(line);
     syncers.push((rules) => {
       const isAuto = rules[rule.key] === 'auto';
       const count = isAuto ? autoCount(rule.key) : rules[rule.key];
@@ -101,21 +126,47 @@ export function initMatchSettings({ dom, app, onChange }) {
       auto.classList.toggle('is-active', isAuto);
       auto.setAttribute('aria-pressed', String(isAuto));
     });
-    return row;
+    return line;
   }
 
   function buildSection(section) {
     const block = node('section', 'rule-section');
     block.setAttribute('aria-label', section.label);
     block.appendChild(node('h3', 'rule-section-title', section.label));
-    for (const rule of section.rules) block.appendChild(rule.kind === 'count' ? buildCount(rule) : buildChoice(rule));
+    for (const rule of section.rules) block.appendChild(buildRuleRow(rule));
     return block;
   }
 
+  // Nom du joueur : à lui, pas à la partie ; il reste modifiable chez l'invité d'un salon (.is-own)
+  function buildPlayerSection() {
+    const { row, labelId } = buildRow({ key: 'player-name', label: 'Votre nom', note: 'Sur la carte, au classement et au salon' });
+    row.classList.add('is-own');
+    const input = node('input', 'mode-input rule-name');
+    input.type = 'text';
+    input.maxLength = PLAYER_NAME_MAX;
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    input.placeholder = 'Vous';
+    input.setAttribute('aria-labelledby', labelId);
+    input.addEventListener('change', () => onRename(input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') input.blur();
+    });
+    row.appendChild(input);
+    syncers.push(() => {
+      input.value = app.playerName;
+    });
+    const block = node('section', 'rule-section');
+    block.setAttribute('aria-label', 'Joueur');
+    block.append(node('h3', 'rule-section-title', 'Joueur'), row);
+    return { block, input };
+  }
+
+  const player = buildPlayerSection();
   const modePicker = createModePicker({ getRules: () => app.config.rules, apply: commit });
   syncers.push(modePicker.sync);
 
-  function buildPane({ id, label, content }) {
+  function buildPane({ id, label, content, rules = [] }) {
     const tab = node('button', 'win-tab', label);
     tab.setAttribute('role', 'tab');
     const pane = node('div', 'win-pane settings-pane');
@@ -125,12 +176,19 @@ export function initMatchSettings({ dom, app, onChange }) {
     tab.addEventListener('click', () => showPane(id));
     dom.settingsTabs.appendChild(tab);
     dom.settingsBody.appendChild(pane);
+    syncers.push((current) => {
+      const custom = rules.filter((rule) => isCustomRule(current, rule)).length;
+      tab.classList.toggle('has-custom', custom > 0);
+      tab.title = custom > 0 ? `${custom} réglage${custom > 1 ? 's' : ''} modifié${custom > 1 ? 's' : ''}` : '';
+    });
     return { id, tab, pane };
   }
 
   const panes = [
-    { id: 'modes', label: 'Modes', content: modePicker.sections },
-    ...RULE_GROUPS.map(({ id, label, sections }) => ({ id, label, content: sections.map(buildSection) })),
+    { id: 'modes', label: 'Modes', content: [player.block, ...modePicker.sections] },
+    ...RULE_GROUPS.map(({ id, label, sections }) => ({
+      id, label, content: sections.map(buildSection), rules: sections.flatMap((section) => section.rules),
+    })),
   ].map(buildPane);
   const tabPill = attachSlidingPill(dom.settingsTabs, { itemSelector: '.win-tab', pillClass: 'win-pill' });
   const settingsWindow = createFloatingWindow({
@@ -177,7 +235,13 @@ export function initMatchSettings({ dom, app, onChange }) {
     if (e.key === 'Escape' && settingsWindow.isOpen()) settingsWindow.close();
   });
 
+  // Quitter le champ valide le nom, sans attendre que le navigateur s'aperçoive que la fenêtre a disparu
+  function close() {
+    player.input.blur();
+    settingsWindow.close();
+  }
+
   showPane('modes');
   sync();
-  return { sync, close: settingsWindow.close };
+  return { sync, close };
 }

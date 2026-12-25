@@ -1,5 +1,5 @@
 /**
- * Rôle : Ce que le joueur de cet écran voit de la carte (brouillard de guerre) : cellules explorées et en vue, propriétaires tels qu'il les connaît, places des noms. Affichage seulement : jamais lu par la simulation.
+ * Rôle : Ce que le joueur de cet écran voit de la carte (brouillard de guerre) : cellules explorées et en vue, propriétaires et titres tels qu'il les connaît, places des noms. Affichage seulement : jamais lu par la simulation.
  * Exports : VisionStore, CELL_SHIFT.
  * Dépendances : src/core/noise.js.
  */
@@ -23,6 +23,7 @@ export class VisionStore {
     // Propriétaire de chaque case tel que le joueur le connaît : à jour en vue, dernier souvenir ailleurs, 0 dans l'inconnu
     this.shown = new Uint16Array(map.width * map.height);
     this.anchors = new Map(); // faction → { x, y, tiles, isLive }, là où son nom peut s'écrire
+    this.names = new Map(); // faction → { name, title } portés quand le joueur l'a vue pour la dernière fois
     this.revealed = false; // partie finie : plus de nuage
     this.version = 0; // change avec explored et live, pour le rendu
     this.wobble = this.drawWobble(map);

@@ -1,7 +1,7 @@
 /**
- * Rôle : Pathfinding A* pondéré terre + mer (vitesse selon les fonds) + diplomatie (lissage sécurisé) et point de départ le plus proche par ce trajet.
+ * Rôle : Pathfinding A* pondéré terre (biome et saison) + mer (vitesse selon les fonds) + diplomatie, lissage qui garde les détours utiles, et point de départ le plus proche par ce trajet.
  * Exports : findContingentPath, findContingentOrigin.
- * Dépendances : config/constants.js, config/terrain.js, core/min-heap.js, game/contingent-endpoints.js, game/sea-hazards.js, det-math.js.
+ * Dépendances : config/constants.js, config/terrain.js, core/min-heap.js, game/contingent-endpoints.js, game/sea-hazards.js, game/seasons.js, det-math.js.
  */
 
 import { NAVAL_COST8, NAVAL_DX8, NAVAL_DY8 } from '../config/constants.js';
@@ -10,9 +10,15 @@ import * as DMath from '../core/det-math.js';
 import { TypedMinHeap } from '../core/min-heap.js';
 import { buildOwnerCostLUT, findContingentDeparture, isWaterTile } from './contingent-endpoints.js';
 import { seaZoneAt } from './sea-hazards.js';
+import { seasonalAttrition, seasonalMarchMult } from './seasons.js';
 
 const CELL = 3;
 const EMBARK_PENALTY = 8.0;
+// Usure de saison (part perdue par seconde) ramenée à un coût de route, à la même échelle que routeCost
+const WEAR_COST = 30;
+// Terre assez facile pour aller tout droit sans chercher de détour, et perte admise quand une ligne droite remplace un détour
+const EASY_COST = 1.65;
+const STRAIGHT_TOLERANCE = 1.12;
 
 function octile(x0, y0, x1, y1) {
   const dx = Math.abs(x1 - x0);
@@ -20,16 +26,19 @@ function octile(x0, y0, x1, y1) {
   return dx > dy ? dx + 0.4142 * dy : dy + 0.4142 * dx;
 }
 
-// Coût A* par biome (table de config) : les colonnes contournent marais, déserts et glaciers quand un détour existe ;
-// en mer, le temps de traversée dépend des fonds (le large porte, le plateau ralentit)
-function terrainPathCost(map, tid, idx) {
-  const zone = seaZoneAt(map, idx);
-  return zone ? getTerrainMeta(tid).routeCost / zone.speed : getTerrainMeta(tid).routeCost;
+// Coût A* par biome (table de config) et par saison : les colonnes contournent marais, déserts, glaciers et terres enneigées
+// quand un détour existe ; en mer, le temps de traversée dépend des fonds (le large porte, le plateau ralentit)
+function terrainPathCost(state, tid, idx) {
+  const zone = seaZoneAt(state.map, idx);
+  const { routeCost } = getTerrainMeta(tid);
+  if (zone) return routeCost / zone.speed;
+  return routeCost / seasonalMarchMult(state, idx) + WEAR_COST * seasonalAttrition(state, idx);
 }
 
 // Coût d'un pas de la cellule (cx, cy) vers sa voisine (nx, ny) : terrain, hostilité, coins diagonaux et embarquement
-function routeStepCost(map, owner, lut, cx, cy, nx, ny, d) {
-  const { width, height, terrain } = map;
+function routeStepCost(state, lut, cx, cy, nx, ny, d) {
+  const owner = state.ownerGrid;
+  const { width, height, terrain } = state.map;
   const cwx = Math.min(width - 1, cx * CELL + 1), cwy = Math.min(height - 1, cy * CELL + 1);
   const nwx = Math.min(width - 1, nx * CELL + 1), nwy = Math.min(height - 1, ny * CELL + 1);
   const curWater = isWaterTile(terrain[cwy * width + cwx]);
@@ -44,7 +53,7 @@ function routeStepCost(map, owner, lut, cx, cy, nx, ny, d) {
     const cB = isWaterTile(terrain[iB]) ? 1 : lut[owner[iB]] || 1;
     if (cA > 2.5 || cB > 2.5) diagExtra = Math.max(cA, cB) * 0.55;
   }
-  const stepCost = NAVAL_COST8[d] * terrainPathCost(map, nTid, tIdx) * (nWater ? 1.0 : lut[owner[tIdx]] || 1.0) + diagExtra;
+  const stepCost = NAVAL_COST8[d] * terrainPathCost(state, nTid, tIdx) * (nWater ? 1.0 : lut[owner[tIdx]] || 1.0) + diagExtra;
   return stepCost + (curWater !== nWater ? EMBARK_PENALTY : 0);
 }
 
@@ -64,8 +73,10 @@ function ensureRouter(state, cSize) {
   return r;
 }
 
-function segmentSafe(map, owner, lut, p0, p1) {
-  const { width, height, terrain } = map;
+// Ligne droite sans changer d'élément ni entrer en pays plus hostile ; à terre, son coût ne dépasse pas landBudget et aucune case tileMax
+function segmentSafe(state, lut, p0, p1, landBudget, tileMax) {
+  const owner = state.ownerGrid;
+  const { width, height, terrain } = state.map;
   const dist = DMath.hypot(p1.x - p0.x, p1.y - p0.y);
   const steps = Math.max(2, Math.ceil(dist * 1.1));
   const i0 = Math.max(0, Math.min(height - 1, Math.round(p0.y))) * width + Math.max(0, Math.min(width - 1, Math.round(p0.x)));
@@ -76,6 +87,8 @@ function segmentSafe(map, owner, lut, p0, p1) {
   const c1 = lut[owner[i1]] || 1;
   if (!w0 && (c0 > 2.0 || c1 > 2.0)) return false;
   const maxCost = Math.min(2.2, Math.max(c0, c1) * 1.18 + 0.05);
+  const stride = dist / steps;
+  let landCost = 0;
 
   for (let s = 1; s < steps; s++) {
     const t = s / steps;
@@ -84,18 +97,21 @@ function segmentSafe(map, owner, lut, p0, p1) {
     const idx = y * width + x;
     const tid = terrain[idx];
     if (isWaterTile(tid) !== w0 || tid === TERRAIN.PEAK) return false;
-    if (!w0 && (lut[owner[idx]] || 1) > maxCost) return false;
+    if (w0) continue;
+    if ((lut[owner[idx]] || 1) > maxCost) return false;
+    const cost = terrainPathCost(state, tid, idx);
+    landCost += cost * stride;
+    if (cost > tileMax || landCost > landBudget) return false;
   }
   return true;
 }
 
 export function findContingentPath(state, sender, receiver, startX, startY, goalX, goalY) {
   const { width, height } = state.map;
-  const owner = state.ownerGrid;
   const lut = buildOwnerCostLUT(state, sender, receiver);
   const pStart = { x: startX, y: startY };
   const pGoal = { x: goalX, y: goalY };
-  if (segmentSafe(state.map, owner, lut, pStart, pGoal)) return [pStart, pGoal];
+  if (segmentSafe(state, lut, pStart, pGoal, Infinity, EASY_COST)) return [pStart, pGoal];
 
   const cw = Math.ceil(width / CELL);
   const ch = Math.ceil(height / CELL);
@@ -132,7 +148,7 @@ export function findContingentPath(state, sender, receiver, startX, startY, goal
       if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
       const nIdx = ny * cw + nx;
       if (closed[nIdx] === stamp) continue;
-      const tentativeG = curG + routeStepCost(state.map, owner, lut, cx, cy, nx, ny, d);
+      const tentativeG = curG + routeStepCost(state, lut, cx, cy, nx, ny, d);
 
       if (opened[nIdx] !== stamp || tentativeG < gScore[nIdx]) {
         opened[nIdx] = stamp;
@@ -154,13 +170,20 @@ export function findContingentPath(state, sender, receiver, startX, startY, goal
   raw[0] = pStart;
   raw[raw.length - 1] = pGoal;
 
+  // Coût du terrain cumulé le long du tracé : une ligne droite ne remplace un détour que si elle ne coûte guère plus
+  const spent = [0];
+  for (let k = 1; k < raw.length; k++) {
+    const idx = Math.round(raw[k].y) * width + Math.round(raw[k].x);
+    spent.push(spent[k - 1] + DMath.hypot(raw[k].x - raw[k - 1].x, raw[k].y - raw[k - 1].y) * terrainPathCost(state, state.map.terrain[idx], idx));
+  }
+
   const smooth = [raw[0]];
   let i = 0;
   while (i < raw.length - 1) {
     let furthest = i + 1;
     const maxLook = Math.min(raw.length - 1, i + 26);
     for (let j = maxLook; j > i + 1; j--) {
-      if (segmentSafe(state.map, owner, lut, raw[i], raw[j])) { furthest = j; break; }
+      if (segmentSafe(state, lut, raw[i], raw[j], (spent[j] - spent[i]) * STRAIGHT_TOLERANCE + 1, Infinity)) { furthest = j; break; }
     }
     smooth.push(raw[furthest]);
     i = furthest;
@@ -217,7 +240,7 @@ export function findContingentOrigin(state, sender, receiver, destX, destY) {
       const nIdx = ny * cw + nx;
       if (closed[nIdx] === stamp) continue;
       // Trajet inversé : on paie le pas réel, de la voisine vers la cellule courante
-      const tentativeG = curG + routeStepCost(state.map, owner, lut, nx, ny, cx, cy, d);
+      const tentativeG = curG + routeStepCost(state, lut, nx, ny, cx, cy, d);
       if (opened[nIdx] !== stamp || tentativeG < gScore[nIdx]) {
         opened[nIdx] = stamp;
         gScore[nIdx] = tentativeG;

@@ -59,10 +59,10 @@ export function createOutcomeChart({ host, svg, tooltip, seriesList, eventFilter
     return mode === 'troops' ? formatTroops(v) : `${v.toFixed(1)}%`;
   }
 
-  // Au rafraîchissement, chaque courbe garde son état affiché ou masqué (repérée par son nom)
+  // Au rafraîchissement, chaque courbe garde son état affiché ou masqué (repérée par son pays : son titre change)
   function buildSeries(previous = null) {
-    const wasVisible = (name, fallback) => (previous && previous.has(name) ? previous.get(name) : fallback);
-    const rivals = report.rivals.map((r, i) => ({ ...r, id: `r${i}`, color: r.hex, visible: wasVisible(r.name, !previous && i < DEFAULT_RIVALS) }));
+    const wasVisible = (entityId, fallback) => (previous && previous.has(entityId) ? previous.get(entityId) : fallback);
+    const rivals = report.rivals.map((r, i) => ({ ...r, id: `r${i}`, entityId: r.id, color: r.hex, visible: wasVisible(r.id, !previous && i < DEFAULT_RIVALS) }));
     series = [{ ...report.player, id: 'player', color: PLAYER_COLOR, visible: true, isPlayer: true }, ...rivals];
     for (const s of series) s.life = lifespan(s.tiles);
   }
@@ -81,10 +81,10 @@ export function createOutcomeChart({ host, svg, tooltip, seriesList, eventFilter
       dot.style.setProperty('--c', s.color);
       const name = document.createElement('span');
       name.className = 'stats-series-name';
-      name.textContent = s.isPlayer ? 'Vous' : s.name;
+      name.textContent = s.name;
       const val = document.createElement('span');
       val.className = 'stats-series-val tabular';
-      val.textContent = s.life.dead ? `vaincue ${formatClock(report.times[s.life.last + 1])}` : formatValue(valueOf(s, last));
+      val.textContent = s.life.dead ? `chute ${formatClock(report.times[s.life.last + 1])}` : formatValue(valueOf(s, last));
       row.append(dot, name, val);
       row.addEventListener('click', () => {
         s.visible = !s.visible;
@@ -255,7 +255,7 @@ export function createOutcomeChart({ host, svg, tooltip, seriesList, eventFilter
 
     let html = `<div class="stats-tip-time tabular">${formatClock(at)}</div>`;
     for (const { s, v } of rows) {
-      html += `<div class="stats-tip-row${s.isPlayer ? ' is-player' : ''}"><span class="stats-series-dot" style="--c:${s.color}"></span><span class="stats-tip-name">${s.isPlayer ? 'Vous' : s.name}</span><span class="stats-tip-val tabular">${formatValue(v)}</span></div>`;
+      html += `<div class="stats-tip-row${s.isPlayer ? ' is-player' : ''}"><span class="stats-series-dot" style="--c:${s.color}"></span><span class="stats-tip-name">${s.name}</span><span class="stats-tip-val tabular">${formatValue(v)}</span></div>`;
     }
     for (const m of events) html += eventRow(m);
     tooltip.innerHTML = html;
@@ -292,7 +292,7 @@ export function createOutcomeChart({ host, svg, tooltip, seriesList, eventFilter
 
   return {
     setReport(next, { keepView = false } = {}) {
-      const previous = keepView ? new Map(series.filter((s) => !s.isPlayer).map((s) => [s.name, s.visible])) : null;
+      const previous = keepView ? new Map(series.filter((s) => !s.isPlayer).map((s) => [s.entityId, s.visible])) : null;
       report = next;
       highlighted = null;
       buildSeries(previous);

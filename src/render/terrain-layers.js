@@ -21,24 +21,32 @@ export function baseLayerKey(viewMode, climateLens = 'biomes') {
 }
 
 const LENS_BAKERS = {
-  'climate-altitude': (map) => bakeAltitudeLens(map, getBaseLayerPixels(map, 'climate')),
-  'climate-winds': (map) => bakeWindLens(map, getBaseLayerPixels(map, 'climate')),
-  'climate-temperature': (map) => bakeTemperatureLens(map, getBaseLayerPixels(map, 'climate')),
-  'climate-moisture': (map) => bakeMoistureLens(map, getBaseLayerPixels(map, 'climate')),
-  'climate-plates': (map) => bakePlateLens(map),
+  'climate-altitude': bakeAltitudeLens,
+  'climate-winds': bakeWindLens,
+  'climate-temperature': bakeTemperatureLens,
+  'climate-moisture': bakeMoistureLens,
+  'climate-plates': bakePlateLens,
 };
+
+// La carte telle qu'elle est sans la glace du moment : un fond cuit en plein hiver sert toute l'année
+function thawed(map) {
+  return map.ground ? { ...map, terrain: map.ground } : map;
+}
 
 export function getBaseLayerPixels(map, layer) {
   // Repli : le Worker envoie la Politique juste après la carte, elle n'est cuite ici que si elle manque encore
-  if (!map.landscapePixels) map.landscapePixels = bakeLandscapePixels(map);
-  if (layer === 'political' && !map.politicalPixels) map.politicalPixels = bakePoliticalPixels(map);
+  if (!map.landscapePixels) map.landscapePixels = bakeLandscapePixels(thawed(map));
+  if (layer === 'political' && !map.politicalPixels) map.politicalPixels = bakePoliticalPixels(thawed(map));
   if (layer === 'climate') {
-    if (!map.climatePixels) map.climatePixels = bakeClimateLayer(map);
+    if (!map.climatePixels) map.climatePixels = bakeClimateLayer(thawed(map));
     return map.climatePixels;
   }
   if (LENS_BAKERS[layer]) {
     if (!map.lensPixels) map.lensPixels = {};
-    if (!map.lensPixels[layer]) map.lensPixels[layer] = LENS_BAKERS[layer](map);
+    if (!map.lensPixels[layer]) {
+      const biomes = layer === 'climate-plates' ? undefined : getBaseLayerPixels(map, 'climate');
+      map.lensPixels[layer] = LENS_BAKERS[layer](thawed(map), biomes);
+    }
     return map.lensPixels[layer];
   }
   return layer === 'political' ? map.politicalPixels : map.landscapePixels;

@@ -14,7 +14,7 @@ export function createMatchRecord() {
     times: [],
     playerTiles: [],
     playerTroops: [],
-    // id -> { name, hex, tiles: [], troops: [] }, séries alignées sur times
+    // id -> { id, name, hex, tiles: [], troops: [] }, séries alignées sur times
     nations: new Map(),
     markers: [],
     tilesExpanded: 0,
@@ -23,6 +23,7 @@ export function createMatchRecord() {
     lostTo: new Map(),
     peakTiles: 0,
     peakTilesAt: 0,
+    peakName: '', // nom complet du pays du joueur au plus grand de son étendue
     peakTroops: 0,
     biggestOffensive: null,
     landings: 0,
@@ -32,7 +33,7 @@ export function createMatchRecord() {
     troopsSent: 0,
     betrayalsCommitted: 0,
     betrayalsSuffered: 0,
-    nationsEliminated: [],
+    nationsEliminated: [], // identifiants
     tribesAnnexed: 0,
     // id allié -> instant de signature, puis alliances closes { name, start, end }
     openAlliances: new Map(),

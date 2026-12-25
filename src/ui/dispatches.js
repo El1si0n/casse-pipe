@@ -1,5 +1,5 @@
 /**
- * Rôle : Pile de dépêches à droite (3 cartes max partagées avec les décisions, durée selon gravité, regroupement, figée en pause et au survol).
+ * Rôle : Pile de dépêches à droite (3 cartes max partagées avec les décisions, durée selon gravité, icône en couleur si le message est important, regroupement, figée en pause et au survol).
  * Exports : createDispatchStack.
  * Dépendances : src/ui/entity-links.js (fourni par l'appelant).
  */
@@ -48,7 +48,7 @@ export function createDispatchStack(containerEl, linker) {
 
   function fill(item, msg, opts) {
     const tone = resolveTone(opts);
-    item.el.className = `dispatch-card glass-surface is-${tone}`;
+    item.el.className = `dispatch-card glass-surface is-${tone}${opts && opts.important ? ' is-important' : ''}`;
     item.iconEl.innerHTML = `<svg class="dispatch-icon" ${SVG_BASE}>${resolveIcon(opts, tone)}</svg>`;
     linker.render(item.textEl, msg, opts ? opts.focus : null);
     item.remainingMs = DURATION_MS[tone];

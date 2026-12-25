@@ -4,29 +4,31 @@
  * Dépendances : aucune (DOM navigateur, lit engine.entities et pilote la caméra).
  */
 
-const NAME_CHAR = /[\p{L}\p{N}’'-]/u;
+// Un nom ne se lit pas au milieu d'un autre mot ; l'apostrophe qui le précède est celle d'un article (« l’Empire »)
+const BEFORE = /[\p{L}\p{N}-]/u;
+const AFTER = /[\p{L}\p{N}’'-]/u;
 
-function isNameChar(ch) {
-  return ch !== undefined && NAME_CHAR.test(ch);
+function touches(pattern, ch) {
+  return ch !== undefined && pattern.test(ch);
 }
 
 export function createEntityLinker({ app, camera, engine }) {
+  function collect(found, text, name, ent) {
+    for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + name.length)) {
+      const end = at + name.length;
+      if (!touches(BEFORE, text[at - 1]) && !touches(AFTER, text[end])) found.push({ start: at, end, ent });
+    }
+  }
+
   function findMentions(text) {
     const found = [];
     const entities = engine.entities;
     for (let i = 0; i < entities.length; i++) {
       const ent = entities[i];
       if (!ent.alive || ent.isPlayer || !ent.name) continue;
-      let from = 0;
-      while (from < text.length) {
-        const at = text.indexOf(ent.name, from);
-        if (at === -1) break;
-        const end = at + ent.name.length;
-        if (!isNameChar(text[at - 1]) && !isNameChar(text[end])) {
-          found.push({ start: at, end, ent });
-        }
-        from = end;
-      }
+      collect(found, text, ent.name, ent);
+      // D'un joueur, certains messages ne disent que le nom : c'est lui qui part ou revient, pas son pays
+      if (ent.isHuman && ent.baseName && ent.baseName !== ent.name) collect(found, text, ent.baseName, ent);
     }
     // Ordre d'apparition, le nom le plus long gagne en cas de chevauchement
     found.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -57,12 +59,12 @@ export function createEntityLinker({ app, camera, engine }) {
     if (app.hoveredOfferEntityId === entityId) app.hoveredOfferEntityId = 0;
   }
 
-  // withDot : pastille de couleur réservée aux cartes de décision, jamais dans le texte des dépêches
-  function createLink(ent, focus, withDot = false) {
+  // withDot : pastille de couleur réservée aux cartes de décision, jamais dans le texte des dépêches ; text : nom tel qu'il est écrit
+  function createLink(ent, focus, withDot = false, text = engine.nameOf(ent.id)) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'entity-link';
-    btn.title = `Localiser ${ent.name}`;
+    btn.title = `Localiser ${text}`;
     if (withDot) {
       const dot = document.createElement('span');
       dot.className = 'entity-link-dot';
@@ -70,7 +72,7 @@ export function createEntityLinker({ app, camera, engine }) {
       btn.appendChild(dot);
     }
     const label = document.createElement('span');
-    label.textContent = ent.name;
+    label.textContent = text;
     btn.appendChild(label);
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -89,7 +91,7 @@ export function createEntityLinker({ app, camera, engine }) {
     for (let i = 0; i < mentions.length; i++) {
       const m = mentions[i];
       if (m.start > cursor) container.append(text.slice(cursor, m.start));
-      container.append(createLink(m.ent, focus));
+      container.append(createLink(m.ent, focus, false, text.slice(m.start, m.end)));
       cursor = m.end;
     }
     if (cursor < text.length) container.append(text.slice(cursor));

@@ -1,7 +1,7 @@
 /**
  * Rôle : Espions (règle « Effectifs étrangers : estimés ») : coût, envoi, sort à la frontière du pays visé selon la relation, rapport au retour et usage par l'IA.
  * Exports : inspectSpyTarget, sendSpy, spyDeathChance, resolveSpyArrival, reportSpy, exposeSpy, isHiddenSpy, visibleEmissaries, tryAISpy.
- * Dépendances : config/diplomacy.js, config/intel.js, core/format.js, state/diplomacy-store.js, state/intel-store.js, contacts.js, diplomacy.js, emissaries.js, intel.js, det-math.js.
+ * Dépendances : config/diplomacy.js, config/intel.js, core/format.js, french.js, state/diplomacy-store.js, state/intel-store.js, contacts.js, diplomacy.js, emissaries.js, intel.js, det-math.js.
  */
 
 import { TRUCE_WAR_MEMORY } from '../config/diplomacy.js';
@@ -9,7 +9,8 @@ import {
   INTEL_ERROR, REL_SPY_CAUGHT, SPY_AI, SPY_DEATH_CHANCE, SPY_HOSTILE_REL, SPY_MAX, SPY_MIN, SPY_SHARE,
 } from '../config/intel.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
+import { ofName, theName } from '../core/french.js';
 import {
   adjustRelation, areAllied, canAttackEntity, findEmissary, getRelation, getTruce, getWarLedger, isDiplomaticNation,
 } from '../state/diplomacy-store.js';
@@ -41,7 +42,7 @@ export function sendSpy(state, from, target, toast = null) {
   const cost = spyCost(from);
   if (!cost || findEmissary(state.diplomacy, from.id, target.id, 'spy')) return false;
   sendEmissary(state, from, target, 'spy', cost);
-  if (toast && from.isPlayer) toast(`Espion envoyé chez ${target.name} · ${formatTroops(cost)} hommes`, { logOnly: true });
+  if (toast && from.isPlayer) toast(`Espion envoyé vers ${theName(target)}${GAP}${formatTroops(cost)}\u00a0hommes`, { logOnly: true });
   return true;
 }
 
@@ -73,7 +74,7 @@ export function resolveSpyArrival(state, spy, from, target, toast) {
 export function reportSpy(state, spy, from, target, toast) {
   fileReport(state.diplomacy.intel, from.id, target.id, INTEL_ERROR.exact, spy.report.at);
   if (toast && from.isPlayer) {
-    toast(`Votre espion est rentré : ${target.name} comptait ${formatTroops(spy.report.troops)} hommes`, { icon: 'spy', tone: 'success' });
+    toast(`Votre espion est rentré : ${theName(target)} comptait ${formatTroops(spy.report.troops)} hommes`, { icon: 'spy', tone: 'success' });
   }
 }
 
@@ -81,8 +82,8 @@ export function reportSpy(state, spy, from, target, toast) {
 export function exposeSpy(state, spy, from, captor, toast) {
   if (captor.id === spy.toId) adjustRelation(state.diplomacy, from.id, captor.id, REL_SPY_CAUGHT);
   if (!toast) return;
-  if (from.isPlayer) toast(`Votre espion a été démasqué par ${captor.name}`, { icon: 'spy', tone: 'danger' });
-  else if (captor.isPlayer && captor.id === spy.toId) toast(`Un espion de ${from.name} démasqué sur vos terres`, { icon: 'spy', tone: 'warning' });
+  if (from.isPlayer) toast(`Votre espion a été démasqué par ${theName(captor)}`, { icon: 'spy', tone: 'danger' });
+  else if (captor.isPlayer && captor.id === spy.toId) toast(`Un espion ${ofName(from)} démasqué sur vos terres`, { icon: 'spy', tone: 'warning' });
 }
 
 /** Un espion étranger ne se voit pas : le joueur de cet écran n'en apprend l'existence que s'il est démasqué. */

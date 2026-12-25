@@ -1,14 +1,15 @@
 /**
  * Rôle : Émissaires d'alliance et de trêve (et envoi des espions) : propositions, coût de l'escorte prélevée sur les troupes, envoi et repérage sur la carte.
  * Exports : proposeAlliance, proposeTruce, sendEmissary, emissaryEscort, getEmissaryAt.
- * Dépendances : config/diplomacy.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, contacts.js, diplomacy.js, espionage.js, truces.js, det-math.js.
+ * Dépendances : config/diplomacy.js, core/format.js, french.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-fate.js, contingent-path.js, contacts.js, diplomacy.js, espionage.js, truces.js, det-math.js.
  */
 
 import {
   ALLIANCE_RENEW_WINDOW, EMISSARY_ESCORT_MAX, EMISSARY_ESCORT_MIN, EMISSARY_ESCORT_SHARE, TRUCE_COOLDOWN,
 } from '../config/diplomacy.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
+import { toName } from '../core/french.js';
 import { dirKey, getAlliance, hasPendingEmissary, isDiplomaticNation } from '../state/diplomacy-store.js';
 import { isWaterTile } from './contingent-endpoints.js';
 import { findHomeTile } from './contingent-fate.js';
@@ -45,8 +46,8 @@ export function sendEmissary(state, proposer, target, kind = 'alliance', escort 
   const dist = Math.max(1, DMath.hypot(nextPt.x - start.x, nextPt.y - start.y));
 
   dip.emissaries.push({
-    id: dip._nextEmissaryId++, kind, badFaith: false, fromId: proposer.id, toId: target.id, fromName: proposer.name,
-    toName: target.name, troops: escort, returning: false, palette: proposer.palette, x: start.x, y: start.y, targetX: dest.x, targetY: dest.y,
+    id: dip._nextEmissaryId++, kind, badFaith: false, fromId: proposer.id, toId: target.id,
+    troops: escort, returning: false, palette: proposer.palette, x: start.x, y: start.y, targetX: dest.x, targetY: dest.y,
     path, segIdx: 0, dirX: (nextPt.x - start.x) / dist, dirY: (nextPt.y - start.y) / dist,
     sea: isWaterTile(state.map.terrain[tileIndex(state.map, start.x, start.y)]),
     age: 0, phase: 0, replanTimer: REPLAN_EVERY,
@@ -77,7 +78,7 @@ export function proposeAlliance(state, proposer, target, toast) {
   }
   if (existing && target.isHuman) {
     if (!pushHumanOffer(state, proposer, target, 'renewal', toast)) return { ok: false, reason: 'Proposition déjà remise' };
-    if (proposer.isPlayer && toast) toast(`Renouvellement proposé à ${target.name}`, { logOnly: true });
+    if (proposer.isPlayer && toast) toast(`Renouvellement proposé ${toName(target)}`, { logOnly: true });
     return { ok: true, sent: true };
   }
   if (existing) return resolveAllianceProposal(state, proposer, target, toast, true);
@@ -93,7 +94,7 @@ export function proposeAlliance(state, proposer, target, toast) {
 
   const escort = sendEmissary(state, proposer, target);
   if (!escort) return { ok: false, reason: 'Effectif trop faible pour escorter un émissaire' };
-  if (proposer.isPlayer && toast) toast(`Émissaire envoyé à ${target.name} · escorte de ${formatTroops(escort)}`, { logOnly: true });
+  if (proposer.isPlayer && toast) toast(`Émissaire envoyé ${toName(target)}${GAP}escorte\u00a0de\u00a0${formatTroops(escort)}`, { logOnly: true });
   return { ok: true, sent: true };
 }
 
@@ -117,7 +118,7 @@ export function proposeTruce(state, proposer, target, toast) {
   if (!escort) return { ok: false, reason: 'Effectif trop faible pour escorter un émissaire' };
   // Même délai pour tous avant de redemander la paix à cet ennemi (l'IA le pose aussi à l'envoi)
   dip.truceCooldowns.set(dirKey(proposer.id, target.id), state.elapsedSeconds + TRUCE_COOLDOWN);
-  if (proposer.isPlayer && toast) toast(`Émissaire de trêve envoyé à ${target.name} · escorte de ${formatTroops(escort)}`, { logOnly: true });
+  if (proposer.isPlayer && toast) toast(`Émissaire de trêve envoyé ${toName(target)}${GAP}escorte\u00a0de\u00a0${formatTroops(escort)}`, { logOnly: true });
   return { ok: true, sent: true };
 }
 

@@ -1,14 +1,15 @@
 /**
  * Rôle : Écran de fin sobre (titre, résumé, actions, graine copiable), état app.outcomeOpen et fenêtre de statistiques sur données figées, actualisables à la demande. Rouvert depuis le menu en partie.
  * Exports : createOutcomeScreen.
- * Dépendances : src/core/format.js, src/ui/floating-window.js, src/ui/sliding-pill.js, src/ui/outcome-chart.js, src/ui/outcome-summary.js.
+ * Dépendances : src/core/format.js, src/ui/floating-window.js, src/ui/sliding-pill.js, src/ui/outcome-chart.js, src/ui/outcome-summary.js, src/ui/wordmark.js.
  */
 
-import { formatClock } from '../core/format.js';
+import { formatClock, GAP } from '../core/format.js';
 import { createFloatingWindow } from './floating-window.js';
 import { createOutcomeChart } from './outcome-chart.js';
 import { attachSlidingPill } from './sliding-pill.js';
 import { renderOutcomeSummary } from './outcome-summary.js';
+import { createWordmark } from './wordmark.js';
 
 function plural(n, one, many) {
   return `${n} ${n > 1 ? many : one}`;
@@ -29,11 +30,11 @@ function snapshotReport(r) {
 
 // Cause de la fin quand elle ne va pas de soi : abandon, temps écoulé ou seuil atteint par une rivale
 function describeCause(report, isWin) {
-  if (report.endReason === 'rival') return `${report.leaderName} contrôle ${Math.floor(report.leaderPct)}% des terres · `;
-  if (report.endReason === 'surrender') return 'Abandon · ';
-  if (isWin && report.campPct !== null) return `Votre camp l’emporte avec ${Math.floor(report.campPct)}% des terres · `;
+  if (report.endReason === 'rival') return `${report.leaderName.charAt(0).toUpperCase()}${report.leaderName.slice(1)} contrôle ${Math.floor(report.leaderPct)}% des terres${GAP}`;
+  if (report.endReason === 'surrender') return `Abandon${GAP}`;
+  if (isWin && report.campPct !== null) return `Votre camp l’emporte avec ${Math.floor(report.campPct)}% des terres${GAP}`;
   if (report.endReason !== 'time') return '';
-  return isWin ? 'Temps écoulé · ' : `Temps écoulé, ${report.leaderName} en tête · `;
+  return isWin ? `Temps écoulé${GAP}` : `Temps écoulé, ${report.leaderName} en tête${GAP}`;
 }
 
 export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, onReplaySeed, onLobby, onHome, onShown, onContinue }) {
@@ -57,6 +58,7 @@ export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, on
     },
   });
   const panePill = attachSlidingPill(dom.statsTabs[0].parentElement, { itemSelector: '.win-tab', pillClass: 'win-pill' });
+  const verdict = createWordmark(dom.outcomeTitle, { slot: 'outcome', refades: true });
   let currentSeed = '';
   let snapshotAt = 0;
   let watchTimer = 0;
@@ -100,7 +102,7 @@ export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, on
     dom.outcomeTitle.textContent = isWin ? 'Victoire' : 'Défaite';
 
     const elim = report.nationsEliminated.length + report.tribesAnnexed;
-    dom.outcomeSummary.textContent = `${describeCause(report, isWin)}${formatClock(report.elapsed)} · ${report.territoryPct.toFixed(1)}% du territoire · ${plural(elim, 'annexion', 'annexions')}`;
+    dom.outcomeSummary.textContent = `${describeCause(report, isWin)}${formatClock(report.elapsed)}${GAP}${report.territoryPct.toFixed(1)}% du territoire${GAP}${plural(elim, 'annexion', 'annexions')}`;
     currentSeed = report.seed;
     dom.outcomeSeedValue.textContent = currentSeed;
 
@@ -121,6 +123,7 @@ export function createOutcomeScreen({ dom, app, engine, showToast, onNewGame, on
     dom.btnOutcomeLobby.hidden = !engine.isMultiplayer || !engine.canSetPace;
 
     statsWindow.close();
+    verdict.change();
     app.outcomeOpen = true;
     dom.outcomeOverlay.classList.remove('is-hidden');
     onShown();

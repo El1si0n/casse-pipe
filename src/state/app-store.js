@@ -1,6 +1,6 @@
 /**
- * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu, du son, des notes de version vues et de la place tenue dans une partie à plusieurs.
- * Exports : createAppStore, saveMenuSettings, loadPlayerName, savePlayerName, loadSeenVersion, saveSeenVersion, loadSeat, saveSeat, dropSeat, forgetTabSeat, loadAudioSettings, saveAudioSettings.
+ * Rôle : État de session client/UI (configuration de partie, viewport, survol, pointeur, clavier) et mémoire des réglages du menu, du son, des notes de version vues, des polices des titres et de la place tenue dans une partie à plusieurs.
+ * Exports : createAppStore, saveMenuSettings, loadPlayerName, savePlayerName, loadSeenVersion, saveSeenVersion, loadTitleFonts, saveTitleFonts, loadSeat, saveSeat, dropSeat, forgetTabSeat, loadAudioSettings, saveAudioSettings.
  * Dépendances : src/config/constants.js (listes de valeurs admises), match-rules.js, localStorage.
  */
 
@@ -12,6 +12,7 @@ const LEGACY_COLOR_KEY = 'casse-pipe:playerColor';
 const AUDIO_KEY = 'casse-pipe:audio';
 const NAME_KEY = 'casse-pipe:nom';
 const SEEN_KEY = 'casse-pipe:notes-vues';
+const TITLE_FONTS_KEY = 'casse-pipe:polices-titres';
 const SEAT_KEY = 'casse-pipe:place';
 const SEAT_LIFE_MS = 6 * 3600000; // durée maximale d'une partie au relais
 
@@ -59,7 +60,7 @@ export function saveMenuSettings(config) {
   } catch {}
 }
 
-/** Nom montré aux autres joueurs, mémorisé sur cette machine. */
+/** Nom choisi par le joueur, mémorisé sur cette machine ; '' s'il n'en a pas. */
 export function loadPlayerName() {
   return readStorage(NAME_KEY) || '';
 }
@@ -80,6 +81,21 @@ export function loadSeenVersion() {
 export function saveSeenVersion(version) {
   try {
     window.localStorage.setItem(SEEN_KEY, version);
+  } catch {}
+}
+
+/** Dernière police (clé de LABEL_FONTS) de chaque titre du jeu, pour ne pas montrer deux fois de suite la même : { menu, hud, outcome }. */
+export function loadTitleFonts() {
+  try {
+    return JSON.parse(readStorage(TITLE_FONTS_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveTitleFonts(fonts) {
+  try {
+    window.localStorage.setItem(TITLE_FONTS_KEY, JSON.stringify(fonts));
   } catch {}
 }
 
@@ -157,6 +173,7 @@ export function createAppStore(initialSeed) {
       ...loadMenuSettings(),
       seed: initialSeed,
     },
+    playerName: loadPlayerName(), // hors de config, que l'hôte d'un salon peut remplacer
     viewport: {
       width: 1280,
       height: 720,

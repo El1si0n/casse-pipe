@@ -53,11 +53,13 @@ export class AtlasService {
     this.worker = null;
   }
 
-  /** Avance la préparation d'un champ de carte par appel ; à lancer dès l'ouverture d'une partie, avant tout gel. */
+  /** Avance la préparation d'un champ de carte par appel ; à lancer dès l'ouverture d'une partie. */
   prepare(map) {
     if (this.map !== map) this._start(map);
     if (!this.worker || this.sent > FIELDS.length) return;
     const field = FIELDS[this.sent++];
-    this.worker.postMessage(field ? { field, value: map[field] } : { bake: true });
+    // Terrain sans la glace du moment : ces lectures servent toute l'année
+    const value = field === 'terrain' ? map.ground || map.terrain : map[field];
+    this.worker.postMessage(field ? { field, value } : { bake: true });
   }
 }

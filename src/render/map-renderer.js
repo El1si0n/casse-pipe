@@ -1,7 +1,7 @@
 /**
  * Rôle : Orchestrateur Canvas 2D gérant les calques hors écran, transition de brume, spawn organique et rendu principal.
  * Exports : MapRenderer.
- * Dépendances : map/atlas-service.js, terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, fog-of-war.js, old-map.js, hud-canvas.js, rival-flags.js, frontline-pills.js, climate-overlay.js.
+ * Dépendances : map/atlas-service.js, terrain-layers.js, fog-transition.js, pixel-overlays.js, diplomacy-overlay.js, political-marks.js, spawn-reveal.js, season-overlay.js, fog-of-war.js, old-map.js, country-labels.js, label-fonts.js, hud-canvas.js, rival-flags.js, frontline-pills.js, climate-overlay.js.
  */
 
 import { AtlasService } from '../map/atlas-service.js';
@@ -10,12 +10,14 @@ import { FogOfWar } from './fog-of-war.js';
 import { FogTransitionFX } from './fog-transition.js';
 import { OldMap } from './old-map.js';
 import { renderFrontlineReadouts } from './frontline-pills.js';
-import { renderContextReticle, renderLabels, renderSpawnPreview, renderSurveyZone } from './hud-canvas.js';
+import { renderContextReticle, renderSpawnPreview, renderSurveyZone } from './hud-canvas.js';
 import { createUnitTrace, paintTerritoryOverlay, paintUnitOverlay } from './pixel-overlays.js';
 import { RivalFlags } from './rival-flags.js';
 import { SeasonOverlay } from './season-overlay.js';
 import { SpawnRevealFX } from './spawn-reveal.js';
 import { ClimateOverlay } from './climate-overlay.js';
+import { renderLabels } from './country-labels.js';
+import { loadLabelFonts } from './label-fonts.js';
 import { BASE_LAYERS, baseLayerKey, uploadBaseLayer } from './terrain-layers.js';
 import { politicalMarksKey } from './political-marks.js';
 
@@ -54,6 +56,7 @@ export class MapRenderer {
     this.fogTransition = new FogTransitionFX();
     this._politicalKey = '';
     this._politicalCheckAt = 0;
+    loadLabelFonts();
   }
 
   beginMapLoading(sizeKey) {
@@ -153,7 +156,7 @@ export class MapRenderer {
       return;
     }
     if (engine.state !== 'MENU') this.atlas.prepare(this.map);
-    this.seasonOverlay.prepare(this.map, budgetMs);
+    this.seasonOverlay.prepare(this.map, engine.rules.seaIce && this.map.ice, budgetMs);
   }
 
   /** Pastille de front sous le point d'écran (x, y), ou null. */
@@ -230,9 +233,10 @@ export class MapRenderer {
     ctx.scale(camera.zoom, camera.zoom);
     ctx.imageSmoothingEnabled = camera.zoom < 1.8;
 
-    // Neige d'hiver et terres détrempées de la mousson, sous les couleurs des nations
+    // Neige, glaces et terres détrempées de la mousson, sous les couleurs des nations : dès le choix de la capitale,
+    // pour que chacun sache dans quelle saison il s'installe
     const platesLens = engine.viewMode === 'climate' && engine.climateLens === 'plates';
-    if (engine.state === 'PLAYING' && !platesLens) this.seasonOverlay.draw(ctx, this.map, engine);
+    if (!platesLens) this.seasonOverlay.draw(ctx, this.map, engine);
     // Atlas : vents et courants ou mouvement des plaques selon la lecture, sous les couleurs des nations
     this.climateOverlay.draw(ctx, this.map, engine, camera, viewWidth, viewHeight);
     ctx.drawImage(this.territoryCanvas, 0, 0);

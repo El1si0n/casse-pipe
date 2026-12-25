@@ -6,7 +6,7 @@
 
 import {
   areAllied, getActiveBetrayalTruceIds, getAllyIds, getPendingDiplomacyOffers,
-  getPlayerBetrayalMark, getTraitorRemaining, getTruceRemaining,
+  getPlayerBetrayalMark, getTraitorRemaining, getTruceRemaining, openingPeaceLeft,
 } from '../state/diplomacy-store.js';
 import { GameState } from '../state/game-state.js';
 import { hidesStartMap, normalizeRules } from '../state/match-rules.js';
@@ -49,6 +49,7 @@ export class PlayerView {
   get speed() { return this.world.speed; }
   get elapsedSeconds() { return this.world.elapsedSeconds; }
   get season() { return this.world.season; }
+  get openingPeaceLeft() { return openingPeaceLeft(this.world); }
   get attackRatio() { return this.world.attackRatio; }
   set attackRatio(v) { this.world.attackRatio = v; }
   get matchOutcome() { return this.world.matchOutcome; }
@@ -102,6 +103,17 @@ export class PlayerView {
     const y = Math.floor(at.y);
     if (fog.isLive(x, y) && fog.shown[y * fog.width + x] === ent.id) return at;
     return fog.anchors.get(ent.id) || null;
+  }
+
+  /** Nom et titre d'une faction tels que le joueur les connaît : { name, title }. */
+  labelOf(ent) {
+    return (this.fog && !ent.isPlayer && this.fog.names.get(ent.id)) || ent;
+  }
+
+  /** Nom connu d'une faction désignée par son identifiant, disparue ou non. */
+  nameOf(id) {
+    const ent = this.world.getEntity(id);
+    return ent ? this.labelOf(ent).name : '';
   }
 
   getEntity(id) {

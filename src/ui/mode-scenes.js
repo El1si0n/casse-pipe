@@ -1,12 +1,13 @@
 /**
- * Rôle : Les quatre scènes animées des cartes de modes : espion et chiffres flous, front entre deux nations, expédition dans les nuages, deux camps face à face.
+ * Rôle : Scènes animées des cartes de modes : espion et chiffres flous, front entre deux nations, expédition dans les nuages, deux camps face à face.
  * Exports : MODE_SCENES (par identifiant de mode : init(tile), draw(tile, dt)).
- * Dépendances : src/core/noise.js, src/ui/mode-map.js, src/ui/mode-pixels.js. tile : voir src/ui/mode-art.js (inner = image, outer = calque qui dépasse).
+ * Dépendances : src/core/noise.js, src/ui/mode-map.js, src/ui/mode-pixels.js, src/ui/mode-scene-versus.js. tile : voir src/ui/mode-art.js (inner = image, outer = calque qui dépasse, unit = échelle, notée u : distances et vitesses s'y multiplient, les sprites non).
  */
 
 import { clamp01 } from '../core/noise.js';
-import { bakeMap, bakeTints, curvePoint, drawBanner, drawBoat, drawColumn, drawMap, drawPill } from './mode-map.js';
-import { FIRE, IVORY, PALETTES, drawClouds, drawFlag, hash, mix, packColor, textWidth, valueFbm, valueNoise, writeText } from './mode-pixels.js';
+import { bakeMap, bakeTints, curvePoint, drawBanner, drawBoat, drawColumn, drawFire, drawMap, drawPill } from './mode-map.js';
+import { IVORY, PALETTES, drawClouds, drawFlag, hash, mix, packColor, textWidth, valueFbm, valueNoise, writeText } from './mode-pixels.js';
+import { versus } from './mode-scene-versus.js';
 
 const { blue, red, violet, cyan, indigo, amber, coral, rose, tribe } = PALETTES;
 
@@ -41,12 +42,12 @@ function vagueCount(roll) {
 
 const intel = {
   init(tile) {
-    const { width: W, height: H, viewHeight: V } = tile;
-    tile.map = bakeMap(W, H, 21, (x, y) => 0.47 - Math.max(0, (x - W * 0.93) / W) * 9
-      - Math.exp(-(((x - W * 0.62) / 7) ** 2) - (y / 9) ** 2) * 1.1);
+    const { width: W, height: H, viewHeight: V, unit: u } = tile;
+    tile.map = bakeMap(W, H, 21, u, (x, y) => 0.47 - Math.max(0, (x - W * 0.93) / W) * 9
+      - Math.exp(-(((x - W * 0.62) / (7 * u)) ** 2) - (y / (9 * u)) ** 2) * 1.1);
     tile.owners = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) {
-      const wobble = (valueNoise(y / 7, 2, 4) - 0.5) * 15 + (valueNoise(y / 2.5, 5, 9) - 0.5) * 5;
+      const wobble = ((valueNoise(y / (7 * u), 2, 4) - 0.5) * 15 + (valueNoise(y / (2.5 * u), 5, 9) - 0.5) * 5) * u;
       for (let x = 0; x < W; x++) {
         if (tile.map.land[y * W + x]) tile.owners[y * W + x] = x < W * 0.24 + wobble ? 1 : x < W * 0.62 - wobble * 0.8 ? 2 : 3;
       }
@@ -59,14 +60,14 @@ const intel = {
   },
 
   draw(tile, dt) {
-    const { viewHeight: V, inner, time, stops, sparks } = tile;
+    const { viewHeight: V, inner, time, stops, sparks, unit: u } = tile;
     inner.pixels.set(tile.backdrop);
 
     const [from, to, progress] = spyLeg(time);
     const a = stops[from];
     const b = stops[to];
-    const bend = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (to ? -7 : 9)];
-    for (let k = 0.03; k < progress; k += 0.055) inner.set(...curvePoint(a, bend, b, k), IVORY, 0.65);
+    const bend = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (to ? -7 : 9) * u];
+    for (let k = 0.03; k < progress; k += 0.055 / u) inner.set(...curvePoint(a, bend, b, k), IVORY, 0.65);
 
     const at = progress >= 1 ? to : 0;
     if (at && tile.spyAt !== at) {
@@ -90,20 +91,22 @@ const intel = {
   },
 
   drawNeighbour(tile, k, dt) {
-    const { viewHeight: V, inner, time, sparks } = tile;
+    const { viewHeight: V, inner, time, sparks, unit: u } = tile;
     const [cx, cy] = tile.stops[k];
     const { border } = SPY_PALETTES[k + 1];
-    const radius = (tile.rings[k] += dt * 16);
+    const radius = (tile.rings[k] += dt * 16 * u);
     tile.known[k] -= dt;
-    drawFlag(inner, cx + 5, cy + 1, SPY_PALETTES[k + 1], time + k * 0.2);
-    if (radius < 24) {
-      for (let q = 0; q < 110; q++) inner.set(cx + Math.cos(q / 17.5) * radius, cy + Math.sin(q / 17.5) * radius * 0.75, IVORY, 0.8 * (1 - radius / 24));
+    // Le chiffre et le drapeau gardent leur taille en cases : jamais l'un sur l'autre
+    const textTop = Math.floor(V * 0.1);
+    drawFlag(inner, cx + 5, Math.max(cy + 1, textTop + 12), SPY_PALETTES[k + 1], time + k * 0.2);
+    if (radius < 24 * u) {
+      for (let q = 0; q < 110; q++) inner.set(cx + Math.cos(q / 17.5) * radius, cy + Math.sin(q / 17.5) * radius * 0.75, IVORY, 0.8 * (1 - radius / (24 * u)));
     }
     const isKnown = tile.known[k] > 0;
     const text = isKnown ? SPY_TRUTHS[k] : vagueCount(Math.floor(time * 5) + k * 31);
-    writeText(inner, cx - textWidth(SPY_TRUTHS[k]) / 2 + 1, V * 0.17, text, isKnown ? IVORY : border);
+    writeText(inner, cx - textWidth(SPY_TRUTHS[k]) / 2 + 1, textTop, text, isKnown ? IVORY : border);
     if (!isKnown && chance(0.9 * tile.energy, dt)) {
-      sparks.add({ x: cx + spread(20), y: V * 0.05, vy: -7, life: 2.2, glyph: '?', colors: [Math.random() > 0.4 ? border : IVORY] });
+      sparks.add({ x: cx + spread(20 * u), y: V * 0.05, vy: -7, life: 2.2, glyph: '?', colors: [Math.random() > 0.4 ? border : IVORY] });
     }
   },
 };
@@ -112,31 +115,30 @@ const intel = {
 
 const RIVAL_PALETTES = [null, blue, red, tribe];
 const RIVAL_TRIBES = [[0.13, 0.24, 6], [0.33, 0.86, 6], [0.3, 0.1, 4.5], [0.7, 0.12, 5.5], [0.67, 0.92, 5], [0.9, 0.62, 6.5]];
-const FLAMES = [[0, 1], [1, 1], [2, 0.65], [-1, 0.55], [3, 0.4]];
 const GAIN = [96, 214, 128];
 const LOSS = [255, 128, 118];
 
 const rivals = {
   init(tile) {
-    const { width: W, height: H, viewHeight: V } = tile;
-    tile.map = bakeMap(W, H, 58, (x) => 0.4 - Math.max(0, (W * 0.05 - x) / W) * 8 - Math.max(0, (x - W * 0.95) / W) * 8);
+    const { width: W, height: H, viewHeight: V, unit: u } = tile;
+    tile.map = bakeMap(W, H, 58, u, (x) => 0.4 - Math.max(0, (W * 0.05 - x) / W) * 8 - Math.max(0, (x - W * 0.95) / W) * 8);
     tile.owners = new Uint8Array(W * H);
     tile.tints = bakeTints(tile.map, RIVAL_PALETTES, 0.42);
     tile.isTribe = new Uint8Array(W * H);
     tile.front = new Float32Array(H);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        const rough = (valueNoise(x / 3, y / 3, 6) - 0.5) * 3;
-        if (RIVAL_TRIBES.some(([tx, ty, r]) => Math.hypot(x - tx * W, y - ty * V) < r + rough)) tile.isTribe[y * W + x] = 1;
+        const rough = (valueNoise(x / (3 * u), y / (3 * u), 6) - 0.5) * 3 * u;
+        if (RIVAL_TRIBES.some(([tx, ty, r]) => Math.hypot(x - tx * W, y - ty * V) < r * u + rough)) tile.isTribe[y * W + x] = 1;
       }
     }
   },
 
   draw(tile, dt) {
-    const { width: W, height: H, viewHeight: V, inner, time, map, owners, front } = tile;
+    const { width: W, height: H, viewHeight: V, inner, time, map, owners, front, unit: u } = tile;
     const push = Math.sin(time * 0.45);
     for (let y = 0; y < H; y++) {
-      front[y] = W * 0.5 + push * 6 + (valueNoise(y / 8, time * 0.35, 8) - 0.5) * 30 + (valueNoise(y / 3, time * 0.8, 3) - 0.5) * 8;
+      front[y] = W * 0.5 + (push * 6 + (valueNoise(y / (8 * u), time * 0.35, 8) - 0.5) * 30 + (valueNoise(y / (3 * u), time * 0.8, 3) - 0.5) * 8) * u;
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
         owners[i] = !map.land[i] ? 0 : tile.isTribe[i] ? 3 : x < front[y] ? 1 : 2;
@@ -149,13 +151,13 @@ const rivals = {
     const right = [Math.round(W * 0.81), middle];
     for (const [capital, palette, side] of [[left, blue, 1], [right, red, -1]]) {
       for (const k of [0, 1]) {
-        const y = middle + (k ? 9 : -9);
+        const y = middle + Math.round((k ? 9 : -9) * u);
         const target = [front[y] - side * 3, y];
         const phase = k * 0.5 + (side > 0 ? 0 : 0.25);
-        if ((target[0] - capital[0]) * side > 8) drawColumn(inner, [capital[0] + side * 5, capital[1]], target, (time * 0.2 + phase) % 1, palette);
+        if ((target[0] - capital[0]) * side > 8 * u) drawColumn(inner, [capital[0] + side * 5, capital[1]], target, (time * 0.2 + phase) % 1, palette);
       }
     }
-    this.drawFire(tile, dt);
+    drawFire(tile, dt, (i) => owners[i] === 1 && (owners[i + 1] === 2 || owners[i + W] === 2 || owners[i - W] === 2));
     drawFlag(inner, ...left, blue, time);
     drawFlag(inner, ...right, red, time + 0.2);
 
@@ -164,24 +166,6 @@ const rivals = {
     drawPill(inner, clamp(front[middle] + 1, 14, W - 14), middle - 4, text, gain >= 0 ? GAIN : LOSS);
   },
 
-  drawFire(tile, dt) {
-    const { width: W, height: H, inner, time, owners, sparks, energy } = tile;
-    const flicker = Math.floor(time * 6);
-    for (let y = 1; y < H - 1; y++) {
-      for (let x = 1; x < W - 1; x++) {
-        const i = y * W + x;
-        if (owners[i] !== 1 || (owners[i + 1] !== 2 && owners[i + W] !== 2 && owners[i - W] !== 2)) continue;
-        const heat = valueNoise(x / 3, y / 3 + time * 3, flicker) * (0.7 + 0.5 * energy);
-        for (const [dx, k] of FLAMES) {
-          const v = heat * k;
-          if (v > 0.24) inner.set(x + dx, y, v > 0.72 ? FIRE[1] : v > 0.5 ? FIRE[2] : FIRE[3]);
-        }
-        if (chance(0.5 * energy, dt)) {
-          sparks.add({ x, y, vx: spread(34), vy: -24 - Math.random() * 40, gravity: 44, life: 0.7 + Math.random() * 0.8, colors: FIRE, isBig: Math.random() > 0.8 });
-        }
-      }
-    }
-  },
 };
 
 /* Brouillard de guerre : une colonne avance sous les nuages, qui se referment derrière elle */
@@ -193,10 +177,10 @@ const pathOf = (tile, turn) => [
 
 const fog = {
   init(tile) {
-    const { width: W, height: H } = tile;
-    tile.map = bakeMap(W, H, 91, (x, y) => 0.24 - Math.exp(-(((x - W * 0.6 - Math.sin(y / 7) * 4) / 6) ** 2)) * 0.55);
+    const { width: W, height: H, unit: u } = tile;
+    tile.map = bakeMap(W, H, 91, u, (x, y) => 0.24 - Math.exp(-(((x - W * 0.6 - Math.sin(y / (7 * u)) * 4 * u) / (6 * u)) ** 2)) * 0.55);
     tile.seen = new Float32Array(W * H);
-    tile.rough = Float32Array.from({ length: W * H }, (_, i) => (valueNoise((i % W) / 3, Math.floor(i / W) / 3, 2) - 0.5) * 4);
+    tile.rough = Float32Array.from({ length: W * H }, (_, i) => (valueNoise((i % W) / (3 * u), Math.floor(i / W) / (3 * u), 2) - 0.5) * 4 * u);
     const [near] = bakeTints(tile.map, [null]).fills;
     tile.near = near;
     tile.far = Uint32Array.from(tile.map.colors, (color) => packColor(mix(color, [10, 18, 32], 0.4)));
@@ -205,7 +189,7 @@ const fog = {
     for (let k = 60; k >= 0; k--) {
       const place = pathOf(tile, tile.time * 0.24 - k * 0.02);
       tile.trail.unshift(place);
-      this.look(tile, place, 0.1, 12);
+      this.look(tile, place, 0.1, 12 * u);
     }
   },
 
@@ -220,13 +204,13 @@ const fog = {
   },
 
   draw(tile, dt) {
-    const { width: W, height: H, inner, outer, time, seen, trail } = tile;
-    const radius = 12 + 4 * tile.energy;
+    const { width: W, height: H, inner, outer, time, seen, trail, unit: u } = tile;
+    const radius = (12 + 4 * tile.energy) * u;
     const head = pathOf(tile, time * 0.24);
     const [cx, cy] = head;
     if (Math.hypot(cx - trail[0][0], cy - trail[0][1]) > 0.9) {
       trail.unshift(head);
-      trail.length = Math.min(trail.length, 46);
+      trail.length = Math.min(trail.length, Math.round(46 * u));
     }
     this.look(tile, head, dt, radius);
 
@@ -247,16 +231,16 @@ const fog = {
     }
 
     const seenAt = (x, y) => seen[clamp(Math.floor(y), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1)];
-    const awayAt = (x, y) => clamp01((Math.hypot(x - cx, (y - cy) * 1.1) - radius + 2) / 8);
+    const awayAt = (x, y) => clamp01((Math.hypot(x - cx, (y - cy) * 1.1) - radius + 2 * u) / (8 * u));
     drawClouds(inner, { left: -8, top: -8, right: W + 8, bottom: H }, {
-      time, speed: 2.4, scale: 1.2, seed: 5,
+      time, speed: 2.4 * u, scale: 1.2 * u, seed: 5,
       sizeAt: (x, y) => 1.04 * Math.min(awayAt(x, y), 1 - seenAt(x, y) * 1.15),
     });
     // Quelques boules seulement passent le bord du haut, de trois ou quatre pixels
-    drawClouds(outer, { left: 8, top: -1, right: W - 8, bottom: 1 }, {
-      time, speed: 2.4, scale: 0.8, seed: 44, maxY: 1,
+    drawClouds(outer, { left: 8 * u, top: -1, right: W - 8 * u, bottom: 1 }, {
+      time, speed: 2.4 * u, scale: 0.8 * u, seed: 44, maxY: 1,
       sizeAt: (x, y) => {
-        const isOnRim = y > -1.2 && y < 3 && x > 9 && x < W - 9 && valueNoise((x + time * 2.4) / 13, 3, 8) > 0.52;
+        const isOnRim = y > -1.2 && y < 3 && x > 9 * u && x < W - 9 * u && valueNoise((x + time * 2.4 * u) / (13 * u), 3, 8) > 0.52;
         return isOnRim ? 0.56 * awayAt(x, y) * (1 - seenAt(x, y)) : 0;
       },
     });
@@ -274,17 +258,17 @@ const CAMP_PATROLS = [[-2.5, 3.1, blue], [2.5, -3.6, coral]];
 
 const coalition = {
   init(tile) {
-    const { width: W, height: H, viewHeight: V } = tile;
-    tile.strait = (y) => W * 0.5 + Math.sin(y / 7) * 4;
-    tile.map = bakeMap(W, H, 133, (x, y) => 0.36 - Math.exp(-(((x - tile.strait(y)) / 8) ** 2)) * 1.1
+    const { width: W, height: H, viewHeight: V, unit: u } = tile;
+    tile.strait = (y) => W * 0.5 + Math.sin(y / (7 * u)) * 4 * u;
+    tile.map = bakeMap(W, H, 133, u, (x, y) => 0.36 - Math.exp(-(((x - tile.strait(y)) / (8 * u)) ** 2)) * 1.1
       - Math.max(0, (W * 0.04 - x) / W) * 9 - Math.max(0, (x - W * 0.96) / W) * 9);
     tile.capitals = CAMP_CAPITALS.map(([x, y]) => [Math.round(x * W), Math.round(y * V)]);
     tile.owners = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         if (!tile.map.land[y * W + x]) continue;
-        const wx = x + (valueFbm(x / 7, y / 7, 3) - 0.5) * 13;
-        const wy = y + (valueFbm(x / 7, y / 7, 8) - 0.5) * 13;
+        const wx = x + (valueFbm(x / (7 * u), y / (7 * u), 3) - 0.5) * 13 * u;
+        const wy = y + (valueFbm(x / (7 * u), y / (7 * u), 8) - 0.5) * 13 * u;
         const first = x < tile.strait(y) ? 0 : 3;
         let best = Infinity;
         for (let k = first; k < first + 3; k++) {
@@ -299,7 +283,7 @@ const coalition = {
   },
 
   draw(tile) {
-    const { width: W, viewHeight: V, inner, outer, time, capitals, sparks, energy } = tile;
+    const { width: W, viewHeight: V, inner, outer, time, capitals, sparks, energy, unit: u } = tile;
     inner.pixels.set(tile.backdrop);
 
     CAMP_ROADS.forEach(([from, to], k) => {
@@ -319,16 +303,16 @@ const coalition = {
 
     const span = V + 14;
     for (const [offset, speed, palette] of CAMP_PATROLS) {
-      const y = Math.round((((time * speed) % span) + span) % span - 6);
-      drawBoat(inner, Math.round(tile.strait(y) + offset), y, Math.sign(speed), palette);
+      const y = Math.round((((time * speed * u) % span) + span) % span - 6);
+      drawBoat(inner, Math.round(tile.strait(y) + Math.sign(offset) * Math.max(2, Math.abs(offset) * u)), y, Math.sign(speed), palette);
     }
     capitals.forEach(([x, y], k) => drawFlag(inner, x, y, CAMP_PALETTES[k + 1], time + k * 0.13));
 
-    const rise = Math.round(5 * energy);
+    const rise = Math.round(5 * energy * u);
     CAMP_BANNERS.forEach(([x, palette, side], k) => {
-      drawBanner(outer, Math.round(x * W), 3, 6 + rise + (k % 2 ? 0 : 2), palette, time + k * 0.4, side);
+      drawBanner(outer, Math.round(x * W), 3, 5 + rise + (k % 2 ? 0 : 2), palette, time + k * 0.4, side);
     });
   },
 };
 
-export const MODE_SCENES = { intel, rivals, fog, coalition };
+export const MODE_SCENES = { intel, rivals, fog, coalition, versus };

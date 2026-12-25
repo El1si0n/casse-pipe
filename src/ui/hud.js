@@ -1,15 +1,16 @@
 /**
  * Rôle : Synchronisation du HUD en partie, case survolée confiée à l'inspecteur et contrôles de dock.
  * Exports : createHudController.
- * Dépendances : src/config/constants.js, src/config/seasons.js, src/core/format.js, src/game/seasons.js, src/ui/inspector.js, src/ui/screen-mode.js.
+ * Dépendances : src/config/constants.js, src/config/seasons.js, src/core/format.js, src/game/seasons.js, src/ui/inspector.js, src/ui/screen-mode.js, src/ui/wordmark.js.
  */
 
 import { ATTACK_RATIO_MAX, ATTACK_RATIO_MIN, ATTACK_RATIO_STEP, SPEED_STEPS } from '../config/constants.js';
 import { SEASONS } from '../config/seasons.js';
-import { formatClock, formatTroops } from '../core/format.js';
+import { formatClock, formatTroops, GAP } from '../core/format.js';
 import { computeSeasonState } from '../game/seasons.js';
 import { createInspector } from './inspector.js';
 import { isCompactScreen } from './screen-mode.js';
+import { createWordmark } from './wordmark.js';
 
 const SEASON_HINTS = {
   spring: 'Printemps : dégel, les terres froides redeviennent praticables',
@@ -30,6 +31,8 @@ export function createHudController({
   matchLog,
 }) {
   const inspector = createInspector({ dom, app, engine });
+  // Capitales centrées dans la barre, à hauteur des autres textes
+  const brand = createWordmark(dom.brandName, { slot: 'hud', baseline: 0.37 });
   let lastViewMode = '';
   // Largeur fixe du repère de saison : calée sur le nom le plus long
   const widestSeason = SEASONS.reduce((a, s) => (s.name.length > a.length ? s.name : a), '');
@@ -53,8 +56,8 @@ export function createHudController({
     const isCompact = isCompactScreen();
     let text = isCompact ? 'Choisissez votre départ' : 'Choisissez un emplacement de départ';
     if (p) {
-      if (p.founded) text = `${isCompact ? 'En attente' : 'En attente des autres joueurs'} · ${p.ready} / ${p.total}`;
-      text += ` · ${Math.ceil(p.remaining)} s`;
+      if (p.founded) text = `${isCompact ? 'En attente' : 'En attente des autres joueurs'}${GAP}${p.ready} / ${p.total}`;
+      text += `${GAP}${Math.ceil(p.remaining)} s`;
     }
     const label = dom.spawnPrompt.firstElementChild;
     if (label.textContent !== text) label.textContent = text;
@@ -65,7 +68,7 @@ export function createHudController({
     const { shared } = engine;
     let text = '';
     if (shared?.trouble === 'cut') text = 'Connexion perdue, nouvel essai…';
-    else if (shared?.isReplaying) text = `Reprise de la partie · ${Math.floor(shared.replayProgress * 100)} %`;
+    else if (shared?.isReplaying) text = `Reprise de la partie${GAP}${Math.floor(shared.replayProgress * 100)} %`;
     else if (shared?.trouble === 'astray') text = 'Votre partie s’écarte de celle des autres joueurs';
     dom.linkStatus.hidden = text === '';
     if (dom.linkStatus.textContent !== text) dom.linkStatus.textContent = text;
@@ -75,7 +78,9 @@ export function createHudController({
     const inMenu = engine.state === 'MENU';
     dom.menuOverlay.classList.toggle('is-hidden', !inMenu);
     // L'écran de fin efface le HUD comme le menu : il revient avec l'animation du lancement
-    dom.gameHud.classList.toggle('is-hidden', inMenu || app.outcomeOpen);
+    const isHudHidden = inMenu || app.outcomeOpen;
+    if (!isHudHidden && dom.gameHud.classList.contains('is-hidden')) brand.change();
+    dom.gameHud.classList.toggle('is-hidden', isHudHidden);
     // Nuages clairs du brouillard : les textes sans fond prennent un appui sombre
     document.body.classList.toggle('is-clouded', !inMenu && Boolean(engine.fog));
 
@@ -175,6 +180,9 @@ export function createHudController({
       dom.seasonReadout.textContent = season.name;
       dom.seasonReadout.title = engine.rules.severity === 'none' ? 'Saison en cours' : SEASON_HINTS[season.key];
     }
+    const peaceLeft = engine.openingPeaceLeft;
+    dom.peaceReadout.hidden = peaceLeft <= 0;
+    if (peaceLeft > 0) dom.peaceReadout.textContent = `Paix ${formatClock(Math.ceil(peaceLeft))}`;
     dom.seasonReadout.style.setProperty('--season-progress', season.progress.toFixed(3));
     dom.dockTroops.textContent = formatTroops(p.troops);
     dom.dockCap.textContent = `/ ${formatTroops(p.maxTroops)}`;
@@ -184,7 +192,7 @@ export function createHudController({
 
     const ratioPct = Math.round(engine.attackRatio * 100);
     const sendPreview = Math.floor(p.troops * engine.attackRatio);
-    dom.dockRatioText.textContent = `${ratioPct}% · ${formatTroops(sendPreview)}`;
+    dom.dockRatioText.textContent = `${ratioPct}%${GAP}${formatTroops(sendPreview)}`;
 
     const capRatio = p.maxTroops > 0 ? p.troops / p.maxTroops : 0;
     const inSweetSpot = capRatio >= 0.3 && capRatio <= 0.65 && p.troops < p.maxTroops;

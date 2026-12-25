@@ -1,13 +1,14 @@
 /**
  * Rôle : Cycle de vie des colonnes en route, contingents et expéditions (départ, livraison, demi-tour visible, nation disparue, alliance rompue, blocage, rappel).
  * Exports : openColumn, describeColumn, resolveContingentActors, startContingentReturn, trackContingentStall, findHomeTile, toggleContingentCourse, deliverContingent, deliverHome.
- * Dépendances : config/diplomacy.js, config/fog.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, match-report.js, det-math.js.
+ * Dépendances : config/diplomacy.js, config/fog.js, core/format.js, french.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, match-report.js, det-math.js.
  */
 
 import { REINFORCE_EFFICIENCY } from '../config/diplomacy.js';
 import { EXPEDITION_RETURN } from '../config/fog.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
+import { ofName, TheName, theName, toName } from '../core/french.js';
 import { adjustRelation, areAllied, isDiplomaticNation } from '../state/diplomacy-store.js';
 import { findContingentDestination, isWaterTile } from './contingent-endpoints.js';
 import { findContingentPath } from './contingent-path.js';
@@ -22,14 +23,14 @@ function logFor(c, ent, toast, msg) {
 }
 
 /** Met une colonne en route : contingent pour un allié, ou expédition (toId 0, champ scout posé par expeditions.js). */
-export function openColumn(state, { sender, toId, toName, troops, start, dest, path, aim = null }) {
+export function openColumn(state, { sender, toId, troops, start, dest, path, aim = null }) {
   const dip = state.diplomacy;
   const nextPt = path[1] || dest;
   const dist = Math.max(1, DMath.hypot(nextPt.x - start.x, nextPt.y - start.y));
   const startTile = state.map.terrain[Math.floor(start.y) * state.map.width + Math.floor(start.x)];
   const column = {
     id: dip._nextContingentId++, fromId: sender.id, toId,
-    fromName: sender.name, toName, palette: sender.palette, scout: null,
+    palette: sender.palette, scout: null,
     troops, startX: start.x, startY: start.y, x: start.x, y: start.y,
     aim, targetX: dest.x, targetY: dest.y, path, segIdx: 0,
     dirX: (nextPt.x - start.x) / dist, dirY: (nextPt.y - start.y) / dist,
@@ -42,8 +43,8 @@ export function openColumn(state, { sender, toId, toName, troops, start, dest, p
 }
 
 /** Début de phrase d'un message sur cette colonne, participe accordé : « Contingent vers X perdu », « Expédition perdue ». */
-export function describeColumn(c, participle = '') {
-  const where = c.returning ? ' sur le chemin du retour' : c.scout ? '' : ` vers ${c.toName}`;
+export function describeColumn(state, c, participle = '') {
+  const where = c.returning ? ' sur le chemin du retour' : c.scout ? '' : ` vers ${theName(state.getEntity(c.toId))}`;
   return `${c.scout ? 'Expédition' : 'Contingent'}${where}${participle ? ` ${participle}${c.scout ? 'e' : ''}` : ''}`;
 }
 
@@ -124,17 +125,17 @@ export function resolveContingentActors(state, c, toast) {
     // Dernière armée d'un pays disparu : elle poursuit sa route et rejoint l'allié.
     if (!receiverOk) return null;
     c.orphan = true;
-    logFor(c, receiver, toast, `Le contingent de ${c.fromName} poursuit sa route vers vous`);
+    logFor(c, receiver, toast, `Le contingent ${ofName(sender)} poursuit sa route vers vous`);
     return { a: receiver, b: receiver, dest: receiver };
   }
 
   if (!receiverOk) {
-    startContingentReturn(state, c, sender, toast, `${c.toName} a disparu : le contingent fait demi-tour`);
+    startContingentReturn(state, c, sender, toast, `${TheName(receiver)} a disparu : le contingent fait demi-tour`);
     return { a: sender, b: sender, dest: sender };
   }
 
   if (!areAllied(state.diplomacy, c.fromId, c.toId)) {
-    startContingentReturn(state, c, sender, toast, `Alliance rompue avec ${c.toName} : le contingent fait demi-tour`);
+    startContingentReturn(state, c, sender, toast, `Alliance rompue avec ${theName(receiver)} : le contingent fait demi-tour`);
     return { a: sender, b: sender, dest: sender };
   }
 
@@ -198,11 +199,11 @@ export function deliverHome(c, sender, toast) {
     // Malades, installés au loin, vivres et navires perdus : une part des survivants seulement reprend les armes
     const back = Math.floor(c.troops * EXPEDITION_RETURN);
     sender.troops = Math.min(sender.maxTroops, sender.troops + back);
-    logFor(c, sender, toast, `Expédition rentrée · ${formatTroops(back)} hommes reprennent les armes`);
+    logFor(c, sender, toast, `Expédition rentrée${GAP}${formatTroops(back)} hommes reprennent les armes`);
     return;
   }
   sender.troops = Math.min(sender.maxTroops, sender.troops + Math.floor(c.troops));
-  logFor(c, sender, toast, `Contingent rentré · ${formatTroops(c.troops)}`);
+  logFor(c, sender, toast, `Contingent rentré${GAP}${formatTroops(c.troops)}`);
 }
 
 // Livraison à destination : renforts, relations, popup et bilan n'interviennent qu'ici.
@@ -218,7 +219,7 @@ export function deliverContingent(state, c, receiver, toast) {
   garrison.troops += delivered;
   if (senderOk && sender.isPlayer && delivered > 0) {
     recordContingent(state, Math.floor(delivered / REINFORCE_EFFICIENCY));
-    if (toast) toast(`Contingent livré à ${receiver.name} · ${formatTroops(delivered)}`, { logOnly: true });
+    if (toast) toast(`Contingent livré ${toName(receiver)}${GAP}${formatTroops(delivered)}`, { logOnly: true });
   }
   if (delivered >= 40) {
     if (senderOk) {
@@ -227,7 +228,7 @@ export function deliverContingent(state, c, receiver, toast) {
       adjustRelation(dip, sender.id, receiver.id, relGain);
     }
     if (toast && receiver.isPlayer) {
-      toast(`+${formatTroops(delivered)} renforts reçus de ${c.fromName}`, {
+      toast(`+${formatTroops(delivered)} renforts reçus ${ofName(sender)}`, {
         icon: 'troops',
         tone: 'success',
         group: `aid:${c.fromId}`,
@@ -237,6 +238,6 @@ export function deliverContingent(state, c, receiver, toast) {
   const surplus = c.troops - delivered / REINFORCE_EFFICIENCY;
   if (!senderOk || surplus < 20) return false;
   c.troops = surplus;
-  startContingentReturn(state, c, sender, toast, delivered > 0 ? null : `${receiver.name} à effectif plein : le contingent fait demi-tour`);
+  startContingentReturn(state, c, sender, toast, delivered > 0 ? null : `${TheName(receiver)} est à effectif plein : le contingent fait demi-tour`);
   return true;
 }

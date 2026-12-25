@@ -53,15 +53,19 @@ export class NavalGrid {
     this._floodBasins();
   }
 
-  /** Recalcule la grille dans un rectangle de tuiles seulement (gel ou dégel d'une zone), puis les bassins. */
-  refreshArea(minX, minY, maxX, maxY) {
+  /** Recalcule la grille dans quelques rectangles de tuiles seulement (gel ou dégel de zones), puis les bassins une fois. */
+  refreshAreas(areas) {
+    for (const area of areas) this._refreshCells(area);
+    this._floodBasins();
+  }
+
+  _refreshCells({ minX, minY, maxX, maxY }) {
     const cx0 = Math.max(0, Math.floor(minX / CELL_STEP));
     const cy0 = Math.max(0, Math.floor(minY / CELL_STEP));
     const cx1 = Math.min(this.cw - 1, Math.floor(maxX / CELL_STEP));
     const cy1 = Math.min(this.ch - 1, Math.floor(maxY / CELL_STEP));
     this._measureCells(cx0, cy0, cx1, cy1);
     this._linkCells(Math.max(0, cx0 - 1), Math.max(0, cy0 - 1), Math.min(this.cw - 1, cx1 + 1), Math.min(this.ch - 1, cy1 + 1));
-    this._floodBasins();
   }
 
   // Navigabilité, ancrage et coût de chaque cellule d'un rectangle de cellules (bornes incluses)

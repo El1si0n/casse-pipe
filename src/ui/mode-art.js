@@ -1,21 +1,20 @@
 /**
- * Rôle : Carte de mode illustrée : image animée en pixels, encart tramé du texte et son double ivoire. Montée et remplissage sont des transitions CSS, à la fréquence de l'écran.
+ * Rôle : Carte de mode illustrée : image animée en pixels, encart du texte et son double ivoire. Montée et remplissage sont des transitions CSS, à la fréquence de l'écran.
  * Exports : createModeTile.
- * Dépendances : src/core/noise.js, src/ui/mode-pixels.js, src/ui/mode-scenes.js, styles/mode-tiles.css.
+ * Dépendances : src/ui/mode-pixels.js, src/ui/mode-scenes.js, styles/mode-tiles.css.
  */
 
-import { smoothstep } from '../core/noise.js';
-import { IVORY, NIGHT, PixelGrid, Sparks, bayer, hash, valueNoise } from './mode-pixels.js';
+import { PixelGrid, Sparks } from './mode-pixels.js';
 import { MODE_SCENES } from './mode-scenes.js';
 
 // Tailles en pixels d'écran, sauf MARGIN (cases de l'image qui dépassent du bouton)
-const CELL = 2;
-const BLOCK = 4;
-const MARGIN = 14;
-const TITLE_HEIGHT = 32;
+const CELL = 3;
+const MARGIN = 10;
+// Échelle des scènes : leurs distances sont écrites pour des cases de 2 px
+const UNIT = 2 / CELL;
+// Hauteur de l'encart au repos (reprise dans mode-tiles.css)
+const TITLE_HEIGHT = 36;
 const NOTE_GAP = 3;
-// Hauteur du bord tramé, au-dessus de l'encart plein (reprise dans mode-tiles.css)
-const FRINGE = 20;
 // Part de la hauteur où se joue la scène, le reste passe sous l'encart
 const VIEW_SHARE = 0.66;
 // Durée d'une image : carte vive (survolée ou active), carte au repos
@@ -44,21 +43,6 @@ function resizeCanvas(canvas, width, height) {
   canvas.style.height = `${height}px`;
 }
 
-// Encart dessiné une fois par couleur : bord supérieur tramé, un pixel de canvas par bloc
-function drawPanel(canvas, width, height, color) {
-  const cols = Math.ceil(width / BLOCK);
-  const rows = Math.ceil(height / BLOCK);
-  const grid = new PixelGrid(canvas, cols, rows);
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const cover = smoothstep(0, 11, y * 2 + 1 + (valueNoise(x / 3.2, 2, 9) - 0.5) * 6);
-      if (cover > bayer(x, y) * 0.6 + hash(x, y, 21) * 0.4) grid.set(x, y, color);
-    }
-  }
-  grid.flush();
-  resizeCanvas(canvas, cols * BLOCK, rows * BLOCK);
-}
-
 function build(tile) {
   const width = tile.el.clientWidth;
   const height = tile.el.clientHeight;
@@ -66,6 +50,7 @@ function build(tile) {
   // Rien n'est dessiné sous l'encart, qui cache toujours la même hauteur
   const rows = Math.ceil((height - TITLE_HEIGHT) / CELL) + 2;
   tile.builtWidth = width;
+  tile.unit = UNIT;
   tile.width = cols;
   tile.height = rows;
   tile.viewHeight = (height / CELL) * VIEW_SHARE;
@@ -77,11 +62,8 @@ function build(tile) {
   tile.noteHeight = tile.note.offsetHeight + NOTE_GAP;
   tile.edge = (height - TITLE_HEIGHT) / CELL;
   tile.el.style.setProperty('--note-height', `${tile.noteHeight}px`);
-  const panelHeight = FRINGE + TITLE_HEIGHT + tile.noteHeight;
-  drawPanel(tile.nightCanvas, width, panelHeight, NIGHT);
-  drawPanel(tile.ivoryCanvas, width, panelHeight, IVORY);
 
-  tile.sparks = new Sparks();
+  tile.sparks = new Sparks(UNIT);
   tile.scene.init(tile);
   draw(tile, 0);
 }
@@ -92,7 +74,7 @@ const isRaised = (tile) => noHover.matches || tile.el.matches(':hover, :focus-vi
 function draw(tile, dt) {
   tile.outer.clear();
   tile.scene.draw(tile, dt);
-  tile.sparks.step(tile.outer, dt, tile.edge - 4 - (isRaised(tile) ? tile.noteHeight / CELL : 0));
+  tile.sparks.step(tile.outer, dt, tile.edge - 2 - (isRaised(tile) ? tile.noteHeight / CELL : 0));
   tile.inner.flush();
   tile.outer.flush();
 }
@@ -158,22 +140,20 @@ export function createModeTile(mode) {
   const panel = node('span', 'mode-tile-panel');
   const innerCanvas = node('canvas', 'mode-tile-canvas');
   const outerCanvas = node('canvas', 'mode-tile-canvas is-outer');
-  const nightCanvas = node('canvas', 'mode-tile-canvas');
-  const ivoryCanvas = node('canvas', 'mode-tile-canvas');
   const text = buildText(mode);
 
   // Volet ivoire : le même encart en clair, découvert de gauche à droite sans que son texte bouge
   const fill = node('span', 'mode-tile-fill');
   const fillInner = node('span', 'mode-tile-fill-inner');
   fill.setAttribute('aria-hidden', 'true');
-  fillInner.append(ivoryCanvas, buildText(mode));
+  fillInner.append(buildText(mode));
   fill.append(fillInner);
-  panel.append(nightCanvas, text, fill);
+  panel.append(text, fill);
   clip.append(innerCanvas, panel);
   el.append(clip, outerCanvas);
 
   const tile = {
-    el, note: text.lastElementChild, innerCanvas, outerCanvas, nightCanvas, ivoryCanvas, scene: MODE_SCENES[mode.id] ?? EMPTY_SCENE,
+    el, note: text.lastElementChild, innerCanvas, outerCanvas, scene: MODE_SCENES[mode.id] ?? EMPTY_SCENE,
     builtWidth: 0, isActive: false, isHovered: false, energy: 0.25, time: 2.2, drawnAt: 0,
   };
   tiles.set(el, tile);

@@ -8,7 +8,7 @@ import {
   BEACHHEAD_FULL_ENEMY, BEACHHEAD_FULL_FREE, BEACHHEAD_LIMIT, DX4, DY4,
   LANDING_COST_MULT, LANDING_LOSS_ENEMY, LANDING_LOSS_FREE,
 } from '../config/constants.js';
-import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { getTerrainMeta, isIceSheet, isPassableTerrain } from '../config/terrain.js';
 import { BitGrid } from '../core/bit-grid.js';
 import * as DMath from '../core/det-math.js';
 import { MinHeap } from '../core/min-heap.js';
@@ -50,8 +50,8 @@ export function landShip(state, ship, attacker, toast) {
     onHostileAction(state, attacker, defender, 'declare', toast);
   }
   // Débarquement au bord de la banquise : les troupes gagnent la terre par la glace
-  const overIce = terrain[landIdx] === TERRAIN.SEA_ICE;
-  const offLimits = (tid) => !isPassableTerrain(tid) || (curOwnerId === 0 && tid === TERRAIN.SEA_ICE && !overIce);
+  const iceReach = curOwnerId === 0 && isIceSheet(terrain[landIdx]) ? 1 : 0;
+  const offLimits = (tid) => !isPassableTerrain(tid) || (curOwnerId === 0 && isIceSheet(tid) && iceReach === 0);
   const visited = new Set([landIdx]);
   const bfsQueue = [landIdx];
   const claimedTiles = [];
@@ -116,7 +116,7 @@ export function landShip(state, ship, attacker, toast) {
   if (attacker.isPlayer) recordLanding(state, ship.troops, claimedTiles.length, defender);
 
   if (claimedTiles.length === 0) {
-    if (attacker.isPlayer && toast) toast('Débarquement repoussé sur la côte', { icon: 'ship', tone: 'danger' });
+    if (attacker.isPlayer && toast) toast('Débarquement repoussé sur la côte', { icon: 'ship', tone: 'danger', important: true });
     state.territoryDirty = true;
     return true;
   }
@@ -153,7 +153,7 @@ export function landShip(state, ship, attacker, toast) {
         heap.push({
           idx: nIdx,
           depth: 0,
-          score: scoreFrontierTile(state, nx, ny, nTid, attacker.id, curOwnerId, 0, ship.landX, ship.landY),
+          score: scoreFrontierTile(state, nx, ny, nTid, attacker.id, curOwnerId, 0, ship.landX, ship.landY, iceReach),
         });
       }
     }
@@ -188,7 +188,7 @@ export function landShip(state, ship, attacker, toast) {
         id: state._nextWaveId++,
         targetOwnerId: curOwnerId,
         onlyComp: curOwnerId === 0 ? landComp : 0,
-        overIce: curOwnerId === 0 && overIce,
+        iceReach,
         focusX: ship.landX,
         focusY: ship.landY,
         remainingTroops: remaining,

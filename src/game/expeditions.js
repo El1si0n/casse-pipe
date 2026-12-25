@@ -7,7 +7,7 @@
 import { EXPEDITION_COST, EXPEDITION_MAX, EXPEDITION_RANGE, EXPEDITION_REACH, EXPEDITIONS, SIGHT_RANGE, SURVEY_SECONDS, UNIT_SIGHT } from '../config/fog.js';
 import { TERRAIN } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
 import { openColumn } from './contingent-fate.js';
 import { findContingentOrigin, findContingentPath } from './contingent-path.js';
 
@@ -103,10 +103,10 @@ export function sendExpedition(state, nation, sizeId, x, y, toast = null) {
   const start = findContingentOrigin(state, nation, nation, goal.x, goal.y);
   const path = findContingentPath(state, nation, nation, start.x, start.y, goal.x, goal.y);
   nation.troops -= check.cost;
-  const column = openColumn(state, { sender: nation, toId: 0, toName: '', troops: check.cost, start, dest: goal, path });
+  const column = openColumn(state, { sender: nation, toId: 0, troops: check.cost, start, dest: goal, path });
   // foes : pays qui l'ont déjà attaquée
   column.scout = { costMult: EXPEDITION_COST[state.rules.expeditions], surveyLeft: 0, goal, foes: new Set() };
-  if (toast && nation.isPlayer) toast(`${size.label} en route · ${formatTroops(check.cost)} hommes`, { logOnly: true });
+  if (toast && nation.isPlayer) toast(`${size.label} en route${GAP}${formatTroops(check.cost)}\u00a0hommes`, { logOnly: true });
   return { ok: true };
 }
 

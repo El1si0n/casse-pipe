@@ -1,8 +1,13 @@
 /**
- * Rôle : Fonctions pures de formatage (effectifs, chrono) et d'empaquetage couleur RGBA.
- * Exports : formatTroops, formatEstimate, formatClock, clampByte, packRGBA.
+ * Rôle : Fonctions pures de formatage (effectifs, chrono), écart entre deux infos d'une ligne et d'empaquetage couleur RGBA.
+ * Exports : GAP, formatTroops, formatEstimate, formatClock, formatDelay, clampByte, packRGBA.
  * Dépendances : aucune.
  */
+
+// Entre deux infos d'une même ligne : un espace large, jamais un signe (point médian, barre). Contrairement à plusieurs espaces,
+// le navigateur ne le réduit pas ; même écart que dans l'inspecteur. Une info courte
+// qui le suit s'écrit avec des espaces insécables (\u00a0), pour ne pas se couper en bout de ligne
+export const GAP = '\u2003';
 
 export function formatTroops(n) {
   if (n >= 1000000) return `${(n / 1000000).toFixed(2)}M`;
@@ -26,6 +31,12 @@ export function formatClock(totalSeconds) {
   const mins = String(Math.floor(s / 60)).padStart(2, '0');
   const secs = String(s % 60).padStart(2, '0');
   return `${mins}:${secs}`;
+}
+
+/** Temps restant, au plus court : « 45s », puis « 04:12 » à partir de 100 secondes. */
+export function formatDelay(seconds) {
+  const s = Math.ceil(seconds);
+  return s < 100 ? `${s}s` : formatClock(s);
 }
 
 export function clampByte(n) {

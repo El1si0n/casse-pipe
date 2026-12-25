@@ -287,6 +287,33 @@ button.lobby-camp:hover {
   border: 1px dashed rgba(255, 255, 255, 0.2);
 }
 
+/* Réglages changés par l'hôte : la liste défile seule, le pied reste sous les yeux */
+.lobby-window .lobby-players-title[hidden],
+.lobby-rules[hidden] {
+  display: none;
+}
+
+.lobby-rules {
+  max-height: 168px;
+  overflow-y: auto;
+  list-style: none;
+  padding-top: 6px;
+}
+
+.lobby-rule {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.lobby-rule-label {
+  color: var(--text-secondary);
+}
+
 /* Pied : message éventuel, puis sortie du salon */
 .lobby-foot {
   display: flex;

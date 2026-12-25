@@ -1,7 +1,7 @@
 /**
  * Rôle : Décisions diplomatiques de l'IA (dissuasion alliée, défense mutuelle, renforts, alliances et trêves par émissaire, trahisons).
  * Exports : computeAlliedDeterrence, getDiplomacyThresholdShift, tryAIAllyDefense, tryAITruceRequest, runAIDiplomacy.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, contacts.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, intel.js, orders.js, ships.js, det-math.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, contacts.js, diplomacy.js, truces.js, emissaries.js, diplomacy-aid.js, intel.js, orders.js, ships.js, det-math.js, core/french.js.
  */
 
 import {
@@ -12,6 +12,7 @@ import {
   TRUCE_TEMPERS,
 } from '../config/diplomacy.js';
 import * as DMath from '../core/det-math.js';
+import { TheName, theName } from '../core/french.js';
 import {
   areAllied,
   canAttackEntity,
@@ -137,9 +138,9 @@ export function tryAIAllyDefense(state, nation, scan, toast) {
     if (res.ok && toast && (bestDef.isPlayer || bestAgg.isPlayer)) {
       toast(
         bestDef.isPlayer
-          ? `${nation.name} contre-attaque ${bestAgg.name} pour vous défendre`
-          : `${nation.name} défend son allié ${bestDef.name}`,
-        { icon: 'shield', tone: bestDef.isPlayer ? 'success' : 'warning' }
+          ? `${TheName(nation)} contre-attaque ${theName(bestAgg)} pour vous défendre`
+          : `${TheName(nation)} défend son allié ${theName(bestDef)}`,
+        { icon: 'shield', tone: bestDef.isPlayer ? 'success' : 'warning', important: !bestDef.isPlayer }
       );
     }
     return res.ok;
@@ -157,9 +158,9 @@ export function tryAIAllyDefense(state, nation, scan, toast) {
   if (res.ok && toast && (bestDef.isPlayer || bestAgg.isPlayer)) {
     toast(
       bestDef.isPlayer
-        ? `${nation.name} envoie un navire contre ${bestAgg.name}`
-        : `${nation.name} défend son allié ${bestDef.name} par mer`,
-      { icon: 'ship', tone: bestDef.isPlayer ? 'success' : 'warning' }
+        ? `${TheName(nation)} envoie un navire contre ${theName(bestAgg)}`
+        : `${TheName(nation)} défend par mer son allié ${theName(bestDef)}`,
+      { icon: 'ship', tone: bestDef.isPlayer ? 'success' : 'warning', important: !bestDef.isPlayer }
     );
   }
   return res.ok;
@@ -239,7 +240,7 @@ export function runAIDiplomacy(state, nation, scan, toast) {
     tryAIReinforceAlly(state, nation, toast);
     return;
   }
-  if (!state.rules.alliances || countAliveNations(state) <= 2) return;
+  if (state.rules.alliesMax === 0 || countAliveNations(state) <= 2) return;
   const dip = state.diplomacy;
 
   if (tryAIReinforceAlly(state, nation, toast)) return;

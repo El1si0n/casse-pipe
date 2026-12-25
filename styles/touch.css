@@ -27,7 +27,8 @@ input {
 
   /* Safari agrandit la page quand un champ fait moins de 16 px */
   .seed-chip-input,
-  .lobby-input {
+  .lobby-input,
+  .mode-input {
     font-size: 16px;
   }
 
@@ -243,5 +244,12 @@ input {
   .match-log-line {
     font-size: 11px;
     line-height: 15px;
+  }
+
+  /* Point d'un réglage modifié : petit à l'œil, large au doigt */
+  .rule-reset::after {
+    content: '';
+    position: absolute;
+    inset: -14px 0 -14px -6px;
   }
 }

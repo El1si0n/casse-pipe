@@ -6,6 +6,44 @@
 
 export const PATCH_NOTES = Object.freeze([
   {
+    version: '0.16.0',
+    isMajor: true,
+    date: '25 déc. 2026',
+    sections: [
+      {
+        title: 'Pays et noms',
+        items: [
+          'Le titre d\'un pays suit sa taille, de la Seigneurie à l\'Empire, et chaque culture a son écriture sur la carte.',
+          'Le lieu de la capitale décide de la culture d\'un pays : montagnards, marins, gens du désert…',
+          'Les tribus ont un caractère et grandissent par poussées, sans taille maximale.',
+        ],
+      },
+      {
+        title: 'Monde',
+        items: [
+          'Continents, Pangée, Archipel et Fjords redessinés, avec sept silhouettes chacun.',
+          'En hiver, la glace avance depuis les côtes et prend aussi les lacs, les fleuves et les rivières.',
+          'Climat et fertilité revus : la pluie nourrit les plaines, déserts et glaciers coûtent plus cher.',
+        ],
+      },
+      {
+        title: 'Partie',
+        items: [
+          'Nouveau mode Seul contre tous : les joueurs face à toutes les nations liguées.',
+          'Nouveaux réglages : taille des pays à la fondation, paix d\'ouverture, trêves plus longues, trahison impossible.',
+          'Un point signale chaque réglage modifié, et un réglage sans effet dit pourquoi.',
+        ],
+      },
+      {
+        title: 'Interface',
+        items: [
+          'Chaque vue répond à une question : la force en Paysage, les relations en Politique, le terrain en Géographie.',
+          'À plusieurs, les invités voient les réglages que l\'hôte a changés.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.10.95',
     isMajor: true,
     date: '24 déc. 2026',

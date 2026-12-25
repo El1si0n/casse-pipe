@@ -7,6 +7,10 @@
 import * as DMath from '../core/det-math.js';
 import { clamp01, fbm, ridgedFbm, smoothstep } from '../core/noise.js';
 
+// Marge océanique des bords : fondu de fromX à toX (part de la largeur) et de fromY à toY (part de la hauteur), que le bruit fait
+// onduler (sway) d'au plus limit ; from ne descend jamais sous le bord sans terre (0.016 et 0.02) plus limit, sinon la côte serait coupée droit
+const EDGE_MARGIN = { sway: 0.54, limit: 0.03, fromX: 0.046, toX: 0.13, fromY: 0.05, toY: 0.145 };
+
 const COAST_PROFILES = {
   continents: {
     coarseGain: 1.24,
@@ -71,13 +75,14 @@ const GRID_MAX = 1.25;
 const GRID_N = 16;
 const GRID_INV = GRID_N / (GRID_MAX - GRID_MIN);
 
-function buildSpatialGrid(items) {
+// Cases rangées dans le repère de la carte ; les primitives sont dans le repère vrai (x de 0 à aspect)
+function buildSpatialGrid(items, aspect) {
   const cells = new Array(GRID_N * GRID_N);
   for (let i = 0; i < cells.length; i++) cells[i] = [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    const gx0 = Math.max(0, Math.min(GRID_N - 1, Math.floor((it.minX - GRID_MIN) * GRID_INV)));
-    const gx1 = Math.max(0, Math.min(GRID_N - 1, Math.floor((it.maxX - GRID_MIN) * GRID_INV)));
+    const gx0 = Math.max(0, Math.min(GRID_N - 1, Math.floor((it.minX / aspect - GRID_MIN) * GRID_INV)));
+    const gx1 = Math.max(0, Math.min(GRID_N - 1, Math.floor((it.maxX / aspect - GRID_MIN) * GRID_INV)));
     const gy0 = Math.max(0, Math.min(GRID_N - 1, Math.floor((it.minY - GRID_MIN) * GRID_INV)));
     const gy1 = Math.max(0, Math.min(GRID_N - 1, Math.floor((it.maxY - GRID_MIN) * GRID_INV)));
     for (let gy = gy0; gy <= gy1; gy++) {
@@ -144,11 +149,12 @@ function edgeMaskAt(detailNoise, nx, ny, wx, wy) {
   const edgeY = ny < 1 - ny ? ny : 1 - ny;
   if (edgeX <= 0.016 || edgeY <= 0.02) return 0;
   if (edgeX > 0.27 && edgeY > 0.28) return 1;
-  const rawJx = wx * 1.15 + detailNoise(nx * 9.5 + 3.7, ny * 9.5 - 2.1) * 0.024;
-  const rawJy = wy * 1.15 + detailNoise(nx * 9.5 - 5.3, ny * 9.5 + 6.4) * 0.024;
-  const jx = rawJx < -0.056 ? -0.056 : rawJx > 0.056 ? 0.056 : rawJx;
-  const jy = rawJy < -0.056 ? -0.056 : rawJy > 0.056 ? 0.056 : rawJy;
-  return smoothstep(0.076, 0.22, edgeY + jy) * smoothstep(0.072, 0.21, edgeX + jx);
+  const { sway, limit, fromX, toX, fromY, toY } = EDGE_MARGIN;
+  const rawJx = (wx * 1.15 + detailNoise(nx * 9.5 + 3.7, ny * 9.5 - 2.1) * 0.024) * sway;
+  const rawJy = (wy * 1.15 + detailNoise(nx * 9.5 - 5.3, ny * 9.5 + 6.4) * 0.024) * sway;
+  const jx = rawJx < -limit ? -limit : rawJx > limit ? limit : rawJx;
+  const jy = rawJy < -limit ? -limit : rawJy > limit ? limit : rawJy;
+  return smoothstep(fromY, toY, edgeY + jy) * smoothstep(fromX, toX, edgeX + jx);
 }
 
 // Déformation multi-échelle du point (inX, inY), rangée dans out : sculpte péninsules, baies et caps
@@ -169,14 +175,15 @@ function warpPoint(out, profile, noises, aspect, inX, inY, wx, wy) {
 
 // Repérage de la haute mer : la déformation fine déplace un point d'au plus `reach`, donc au-delà de l'ellipse
 // de chaque lobe élargie d'autant, aucune terre n'est possible
-function createOpenSeaTest(lobes, profile) {
+function createOpenSeaTest(lobes, aspect, profile) {
   // Bruit compris entre -1 et 1, marge de sécurité de 10 %
   const reach = (profile.mesoAmp + profile.fineAmp) * 1.1;
-  const limits = lobes.map((l) => DMath.sq(Math.sqrt(1.35) + reach * Math.SQRT2 * Math.max(l.invRx, l.invRy)));
+  const reachX = reach * aspect;
+  const limits = lobes.map((l) => DMath.sq(Math.sqrt(1.35) + reachX * Math.SQRT2 * Math.max(l.invRx, l.invRy)));
   return (px, py) => {
     for (let i = 0; i < lobes.length; i++) {
       const l = lobes[i];
-      if (px < l.minX - reach || px > l.maxX + reach || py < l.minY - reach || py > l.maxY + reach) continue;
+      if (px < l.minX - reachX || px > l.maxX + reachX || py < l.minY - reach || py > l.maxY + reach) continue;
       const dx = px - l.x;
       const dy = py - l.y;
       const rx = (dx * l.cosA + dy * l.sinA) * l.invRx;
@@ -240,10 +247,10 @@ export function synthesizeBaseLand({
   const baseLandArr = new Float32Array(size);
   const pnxArr = new Float32Array(size);
   const pnyArr = new Float32Array(size);
-  const lobeGrid = lobes.length > 10 ? buildSpatialGrid(lobes) : null;
-  const bayGrid = bays.length > 10 ? buildSpatialGrid(bays) : null;
+  const lobeGrid = lobes.length > 10 ? buildSpatialGrid(lobes, aspect) : null;
+  const bayGrid = bays.length > 10 ? buildSpatialGrid(bays, aspect) : null;
   const bayLen = bays.length;
-  const isOpenSea = createOpenSeaTest(lobes, profile);
+  const isOpenSea = createOpenSeaTest(lobes, aspect, profile);
   const point = { x: 0, y: 0 };
 
   const ridgeOx = archetype === 'fjords' ? 6.4 : 3.1;
@@ -263,7 +270,7 @@ export function synthesizeBaseLand({
       const wx = sampleHalf(halfWarpX, x, y);
       const wy = sampleHalf(halfWarpY, x, y);
 
-      if (isOpenSea(inX + wx * profile.coarseGain, inY + wy * profile.coarseGain)) {
+      if (isOpenSea((inX + wx * profile.coarseGain) * aspect, inY + wy * profile.coarseGain)) {
         pnxArr[idx] = NaN;
         continue;
       }
@@ -283,7 +290,7 @@ export function synthesizeBaseLand({
       pnyArr[idx] = pny;
 
       const plateLobes = lobeGrid ? getGridCell(lobeGrid, lobes, pnx, pny) : lobes;
-      const plate = plateLobes.length > 0 ? evalLobes(plateLobes, pnx, pny) : 0;
+      const plate = plateLobes.length > 0 ? evalLobes(plateLobes, pnx * aspect, pny) : 0;
       if (plate <= 0.0005) {
         baseLandArr[idx] = 0;
         continue;
@@ -298,7 +305,7 @@ export function synthesizeBaseLand({
         const tx = pnx + wallX;
         const ty = pny + wallY;
         const cellBays = bayGrid ? getGridCell(bayGrid, bays, tx, ty) : bays;
-        if (cellBays.length > 0) carve = evalTrenches(cellBays, tx, ty);
+        if (cellBays.length > 0) carve = evalTrenches(cellBays, tx * aspect, ty);
       }
 
       const sx = pnx * aspect;

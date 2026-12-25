@@ -1,6 +1,6 @@
 /**
- * Rôle : Dimensions de carte, libellés des archétypes, ratios cibles terre/mer et effets des paramètres du monde (part des terres, climat, sols).
- * Exports : MAP_PRESETS, ARCHETYPE_LABELS, LAND_SHARES, CLIMATE_SHIFTS, SOIL_YIELDS, getTargetLandRatio.
+ * Rôle : Dimensions de carte, libellés des archétypes, effets des paramètres du monde (part des terres, climat, sols).
+ * Exports : MAP_PRESETS, ARCHETYPE_LABELS, LAND_SHARES, CLIMATE_SHIFTS, SOIL_YIELDS.
  * Dépendances : aucune.
  */
 
@@ -18,8 +18,8 @@ export const ARCHETYPE_LABELS = {
   fjords: 'Fjords',
 };
 
-// Paramètre « Part des terres » : spread élargit les lobes continentaux ; emerged est la part des terres naturelles
-// qui reste hors de l'eau quand la mer monte (côtes basses noyées, îles et détroits)
+// Paramètre « Part des terres » : spread agrandit la part de terres prévue par la silhouette tirée ;
+// emerged est la part des terres naturelles qui reste hors de l'eau quand la mer monte (côtes basses noyées, îles et détroits)
 export const LAND_SHARES = {
   ocean: { spread: 1, emerged: 0.62 },
   normal: { spread: 1, emerged: 1 },
@@ -40,10 +40,3 @@ export const CLIMATE_SHIFTS = {
 
 // Paramètre « Fertilité des sols » : multiplicateur de la fertilité de chaque tuile, plafonnée à 1
 export const SOIL_YIELDS = { poor: 0.4, normal: 1, rich: 1.7 };
-
-export function getTargetLandRatio(archetype) {
-  if (archetype === 'archipelago') return 0.25;
-  if (archetype === 'fjords') return 0.32;
-  if (archetype === 'pangea') return 0.41;
-  return 0.34;
-}

@@ -1,7 +1,7 @@
 /**
  * Rôle : Envoi des contingents alliés ; suivi de route A* pondérée et transit (terre/mer, usure des biomes, attrition diplomatique, tempêtes et naufrages) des contingents et des expéditions.
  * Exports : countActiveContingents, getContingentAt, inspectReinforceTarget, sendContingent, updateContingents.
- * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, expeditions.js, sea-hazards.js, seasons.js, ships.js, det-math.js.
+ * Dépendances : config/diplomacy.js, config/terrain.js, core/format.js, french.js, state/diplomacy-store.js, contingent-endpoints.js, contingent-path.js, contingent-fate.js, expeditions.js, sea-hazards.js, seasons.js, ships.js, det-math.js.
  */
 
 import {
@@ -10,7 +10,8 @@ import {
 } from '../config/diplomacy.js';
 import { getMarchFactor, getTerrainMeta } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
+import { theName, toName } from '../core/french.js';
 import { adjustRelation, areAllied, dirKey, isDiplomaticNation } from '../state/diplomacy-store.js';
 import {
   classifyTileHostility,
@@ -38,8 +39,8 @@ function applyContingentPeril(state, c, sender, receiver, peril, toast) {
   c.troops -= lost;
   const gone = peril === 'wreck' || c.troops < 20;
   if (toast && (sender.isPlayer || receiver.isPlayer)) {
-    if (gone) toast(`${describeColumn(c, 'perdu')} en mer`, { icon: 'ship', tone: 'danger' });
-    else toast(`${describeColumn(c)} : une tempête emporte ${formatTroops(lost)} hommes`, { logOnly: true });
+    if (gone) toast(`${describeColumn(state, c, 'perdu')} en mer`, { icon: 'ship', tone: 'danger', important: true });
+    else toast(`${describeColumn(state, c)} : une tempête emporte ${formatTroops(lost)} hommes`, { logOnly: true });
   }
   return gone;
 }
@@ -115,7 +116,7 @@ export function sendContingent(state, sender, target, ratio, toast = null, aim =
   const check = inspectReinforceTarget(state, sender, target, ratio, aim);
   if (!check.ok) {
     if (sender && sender.isPlayer && toast && check.shortReason) {
-      toast(`Contingent impossible · ${check.shortReason}`, { tone: 'warning', feedback: true });
+      toast(`Contingent impossible${GAP}${check.shortReason}`, { tone: 'warning', feedback: true });
     }
     return check;
   }
@@ -129,11 +130,11 @@ export function sendContingent(state, sender, target, ratio, toast = null, aim =
   const start = findContingentOrigin(state, sender, target, roughDest.x, roughDest.y);
   const dest = findContingentDestination(state, target, start.x, start.y, aim);
   const path = findContingentPath(state, sender, target, start.x, start.y, dest.x, dest.y);
-  openColumn(state, { sender, toId: target.id, toName: target.name, troops: budget, start, dest, path, aim });
+  openColumn(state, { sender, toId: target.id, troops: budget, start, dest, path, aim });
 
   // Seul l'envoyeur est informé au départ : popup, relations et bilan n'arrivent qu'à la livraison.
   if (toast && sender.isPlayer) {
-    toast(`Contingent envoyé à ${target.name} · ${formatTroops(budget)}`, { logOnly: true });
+    toast(`Contingent envoyé ${toName(target)}${GAP}${formatTroops(budget)}`, { logOnly: true });
   }
   return { ok: true, budget };
 }
@@ -171,7 +172,7 @@ function crossLand(state, c, sender, receiver, stepDt, toast) {
     if (c.scout && !c.scout.foes.has(tileOwnerId)) {
       c.scout.foes.add(tileOwnerId);
       if (isWatched) {
-        toast(`${describeColumn(c, 'attaqué')} par ${state.getEntity(tileOwnerId).name}`, {
+        toast(`${describeColumn(state, c, 'attaqué')} par ${theName(state.getEntity(tileOwnerId))}`, {
           icon: 'troops',
           tone: 'warning',
           focus: { entityId: tileOwnerId, x: c.x, y: c.y },
@@ -180,12 +181,12 @@ function crossLand(state, c, sender, receiver, stepDt, toast) {
       }
     }
     if (c.troops < 20) {
-      if (isWatched) toast(`${describeColumn(c, 'décimé')} en zone hostile`, { icon: 'troops', tone: 'danger' });
+      if (isWatched) toast(`${describeColumn(state, c, 'décimé')} en zone hostile`, { icon: 'troops', tone: 'danger', important: true });
       return 0;
     }
   }
   if (wear > 0 && c.troops < 20) {
-    if (isWatched) toast(`${describeColumn(c, 'épuisé')} par le terrain`, { icon: 'troops', tone: 'danger' });
+    if (isWatched) toast(`${describeColumn(state, c, 'épuisé')} par le terrain`, { icon: 'troops', tone: 'danger', important: true });
     return 0;
   }
   return speed;
@@ -242,7 +243,7 @@ export function updateContingents(state, stepDt, toast = null) {
 
     const stall = trackContingentStall(c, stepDt);
     if (stall === 'return' && !c.orphan) {
-      startContingentReturn(state, c, sender, toast, `${describeColumn(c, 'bloqué')} : demi-tour`);
+      startContingentReturn(state, c, sender, toast, `${describeColumn(state, c, 'bloqué')} : demi-tour`);
       continue;
     }
     if (stall !== 'ok') {

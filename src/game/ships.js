@@ -1,14 +1,15 @@
 /**
  * Rôle : Inspection côtière, lancement des navires (vitesse selon charge) et transit maritime (aller et retour, vitesse selon les fonds, tempêtes et naufrages).
  * Exports : computeShipSpeed, countActiveShips, canLaunchShip, getShipAt, inspectNavalTarget, launchNavalInvasion, updateShips.
- * Dépendances : constants.js, seasons.js, terrain.js, core/format.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js, det-math.js.
+ * Dépendances : constants.js, seasons.js, terrain.js, core/format.js, french.js, diplomacy-store.js, naval-arrival.js, sea-hazards.js, det-math.js.
  */
 
 import { MIN_NAVAL_TROOPS, SHIP_SPEED } from '../config/constants.js';
 import { SEA_ICE } from '../config/seasons.js';
 import { isPassableTerrain } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
-import { formatTroops } from '../core/format.js';
+import { formatTroops, GAP } from '../core/format.js';
+import { ofName, TheName, theName } from '../core/french.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { completeShipReturn, resolveShipArrival } from './naval-arrival.js';
 import { estimateRouteRisk, rollSeaPeril, seaSpeedAt, stormLossShare } from './sea-hazards.js';
@@ -27,9 +28,9 @@ export function countActiveShips(state, entityId) {
   return count;
 }
 
-// Débarquements permis par les paramètres de partie et navire encore disponible
+// Navire encore disponible (aucun quand les paramètres de partie interdisent les débarquements)
 export function canLaunchShip(state, entityId) {
-  return state.rules.landings && countActiveShips(state, entityId) < state.rules.shipsMax;
+  return countActiveShips(state, entityId) < state.rules.shipsMax;
 }
 
 export function getShipAt(state, wx, wy, maxDist = 3.2) {
@@ -92,7 +93,7 @@ export function inspectNavalTarget(state, rawX, rawY) {
     }
   }
 
-  if (!state.rules.landings) return { ok: false, shortReason: 'Interdit', targetOwnerId, targetX: tx, targetY: ty };
+  if (state.rules.shipsMax === 0) return { ok: false, shortReason: 'Interdit', targetOwnerId, targetX: tx, targetY: ty };
   if (!canLaunchShip(state, state.player.id)) {
     return { ok: false, shortReason: `Max ${state.rules.shipsMax}`, targetX: tx, targetY: ty };
   }
@@ -135,8 +136,8 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
   }
 
   if (!canLaunchShip(state, attacker.id)) {
-    const { landings, shipsMax } = state.rules;
-    const reason = landings ? `Maximum ${shipsMax} navire${shipsMax > 1 ? 's' : ''} en mer` : 'Débarquements interdits dans cette partie';
+    const { shipsMax } = state.rules;
+    const reason = shipsMax > 0 ? `Maximum ${shipsMax} navire${shipsMax > 1 ? 's' : ''} en mer` : 'Débarquements interdits dans cette partie';
     return { ok: false, reason: attacker.isPlayer ? reason : null };
   }
 
@@ -158,7 +159,7 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
   if (!landing) {
     return {
       ok: false,
-      reason: targetEnt ? `${targetEnt.name} n'a aucun accès maritime` : 'Aucune côte accessible vers cette zone',
+      reason: targetEnt ? `${TheName(targetEnt)} n’a aucun accès maritime` : 'Aucune côte accessible vers cette zone',
     };
   }
 
@@ -191,7 +192,6 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
   state.ships.push({
     id: state._nextShipId++,
     ownerId: attacker.id,
-    ownerName: attacker.name,
     isPlayer: attacker.isPlayer,
     palette: attacker.palette,
     targetOwnerId,
@@ -210,10 +210,10 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
     if (!attacker.isPlayer && targetOwnerId === state.player.id) {
       // Dans le brouillard, l'alerte attend que le navire soit en vue (player-alerts.js)
       if (state.vision && !state.vision.isLive(p0.x, p0.y)) state.ships[state.ships.length - 1].unseen = true;
-      else toast(`Bateau de ${attacker.name} en approche`, { icon: 'ship', tone: 'danger' });
+      else toast(`Bateau ${ofName(attacker)} en approche`, { icon: 'ship', tone: 'danger', important: true });
     } else if (attacker.isPlayer) {
       toast(
-        `Bateau envoyé vers ${targetEnt ? targetEnt.name : 'une côte libre'} · ${formatTroops(budget)}`,
+        `Bateau envoyé vers ${targetEnt ? theName(targetEnt) : 'une côte libre'}${GAP}${formatTroops(budget)}`,
         { logOnly: true }
       );
     }
@@ -224,7 +224,7 @@ export function launchNavalInvasion(state, attacker, targetOwnerId, targetX, tar
 function shipDestination(state, ship) {
   if (ship.returning) return 'sur le chemin du retour';
   const target = ship.targetOwnerId ? state.getEntity(ship.targetOwnerId) : null;
-  return target ? `vers ${target.name}` : 'vers une côte libre';
+  return target ? `vers ${theName(target)}` : 'vers une côte libre';
 }
 
 // Tempête : une part des troupes passe par-dessus bord ; naufrage : navire et équipage perdus. Renvoie true si le navire disparaît.
@@ -235,10 +235,10 @@ function applyShipPeril(state, ship, peril, toast) {
   if (!toast) return sunk;
   const where = shipDestination(state, ship);
   if (ship.isPlayer) {
-    if (sunk) toast(`Votre navire ${where} a sombré au large · ${formatTroops(lost)} perdus`, { icon: 'ship', tone: 'danger' });
+    if (sunk) toast(`Votre navire ${where} a sombré au large${GAP}${formatTroops(lost)}\u00a0perdus`, { icon: 'ship', tone: 'danger', important: true });
     else toast(`Tempête : votre navire ${where} perd ${formatTroops(lost)} hommes`, { logOnly: true });
   } else if (state.player && ship.targetOwnerId === state.player.id && sunk && !ship.unseen) {
-    toast(`Le navire de ${ship.ownerName} a sombré au large`, { logOnly: true });
+    toast(`Le navire ${ofName(state.getEntity(ship.ownerId))} a sombré au large`, { logOnly: true });
   }
   return sunk;
 }

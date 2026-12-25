@@ -121,7 +121,6 @@ export function getPlayerFronts(state) {
         type: 'combat',
         key: sectors[s].id ? `${enemy.id}:${sectors[s].id}` : `${enemy.id}:v${b.playerWaveId || b.firstWaveId}`,
         enemyId: enemy.id,
-        enemyName: enemy.name,
         enemyColor: enemy.palette.hex,
         playerWaveId: b.playerWaveId,
         playerWaveIds: b.playerWaveIds,

@@ -1,17 +1,18 @@
 /**
  * Rôle : Lancement et annulation des ordres d'expansion pacifique et d'offensives terrestres, menées par l'armée du pays ou par la garnison d'une poche encerclée.
  * Exports : cancelEntityWave, cancelWaveById, haltExpansion, launchEntityAttack, launchExpansion.
- * Dépendances : constants.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, front-sectors.js, frontiers.js, match-report.js, sea-ice.js.
+ * Dépendances : constants.js, diplomacy-store.js, entity-store.js, diplomacy-events.js, front-sectors.js, frontiers.js, match-report.js, sea-ice.js, core/french.js.
  */
 
 import { MIN_ATTACK_TROOPS } from '../config/constants.js';
+import { theName } from '../core/french.js';
 import { canAttackEntity, findEmissary } from '../state/diplomacy-store.js';
 import { recordIncomingAttack } from '../state/entity-store.js';
 import { onHostileAction } from './diplomacy-events.js';
 import { assignWaveToSector } from './front-sectors.js';
 import { buildSharedFrontier } from './frontiers.js';
 import { recordPlayerOffensive } from './match-report.js';
-import { wantsIceCrossing } from './sea-ice.js';
+import { measureIceReach } from './sea-ice.js';
 
 export function cancelEntityWave(state, ent, waveIndex) {
   if (!ent || !ent.alive || waveIndex < 0 || waveIndex >= ent.waves.length) return false;
@@ -65,8 +66,8 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
 
   if (attacker.cutTiles === 0 && Math.floor(attacker.troops * ratio) < MIN_ATTACK_TROOPS) return NOT_ENOUGH;
 
-  const overIce = targetOwnerId === 0 && wantsIceCrossing(state, attacker, focusX, focusY);
-  const frontier = buildSharedFrontier(state, attacker, targetOwnerId, focusX, focusY, onlyComp, overIce);
+  const iceReach = targetOwnerId === 0 ? measureIceReach(state, attacker, focusX, focusY) : 0;
+  const frontier = buildSharedFrontier(state, attacker, targetOwnerId, focusX, focusY, onlyComp, iceReach);
   if (frontier.count === 0) {
     if (targetOwnerId === 0) {
       return {
@@ -79,7 +80,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     return {
       ok: false,
       noBorder: true,
-      reason: `Aucune frontière commune avec ${targetEnt ? targetEnt.name : 'cette nation'}`,
+      reason: `Aucune frontière commune avec ${targetEnt ? theName(targetEnt) : 'cette nation'}`,
     };
   }
 
@@ -114,7 +115,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     existing.remainingTroops += budget;
     existing.focusX = focusX;
     existing.focusY = focusY;
-    existing.overIce = overIce;
+    existing.iceReach = iceReach;
     existing.heap = frontier.heap;
     existing.queued = frontier.queued;
     existing.frontWidth = frontier.count;
@@ -132,7 +133,7 @@ export function launchEntityAttack(state, attacker, targetOwnerId, focusX, focus
     id: state._nextWaveId++,
     targetOwnerId,
     onlyComp: targetOwnerId === 0 ? onlyComp : 0,
-    overIce,
+    iceReach,
     focusX,
     focusY,
     remainingTroops: budget,

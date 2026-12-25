@@ -1,7 +1,7 @@
 /**
  * Rôle : Délibération et résolution probabiliste des dilemmes de triangle d'alliances (A allié à B et C).
  * Exports : hasPendingDilemma, registerTriangleDilemma, updateDiplomacyDilemmas.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, alliance-duty.js, intel.js, det-math.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, diplomacy.js, alliance-duty.js, intel.js, det-math.js, core/format.js, french.js.
  */
 
 import {
@@ -13,6 +13,8 @@ import {
   HEGEMON_LAND_SHARE,
 } from '../config/diplomacy.js';
 import * as DMath from '../core/det-math.js';
+import { GAP } from '../core/format.js';
+import { TheName, theName } from '../core/french.js';
 import {
   adjustRelation,
   areAllied,
@@ -50,6 +52,7 @@ export function hasPendingDilemma(dip, allyId, idA, idB) {
 export function registerTriangleDilemma(state, ally, attacker, defender) {
   const dip = state.diplomacy;
   if (ally.isHuman) return true; // un humain choisit son camp lui-même
+  if (state.rules.betrayal === 'none') return true; // aucune alliance ne se rompt : il reste neutre
   if (hasPendingDilemma(dip, ally.id, attacker.id, defender.id)) return true;
 
   const delay = DILEMMA_MIN_DELAY + state.rng() * (DILEMMA_MAX_DELAY - DILEMMA_MIN_DELAY);
@@ -128,7 +131,7 @@ function breakConflictAlliance(state, ally, dropped, relDelta) {
 
 function notifyPlayerConflictDrop(state, ally, toastMsg, tone, toast) {
   recordPlayerBetrayalMark(state.diplomacy, ally.id, state.elapsedSeconds, 'conflict', CONFLICT_MARK_DURATION);
-  if (toast) toast(toastMsg, { icon: 'betrayal', tone });
+  if (toast) toast(toastMsg, { icon: 'betrayal', tone, important: true });
 }
 
 export function updateDiplomacyDilemmas(state, toast) {
@@ -167,17 +170,17 @@ export function updateDiplomacyDilemmas(state, toast) {
         notifyPlayerConflictDrop(
           state,
           ally,
-          `${ally.name} soutient ${defender.name} et rompt votre alliance · Trêve ${ALLIANCE_EXPIRE_TRUCE}s`,
+          `${TheName(ally)} soutient ${theName(defender)} et rompt votre alliance${GAP}Trêve\u00a0${ALLIANCE_EXPIRE_TRUCE}s`,
           'danger',
           toast
         );
       } else if (defender.isPlayer && toast) {
-        toast(`${ally.name} choisit votre camp et rompt avec ${attacker.name}`, {
+        toast(`${TheName(ally)} choisit votre camp et rompt avec ${theName(attacker)}`, {
           icon: 'shield',
           tone: 'success',
         });
       } else if (toast) {
-        toast(`${ally.name} choisit ${defender.name} et rompt avec ${attacker.name}`, {
+        toast(`${TheName(ally)} choisit ${theName(defender)} et rompt avec ${theName(attacker)}`, {
           logOnly: true,
           scope: 'world',
           about: [ally, attacker, defender],
@@ -190,17 +193,17 @@ export function updateDiplomacyDilemmas(state, toast) {
         notifyPlayerConflictDrop(
           state,
           ally,
-          `${ally.name} soutient ${attacker.name} et rompt votre alliance · Trêve ${ALLIANCE_EXPIRE_TRUCE}s`,
+          `${TheName(ally)} soutient ${theName(attacker)} et rompt votre alliance${GAP}Trêve\u00a0${ALLIANCE_EXPIRE_TRUCE}s`,
           'danger',
           toast
         );
       } else if (attacker.isPlayer && toast) {
-        toast(`${ally.name} choisit votre camp et rompt avec ${defender.name}`, {
+        toast(`${TheName(ally)} choisit votre camp et rompt avec ${theName(defender)}`, {
           icon: 'alliance',
           tone: 'success',
         });
       } else if (toast) {
-        toast(`${ally.name} choisit ${attacker.name} et rompt avec ${defender.name}`, {
+        toast(`${TheName(ally)} choisit ${theName(attacker)} et rompt avec ${theName(defender)}`, {
           logOnly: true,
           scope: 'world',
           about: [ally, attacker, defender],
@@ -213,12 +216,12 @@ export function updateDiplomacyDilemmas(state, toast) {
         notifyPlayerConflictDrop(
           state,
           ally,
-          `${ally.name} reste neutre et rompt votre alliance · Trêve ${ALLIANCE_EXPIRE_TRUCE}s`,
+          `${TheName(ally)} reste neutre et rompt votre alliance${GAP}Trêve\u00a0${ALLIANCE_EXPIRE_TRUCE}s`,
           'warning',
           toast
         );
       } else if (toast) {
-        toast(`${ally.name} reste neutre et rompt avec ${attacker.name} et ${defender.name}`, {
+        toast(`${TheName(ally)} reste neutre et rompt avec ${theName(attacker)} et ${theName(defender)}`, {
           logOnly: true,
           scope: 'world',
           about: [ally, attacker, defender],

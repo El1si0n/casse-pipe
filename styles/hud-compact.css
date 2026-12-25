@@ -158,7 +158,6 @@
     translate: -50% 0;
     width: max-content;
     max-width: calc(100vw - var(--edge-left) - var(--edge-right));
-    border-radius: 18px;
     pointer-events: none;
   }
 }
@@ -219,6 +218,18 @@
     bottom: 0;
   }
 
+  /* Une seule ligne sous le chrono : la paix d'ouverture passe avant la saison */
+  .peace-readout {
+    grid-row: 2;
+    grid-column: 1;
+    padding: 0 4px 4px 8px;
+    font-size: 10.5px;
+  }
+
+  .match-controls:has(.peace-readout:not([hidden])) .season-readout {
+    display: none;
+  }
+
   .match-controls .pill-btn {
     grid-row: 1 / 3;
   }
@@ -260,11 +271,6 @@
 
   .hud-top-center:has(.spawn-prompt:not(.is-hidden)) {
     max-width: calc(100vw - 190px);
-  }
-
-  .inspector-body {
-    flex-wrap: wrap;
-    gap: 2px 11px;
   }
 
   .hud-dock {

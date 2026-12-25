@@ -1,7 +1,7 @@
 /**
- * Rôle : Contrôleurs de l'écran titre (version et notes de version, géographie, taille, difficulté IA, couleur joueur, graine, paramètres de partie et bouton Jouer).
+ * Rôle : Contrôleurs de l'écran titre (titre, version et notes de version, géographie, taille, difficulté IA, couleur et nom du joueur, graine, paramètres de partie et bouton Jouer).
  * Exports : initTitleScreen.
- * Dépendances : src/config/constants.js, factions, map-presets, src/core/noise.js, src/state/app-store.js (réglages mémorisés), src/state/match-rules.js, src/ui/color-picker.js, src/ui/sliding-pill.js, src/ui/patch-notes.js, src/ui/match-settings.js.
+ * Dépendances : src/config/constants.js, factions, map-presets, src/core/format.js, src/core/noise.js, src/net/room-setup.js (nom), src/state/app-store.js (réglages mémorisés), src/state/match-rules.js, src/ui/color-picker.js, src/ui/sliding-pill.js, src/ui/patch-notes.js, src/ui/match-settings.js, src/ui/wordmark.js.
  */
 
 import { DIFF_ORDER, GAME_VERSION, SIZE_ORDER } from '../config/constants.js';
@@ -14,11 +14,14 @@ import {
 import { MAP_PRESETS } from '../config/map-presets.js';
 import { createColorPicker } from './color-picker.js';
 import { attachSlidingPill } from './sliding-pill.js';
+import { GAP } from '../core/format.js';
 import { randomSeedString } from '../core/noise.js';
-import { saveMenuSettings } from '../state/app-store.js';
+import { typedPlayerName } from '../net/room-setup.js';
+import { saveMenuSettings, savePlayerName } from '../state/app-store.js';
 import { hidesStartMap, shapesSameMap } from '../state/match-rules.js';
 import { initMatchSettings } from './match-settings.js';
 import { initPatchNotes } from './patch-notes.js';
+import { createWordmark } from './wordmark.js';
 
 export function initTitleScreen({
   dom,
@@ -30,6 +33,8 @@ export function initTitleScreen({
   multiplayer,
 }) {
   let lastSeedWidthCh = 0;
+  const wordmark = createWordmark(dom.brandTitle, { slot: 'menu' });
+  wordmark.change();
 
   // Après chaque réglage : mémorisé pour la prochaine visite, partagé si l'on tient un salon
   function persist() {
@@ -49,7 +54,7 @@ export function initTitleScreen({
     const preset = MAP_PRESETS[app.config.size] || MAP_PRESETS.standard;
     const diff = DIFFICULTY_PRESETS[app.config.difficulty] || DIFFICULTY_PRESETS.normal;
     dom.sizeValueEl.textContent = preset.label;
-    dom.btnCycleSize.title = `${preset.width} × ${preset.height} · ${counts.nations} nations, ${counts.bots} tribus (cliquer pour changer)`;
+    dom.btnCycleSize.title = `${preset.width} × ${preset.height}${GAP}${counts.nations} nations, ${counts.bots} tribus (cliquer pour changer)`;
     dom.diffValueEl.textContent = DIFF_LABELS[app.config.difficulty] || 'Équilibrée';
     dom.btnCycleDiff.title = `${diff.hint} (cliquer pour changer)`;
   }
@@ -83,7 +88,7 @@ export function initTitleScreen({
     app.config.playerColor = colorId;
     persist();
     engine.setPlayerColor(colorId);
-    multiplayer.onColorPicked();
+    multiplayer.onProfileChanged();
     syncPlayerColorUI();
   });
 
@@ -91,6 +96,15 @@ export function initTitleScreen({
   function syncPlayerColorUI() {
     app.config.playerColor = getPlayerPalette(app.config.playerColor).id;
     colorPicker.sync(app.config.playerColor);
+  }
+
+  // Un seul nom pour le solo et le salon, saisi dans l'une ou l'autre fenêtre
+  function renamePlayer(raw) {
+    app.playerName = typedPlayerName(raw);
+    savePlayerName(app.playerName);
+    engine.setPlayerName(app.playerName);
+    multiplayer.onProfileChanged();
+    matchSettings.sync();
   }
 
   if (dom.appVersion) {
@@ -104,6 +118,7 @@ export function initTitleScreen({
   const matchSettings = initMatchSettings({
     dom,
     app,
+    onRename: renamePlayer,
     onChange: (previous) => {
       syncMapVeil();
       // La carte à l'écran vient d'être vue en entier : la cacher n'aurait plus de sens, il en faut une autre
@@ -192,16 +207,8 @@ export function initTitleScreen({
   });
 
   dom.btnPlay.addEventListener('click', () => {
-    if (multiplayer.handlePlay()) {
-      matchSettings.close();
-      return;
-    }
-    if (playPendingMap()) {
-      matchSettings.close();
-      return;
-    }
-    if (!engine.map) return;
-    matchSettings.close();
+    matchSettings.close(); // d'abord : un nom en cours de saisie vaut pour cette partie
+    if (multiplayer.handlePlay() || playPendingMap() || !engine.map) return;
     openMatch();
   });
 
@@ -216,5 +223,13 @@ export function initTitleScreen({
     matchSettings.sync();
   }
 
-  return { syncFromConfig, closeSettings: matchSettings.close, rerollMenuMap, syncSeedInputWidth, updateDifficultyHint };
+  return {
+    syncFromConfig,
+    closeSettings: matchSettings.close,
+    renamePlayer,
+    rerollMenuMap,
+    syncSeedInputWidth,
+    updateDifficultyHint,
+    changeWordmark: wordmark.change,
+  };
 }

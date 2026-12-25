@@ -77,9 +77,9 @@ export class NavalNavigator {
     return this._stamp;
   }
 
-  /** Met à jour la grille après un gel ou un dégel limité à un rectangle de tuiles. */
-  refreshArea(minX, minY, maxX, maxY) {
-    this.grid.refreshArea(minX, minY, maxX, maxY);
+  /** Met à jour la grille après un gel ou un dégel limité à des rectangles de tuiles ({ minX, minY, maxX, maxY }). */
+  refreshAreas(areas) {
+    this.grid.refreshAreas(areas);
     this._seaRev++;
   }
 

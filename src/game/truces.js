@@ -1,13 +1,15 @@
 /**
  * Rôle : Trêves négociées : bilan de guerre par paire, évaluation réaliste d'une demande, verdict à l'arrivée de l'émissaire et signature.
  * Exports : recordWarAction, decayWarLedgers, isTruceContext, evaluateTruceAcceptance, inspectPlayerTruce, resolveTruceArrival, signTruce, respondToTruceOffer.
- * Dépendances : config/diplomacy.js, state/diplomacy-store.js, ai-profiles.js, diplomacy.js, intel.js, det-math.js.
+ * Dépendances : config/diplomacy.js, state/diplomacy-store.js, ai-profiles.js, diplomacy.js, intel.js, det-math.js, core/format.js, french.js.
  */
 
 import {
-  REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_DURATION, TRUCE_LEDGER_HALFLIFE, TRUCE_TEMPERS, TRUCE_WAR_MEMORY, WAR_FATIGUE_PEACE,
+  REL_TRUCE_REFUSED, REL_TRUCE_SIGNED, TRUCE_COOLDOWN, TRUCE_LEDGER_HALFLIFE, TRUCE_TEMPERS, TRUCE_WAR_MEMORY, WAR_FATIGUE_PEACE,
 } from '../config/diplomacy.js';
 import * as DMath from '../core/det-math.js';
+import { formatDelay, GAP } from '../core/format.js';
+import { agree, ofName, TheName, theName } from '../core/french.js';
 import {
   adjustRelation, areAllied, dirKey, findEmissary, getRelation, getTruce, getWarLedger,
   hasPendingEmissary, isDiplomaticNation, isTraitor, pairKey,
@@ -83,10 +85,10 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
   if (!isTruceContext(state, proposer, target)) {
-    return { chance: 0, wish: 0, score: -999, label: 'Paix', reason: `Aucune guerre en cours avec ${target ? target.name : 'cette nation'}` };
+    return { chance: 0, wish: 0, score: -999, label: 'Paix', reason: `Aucune guerre en cours avec ${target ? theName(target) : 'cette nation'}` };
   }
   if (badFaith) {
-    return { chance: 0, wish: 0, score: -999, label: 'Refus', reason: `${target.name} refuse la trêve : vous attaquez pendant les pourparlers` };
+    return { chance: 0, wish: 0, score: -999, label: 'Refus', reason: `${TheName(target)} refuse la trêve : vous attaquez pendant les pourparlers` };
   }
 
   // Entre humains, rien ne se calcule : l'autre joueur lira la demande et décidera
@@ -101,18 +103,18 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
     const targetGain = target.id === ledger.a ? ledger.gainA : ledger.gainB;
     const proposerGain = target.id === ledger.a ? ledger.gainB : ledger.gainA;
     const momentum = (targetGain - proposerGain) / (targetGain + proposerGain + 8);
-    add(-momentum * 32, `${target.name} se sait en position de force`);
+    add(-momentum * 32, `${theName(target)} se sait en position de force`);
     add(Math.min(18, (now - ledger.startedAt) * 0.15), null);
   }
 
   // Épuisement : une armée à bout de souffle accepte, même victorieuse
   const capRatio = target.maxTroops > 0 ? target.troops / target.maxTroops : 0;
-  add((0.5 - capRatio) * 40, `${target.name} a encore des réserves`);
+  add((0.5 - capRatio) * 40, `${theName(target)} a encore des réserves`);
 
   add(target.warFatigue * WAR_FATIGUE_PEACE, null);
 
   const ratio = target.troops / Math.max(100, knownTroops(state, target, proposer));
-  if (ratio > 1) add(-Math.min(20, (ratio - 1) * 12), `${target.name} se croit plus fort`);
+  if (ratio > 1) add(-Math.min(20, (ratio - 1) * 12), `${theName(target)} se croit plus ${agree(target, 'fort')}`);
   else add(Math.min(18, (1 - ratio) * 24), null);
 
   // Autres fronts : une paix ici libère des troupes ailleurs
@@ -128,17 +130,17 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
 
   // Confiance et rancune
   const rel = getRelation(dip, proposer.id, target.id);
-  add(Math.max(-20, rel * 0.25), `${target.name} ne vous fait pas confiance`);
-  if (isTraitor(dip, proposer.id, now)) add(-22, `${target.name} ne croit pas la parole d’un traître`);
+  add(Math.max(-20, rel * 0.25), `${theName(target)} ne vous fait pas confiance`);
+  if (isTraitor(dip, proposer.id, now)) add(-22, `${theName(target)} ne croit pas la parole d’un traître`);
 
   // Tempérament : un profil belliqueux veut en découdre
   let temper = (1.02 - (target.personality || 1)) * 18;
   if (target.archetype && AI_ARCHETYPES[target.archetype]) temper += AI_ARCHETYPES[target.archetype].diplomacyBias * 0.8;
-  add(temper, `${target.name} veut en découdre`);
+  add(temper, `${theName(target)} veut en découdre`);
 
   // Fierté : une nation fière ne traite qu'aux abois, et encore rarement
   const pride = TRUCE_TEMPERS[target.truceTemper];
-  if (pride) add(-pride.resolve, target.truceTemper === 'proud' ? `${target.name} refuse de plier, par fierté` : null);
+  if (pride) add(-pride.resolve, target.truceTemper === 'proud' ? `${theName(target)} refuse de plier, par fierté` : null);
 
   let score = -4;
   let worst = null;
@@ -149,7 +151,7 @@ export function evaluateTruceAcceptance(state, proposer, target, badFaith = fals
   }
   const wish = Math.max(0, Math.min(1, (score + 10) / 30));
   const chance = pride ? wish * pride.acceptMult : wish;
-  const reason = worst ? `Trêve refusée : ${worst.reason}` : `${target.name} a décliné la trêve`;
+  const reason = worst ? `Trêve refusée : ${worst.reason}` : `${TheName(target)} a décliné la trêve`;
   return { chance, wish, score, label: chanceLabel(chance), reason };
 }
 
@@ -170,7 +172,7 @@ export function signTruce(state, entA, entB, toast) {
   const now = state.elapsedSeconds;
   const key = pairKey(entA.id, entB.id);
   dip.truces.set(key, {
-    a: Math.min(entA.id, entB.id), b: Math.max(entA.id, entB.id), until: now + TRUCE_DURATION, reason: 'negotiated',
+    a: Math.min(entA.id, entB.id), b: Math.max(entA.id, entB.id), until: now + state.rules.truces, reason: 'negotiated',
   });
   dip.warLedger.delete(key);
   dip.offers = dip.offers.filter((o) => !(o.kind === 'truce' && pairKey(o.fromId, o.toId) === key));
@@ -181,9 +183,9 @@ export function signTruce(state, entA, entB, toast) {
   if (!toast) return;
   if (entA.isPlayer || entB.isPlayer) {
     const other = entA.isPlayer ? entB : entA;
-    toast(`Trêve conclue avec ${other.name} · ${TRUCE_DURATION}s`, { icon: 'truce', tone: 'success' });
+    toast(`Trêve conclue avec ${theName(other)}${GAP}${formatDelay(state.rules.truces)}`, { icon: 'truce', tone: 'success' });
   } else {
-    toast(`${entA.name} et ${entB.name} concluent une trêve`, { logOnly: true, scope: 'world', about: [entA, entB] });
+    toast(`${TheName(entA)} et ${theName(entB)} concluent une trêve`, { logOnly: true, scope: 'world', about: [entA, entB] });
   }
 }
 
@@ -221,12 +223,12 @@ export function respondToTruceOffer(state, offer, accepted, toast) {
 
   if (!accepted) {
     refuseTruce(state, fromEnt, human, TRUCE_COOLDOWN);
-    if (toast && human.isPlayer) toast(`Demande de trêve de ${fromEnt.name} refusée`, { logOnly: true });
-    else if (toast && fromEnt.isPlayer) toast(`${human.name} a décliné la trêve`, { icon: 'betrayal', tone: 'danger' });
+    if (toast && human.isPlayer) toast(`Demande de trêve ${ofName(fromEnt)} refusée`, { logOnly: true });
+    else if (toast && fromEnt.isPlayer) toast(`${TheName(human)} a décliné la trêve`, { icon: 'betrayal', tone: 'danger' });
     return true;
   }
   if (!isTruceContext(state, fromEnt, human)) {
-    if (toast && human.isPlayer) toast(`Trêve avec ${fromEnt.name} sans objet`, { tone: 'warning', feedback: true });
+    if (toast && human.isPlayer) toast(`Trêve avec ${theName(fromEnt)} sans objet`, { tone: 'warning', feedback: true });
     return false;
   }
   signTruce(state, fromEnt, human, toast);

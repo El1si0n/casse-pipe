@@ -4,7 +4,7 @@
  * Dépendances : src/config/map-presets.js, src/config/terrain.js, src/core/noise.js, bands, local-bands, tectonics, plates, margins, elevation, erosion, hydrology, shelf-field, bathymetry, moisture, climate, classify, fertility, base-layers, inland-water.
  */
 
-import { getTargetLandRatio, LAND_SHARES, MAP_PRESETS } from '../config/map-presets.js';
+import { LAND_SHARES, MAP_PRESETS } from '../config/map-presets.js';
 import { SEA_LEVEL } from '../config/constants.js';
 import { TERRAIN } from '../config/terrain.js';
 import { createRng, hashSeed } from '../core/noise.js';
@@ -13,9 +13,9 @@ import { bakePoliticalPixels, smoothSeaTint } from './base-layers.js';
 import { finishSeabed } from './bathymetry.js';
 import { labelLandmasses, smoothIsolatedBiomes } from './classify.js';
 import { buildLatitudeBand } from './climate.js';
-import { computeCoastDistance, computeSeaPivot } from './elevation.js';
+import { computeCoastDistance, computeSeaPivot, dryPuddles } from './elevation.js';
 import { erodeTerrain } from './erosion.js';
-import { computeFloodReach } from './fertility.js';
+import { computeSilt } from './fertility.js';
 import { createHalfSampler, halfSize } from './half-fields.js';
 import { computeHydrology } from './hydrology.js';
 import { blendRiverBanks } from './inland-water.js';
@@ -108,22 +108,27 @@ function sampleLandHalf({ width, height, hw, hh }, baseLand, pivot) {
 
 /** Terres, plaques, niveau de la mer et relief brut, avant érosion. */
 function* raiseRelief(setup, bands) {
-  const { width, height, hw, hh, archetype, emerged, plates } = setup;
+  const { width, height, hw, hh, emerged, plates } = setup;
   const size = width * height;
   const land = yield bands.run('land');
-  const raised = land.reduce((sum, r) => sum + r.raised, 0);
-  const landRatio = emerged < 1 ? (raised / size) * emerged : getTargetLandRatio(archetype);
+  const landRatio = setup.shared.primitives.landRatio * emerged;
 
   const firstPivot = computeSeaPivot(sumBins(land, 'levels'), size, landRatio) / 255;
   const landHalf = sampleLandHalf(setup, joinField(land, 'baseLand', bands, width), firstPivot);
+  dryPuddles(landHalf, hw, hh);
   const plateId = joinHalfField(land, 'plateId', bands, hw);
   markContinentalPlates(plates, plateId, landHalf);
   const reliefReady = bands.run('relief', () => ({ plates }));
   const ranges = raiseActiveMargins({ hw, hh, height, landHalf, plateId, plates });
   const retouched = yield reliefReady;
 
-  const seaShift = SEA_LEVEL - computeSeaPivot(sumBins(retouched, 'levels'), size, landRatio) / 255;
-  const raw = yield bands.run('elevation', ({ halfNeeds }) => ({ seaShift, ranges: takeRows(ranges, hw, halfNeeds) }));
+  const pivot = computeSeaPivot(sumBins(retouched, 'levels'), size, landRatio) / 255;
+  const seaShift = SEA_LEVEL - pivot;
+  // Les rifts creusent eux aussi des flaques : elles se cherchent une fois les terres retouchées
+  const dry = dryPuddles(sampleLandHalf(setup, joinField(retouched, 'baseLand', bands, width), pivot), hw, hh);
+  const raw = yield bands.run('elevation', ({ halfNeeds }) => ({
+    seaShift, ranges: takeRows(ranges, hw, halfNeeds), dry: takeRows(dry, hw, halfNeeds),
+  }));
   return {
     elevation: joinField(raw, 'elevation', bands, width),
     halfMeander: joinHalfField(land, 'meander', bands, hw),
@@ -224,11 +229,11 @@ function* finishMap(setup, { elevation, plateField }, waters, bands, bakePolitic
   smoothIsolatedBiomes(terrain, width, height);
 
   // Limons des crues et terres bien arrosées : poids des tuiles dans le plafond de troupes
-  const floodDist = computeFloodReach({ width, height, terrain, queue: bfsQ });
+  const silt = computeSilt({ width, height, terrain, queue: bfsQ });
   const landscapeReady = bands.run('landscape', ({ rows }) => ({
     terrain,
     soil,
-    floodDist: takeRows(floodDist, width, rows),
+    silt: takeRows(silt, width, rows),
     coastDist: takeRows(coastDist, width, rows),
     softDepth: takeRows(softDepth, width, rows),
   }));

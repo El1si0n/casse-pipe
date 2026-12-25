@@ -174,6 +174,11 @@ export function updateVision(state) {
   applyLive(state);
   refreshShown(state);
   placeAnchors(vision);
+  // Hors de vue, un pays garde le titre que le joueur lui a connu
+  for (const [id, at] of vision.anchors) {
+    const ent = state.getEntity(id);
+    if (ent && (at.isLive || !vision.names.has(id))) vision.names.set(id, { name: ent.name, title: ent.title });
+  }
 }
 
 /** Met à jour les propriétaires en vue dans les blocs modifiés depuis la dernière image ; la fin de partie lève le nuage. */

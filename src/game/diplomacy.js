@@ -1,7 +1,7 @@
 /**
  * Rôle : Évaluation, signature, proposition, trahison et gestion des offres d'alliances.
- * Exports : countAliveNations, isActivelyAtWar, cancelResidualHostilities, evaluateAllianceAcceptance, signAlliance, drawAcceptance, resolveAllianceProposal, betrayAlliance, pushHumanOffer, respondToDiplomacyOffer.
- * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js, src/game/intel.js, src/game/match-report.js, src/game/naval-arrival.js.
+ * Exports : countAliveNations, isActivelyAtWar, cancelResidualHostilities, evaluateAllianceAcceptance, signAlliance, drawAcceptance, resolveAllianceProposal, isBreakable, betrayAlliance, pushHumanOffer, respondToDiplomacyOffer.
+ * Dépendances : src/config/diplomacy.js, src/state/diplomacy-store.js, src/game/ai-profiles.js, src/game/intel.js, src/game/match-report.js, src/game/naval-arrival.js, core/format.js, french.js.
  */
 
 import {
@@ -9,6 +9,8 @@ import {
   REL_ALLIANCE_SIGNED, REL_BETRAY_GLOBAL, REL_BETRAY_VICTIM, REL_REFUSE_PENALTY,
   RESTLESS_ALLIANCE_FROM, RESTLESS_ALLIANCE_WEIGHT,
 } from '../config/diplomacy.js';
+import { GAP } from '../core/format.js';
+import { ofName, TheName, theName } from '../core/french.js';
 import {
   adjustRelation, areAllied, dirKey, getAllyCount, getRelation,
   getTruce, isDiplomaticNation, isTraitor, pairKey, recordPlayerBetrayalMark,
@@ -57,7 +59,7 @@ export function cancelResidualHostilities(state, entA, entB, toast = null) {
     ) {
       const owner = state.getEntity(s.ownerId);
       const other = s.ownerId === entA.id ? entB : entA;
-      const reason = `Paix avec ${other.name} : le bateau fait demi-tour`;
+      const reason = `Paix avec ${theName(other)} : le bateau fait demi-tour`;
       if (!owner || !owner.alive || !startShipReturn(state, s, owner, toast, reason)) state.ships.splice(i, 1);
     }
   }
@@ -73,7 +75,7 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
   if (!isDiplomaticNation(proposer) || !isDiplomaticNation(target) || proposer.id === target.id) {
     return { accept: false, chance: 0, score: -999, label: 'Indisponible', reason: 'Cible invalide' };
   }
-  if (!state.rules.alliances) {
+  if (state.rules.alliesMax === 0) {
     return { accept: false, chance: 0, score: -999, label: 'Interdit', reason: 'Alliances interdites dans cette partie' };
   }
   if (proposer.camp > 0 || target.camp > 0) {
@@ -145,7 +147,7 @@ export function evaluateAllianceAcceptance(state, proposer, target, isRenewal = 
           : chance >= 0.3
             ? 'Hésitant'
             : 'Faible';
-  return { accept, chance, score, label, reason: `${target.name} a décliné l’alliance` };
+  return { accept, chance, score, label, reason: `${TheName(target)} a décliné l’alliance` };
 }
 
 export function signAlliance(state, entA, entB, toast, isRenewal = false) {
@@ -171,11 +173,11 @@ export function signAlliance(state, entA, entB, toast, isRenewal = false) {
     if (entA.isPlayer || entB.isPlayer) {
       const other = entA.isPlayer ? entB : entA;
       toast(
-        isRenewal ? `Alliance renouvelée avec ${other.name}` : `Alliance conclue avec ${other.name}`,
+        isRenewal ? `Alliance renouvelée avec ${theName(other)}` : `Alliance conclue avec ${theName(other)}`,
         { icon: 'alliance', tone: 'success' }
       );
     } else if (!isRenewal) {
-      toast(`${entA.name} et ${entB.name} concluent une alliance`, { logOnly: true, scope: 'world', about: [entA, entB] });
+      toast(`${TheName(entA)} et ${theName(entB)} concluent une alliance`, { logOnly: true, scope: 'world', about: [entA, entB] });
     }
   }
 }
@@ -207,12 +209,16 @@ export function resolveAllianceProposal(state, proposer, target, toast, isRenewa
   return { ok: false, reason: evalRes.reason };
 }
 
+/** Une alliance peut-elle être trahie ? Jamais entre membres d'un camp, ni quand les paramètres de partie l'excluent. */
+export function isBreakable(state, alliance) {
+  return Boolean(alliance) && !alliance.isCamp && state.rules.betrayal !== 'none';
+}
+
 export function betrayAlliance(state, betrayer, victim, toast) {
   const dip = state.diplomacy;
   const now = state.elapsedSeconds;
   const key = pairKey(betrayer.id, victim.id);
-  // Entre membres d'un camp, l'alliance ne se rompt pas
-  if (!dip.alliances.has(key) || dip.alliances.get(key).isCamp) return { ok: false };
+  if (!isBreakable(state, dip.alliances.get(key))) return { ok: false };
 
   dip.alliances.delete(key);
   dip.offers = dip.offers.filter((o) => pairKey(o.fromId, o.toId) !== key);
@@ -241,11 +247,11 @@ export function betrayAlliance(state, betrayer, victim, toast) {
 
   if (toast) {
     if (betrayer.isPlayer) {
-      toast(`Vous avez trahi ${victim.name} · Trêve ${BETRAYAL_TRUCE}s`, { icon: 'betrayal', tone: 'danger' });
+      toast(`Vous avez trahi ${theName(victim)}${GAP}Trêve\u00a0${BETRAYAL_TRUCE}s`, { icon: 'betrayal', tone: 'danger' });
     } else if (victim.isPlayer) {
-      toast(`${betrayer.name} vous a trahi · Trêve ${BETRAYAL_TRUCE}s`, { icon: 'betrayal', tone: 'danger' });
+      toast(`${TheName(betrayer)} vous a trahi${GAP}Trêve\u00a0${BETRAYAL_TRUCE}s`, { icon: 'betrayal', tone: 'danger', important: true });
     } else {
-      toast(`${betrayer.name} a trahi ${victim.name}`, { logOnly: true, scope: 'world', about: [betrayer, victim] });
+      toast(`${TheName(betrayer)} a trahi ${theName(victim)}`, { logOnly: true, scope: 'world', about: [betrayer, victim] });
     }
   }
   return { ok: true };
@@ -258,7 +264,7 @@ export function pushHumanOffer(state, fromEnt, human, kind = 'alliance', toast =
   const waiting = dip.offers.filter((o) => o.toId === human.id);
   if (waiting.some((o) => o.fromId === fromEnt.id)) return false;
   if (waiting.length >= 3) {
-    if (toast && fromEnt.isPlayer) toast(`${human.name} a déjà trop de propositions à examiner`, { logOnly: true });
+    if (toast && fromEnt.isPlayer) toast(`${TheName(human)} a déjà trop de propositions à examiner`, { logOnly: true });
     return false;
   }
 
@@ -271,11 +277,11 @@ export function pushHumanOffer(state, fromEnt, human, kind = 'alliance', toast =
   });
   if (toast && human.isPlayer) {
     const text = {
-      renewal: `${fromEnt.name} propose de renouveler votre alliance`,
-      truce: `${fromEnt.name} vous demande une trêve`,
+      renewal: `${TheName(fromEnt)} propose de renouveler votre alliance`,
+      truce: `${TheName(fromEnt)} vous demande une trêve`,
     };
     toast(
-      text[kind] || `${fromEnt.name} vous propose une alliance`,
+      text[kind] || `${TheName(fromEnt)} vous propose une alliance`,
       { logOnly: true }
     );
   }
@@ -295,8 +301,8 @@ export function respondToDiplomacyOffer(state, offer, accepted, toast) {
   if (!accepted) {
     dip.cooldowns.set(dirKey(fromEnt.id, human.id), state.elapsedSeconds + PROPOSAL_COOLDOWN);
     adjustRelation(dip, fromEnt.id, human.id, REL_REFUSE_PENALTY);
-    if (reply) reply(`Offre d’alliance de ${fromEnt.name} refusée`, { logOnly: true });
-    else if (toast && fromEnt.isPlayer) toast(`${human.name} a décliné l’alliance`, { icon: 'betrayal', tone: 'danger' });
+    if (reply) reply(`Offre d’alliance ${ofName(fromEnt)} refusée`, { logOnly: true });
+    else if (toast && fromEnt.isPlayer) toast(`${TheName(human)} a décliné l’alliance`, { icon: 'betrayal', tone: 'danger' });
     return true;
   }
 

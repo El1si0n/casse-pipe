@@ -1,6 +1,6 @@
 /**
  * Rôle : Réglages de partie partagés dans un salon : lecture depuis le menu, contrôle de ce qui arrive du réseau, clé de carte ; remise en forme des noms de joueurs.
- * Exports : cleanSetup, cleanPlayerName, mapKey.
+ * Exports : cleanSetup, typedPlayerName, cleanPlayerName, mapKey.
  * Dépendances : src/config/constants.js, network.js, src/state/match-rules.js.
  */
 
@@ -25,12 +25,17 @@ export function cleanSetup(source) {
 }
 
 /**
- * Nom affichable : lettres, chiffres, espaces et quelques signes. Un nom reçu d'un autre joueur passe toujours par ici,
- * car certains panneaux l'écrivent en HTML. « VOUS » désigne le joueur de cet écran et ne peut être pris.
+ * Nom saisi par le joueur : lettres, chiffres, espaces et quelques signes, '' s'il n'en reste rien.
+ * « VOUS » désigne le joueur sans nom de cet écran et ne peut être pris.
  */
-export function cleanPlayerName(raw) {
+export function typedPlayerName(raw) {
   const name = String(raw ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, PLAYER_NAME_MAX).trim();
-  return !name || name.toUpperCase() === 'VOUS' ? 'Joueur' : name;
+  return name.toUpperCase() === 'VOUS' ? '' : name;
+}
+
+/** Nom montré aux autres joueurs. Tout nom reçu du réseau passe par ici, car certains panneaux l'écrivent en HTML. */
+export function cleanPlayerName(raw) {
+  return typedPlayerName(raw) || 'Joueur';
 }
 
 /** Deux réglages de même clé donnent la même carte. */

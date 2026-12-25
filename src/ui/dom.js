@@ -11,7 +11,9 @@ export function queryDom() {
     ctx: canvas.getContext('2d'),
 
     menuOverlay: document.getElementById('menu-overlay'),
+    brandName: document.getElementById('hud-brand-name'),
     gameHud: document.getElementById('game-hud'),
+    brandTitle: document.getElementById('brand-title'),
     appVersion: document.getElementById('app-version'),
     seedInput: document.getElementById('seed-input'),
     btnRerollSeed: document.getElementById('btn-reroll-seed'),
@@ -67,6 +69,7 @@ export function queryDom() {
     matchControls: document.getElementById('match-controls'),
     timerReadout: document.getElementById('timer-readout'),
     seasonReadout: document.getElementById('season-readout'),
+    peaceReadout: document.getElementById('peace-readout'),
     btnPause: document.getElementById('btn-pause'),
     iconPause: document.getElementById('icon-pause'),
     iconPlay: document.getElementById('icon-play'),
@@ -79,6 +82,7 @@ export function queryDom() {
     inspectorSwatch: document.getElementById('inspector-swatch'),
     inspectorName: document.getElementById('inspector-name'),
     inspectorStats: document.getElementById('inspector-stats'),
+    inspectorRows: document.getElementById('inspector-rows'),
 
     hudDock: document.getElementById('hud-dock'),
     dockTroops: document.getElementById('dock-troops'),

@@ -1,6 +1,6 @@
 /**
  * Rôle : Palettes cartographiques, effectifs des nations/tribus et profils de difficulté IA.
- * Exports : TRIBE_VIGOR, TRIBE_RAID_GRACE, TRIBE_WITS, START_SPACING, AI_AGGRESSION, AI_TEMPER_SHARE, AI_LEVEL_MIX, DIFFICULTY_PRESETS, DIFF_LABELS, PLAYER_PALETTE, PLAYER_COLOR_PRESETS, getPlayerPalette, NATION_PALETTES, EXTRA_NATION_PALETTES, BOT_PALETTES, computeFactionCounts, brightenRGB.
+ * Exports : TRIBE_VIGOR, TRIBE_TEMPERS, TRIBE_RAID_GRACE, TRIBE_WITS, START_SPACING, AI_AGGRESSION, AI_TEMPER_SHARE, AI_LEVEL_MIX, DIFFICULTY_PRESETS, DIFF_LABELS, PLAYER_PALETTE, PLAYER_COLOR_PRESETS, getPlayerPalette, NATION_PALETTES, EXTRA_NATION_PALETTES, BOT_PALETTES, TRIBE_OUTLINE_POLITICAL, computeFactionCounts, brightenRGB.
  * Dépendances : aucune (les noms sont dans faction-names.js).
  */
 
@@ -10,12 +10,23 @@ export const DIFF_LABELS = {
   hard: 'Impitoyable',
 };
 
-// Paramètre de partie « Vigueur des tribus » : croissance, expansion (part de leur taille maximale), rapport de force
+// Paramètre de partie « Vigueur des tribus » : croissance, expansion (multiplie leur souffle, 0 : aucune), rapport de force
 // exigé pour un raid (0 : aucun raid), raids sur les nations et le joueur, solidité en défense
 export const TRIBE_VIGOR = {
   passive: { growth: 0.7, expansion: 0, raidRatio: 0, raidsNations: false, grit: 0.88 },
   normal: { growth: 0.85, expansion: 1, raidRatio: 1.45, raidsNations: false, grit: 0.88 },
   fierce: { growth: 1.05, expansion: 1.6, raidRatio: 1.2, raidsNations: true, grit: 1 },
+};
+// Caractère d'une tribu, tiré à sa naissance selon sa branche (faction-names.js). Une tribu avance par poussées : plus elle
+// s'étend, plus elle attend d'avoir regroupé ses hommes avant de repartir.
+// reach : multiplie le souffle propre à la tribu (ent.breath, en cases), strain : part du plafond de troupes exigée en plus
+// à chaque souffle parcouru, ceiling : part exigée au plus (au-delà de 1 : la tribu finit par ne plus bouger),
+// commit : part de troupes ajoutée aux expansions, raidEdge : multiplie le rapport de force exigé pour un raid,
+// label : ce qu'en dit l'inspecteur en vue Politique
+export const TRIBE_TEMPERS = {
+  settled: { label: 'Tribu sédentaire', reach: 0.6, strain: 0.75, ceiling: 1.1, commit: -0.05, raidEdge: 1.3 },
+  steady: { label: 'Tribu', reach: 1, strain: 0.35, ceiling: 0.84, commit: 0, raidEdge: 1 },
+  nomad: { label: 'Tribu nomade', reach: 1.5, strain: 0.35, ceiling: 0.72, commit: 0.05, raidEdge: 0.92 },
 };
 // Répit laissé aux nations avant les premiers raids des tribus féroces (secondes de jeu)
 export const TRIBE_RAID_GRACE = 60;
@@ -222,12 +233,17 @@ export const EXTRA_NATION_PALETTES = [
   { fill: [86, 86, 214], border: [164, 164, 233], hex: '#5656d6' },
 ];
 
+// Gris des tribus, le même pour toutes et en toute saison : assez sombre pour la neige, assez clair pour les forêts.
+// Leur contour le prend tel quel ; leur nom et leurs pixels d'expansion en découlent, comme pour une nation
+const TRIBE_GREY = [148, 154, 168];
 export const BOT_PALETTES = [
-  { fill: [138, 146, 158], border: [178, 186, 198], hex: '#8a929e' },
-  { fill: [148, 144, 134], border: [188, 184, 174], hex: '#949086' },
-  { fill: [126, 142, 148], border: [168, 184, 190], hex: '#7e8e94' },
-  { fill: [144, 138, 150], border: [184, 178, 190], hex: '#908a96' },
+  { fill: [138, 146, 158], border: TRIBE_GREY, hex: '#8a929e' },
+  { fill: [148, 144, 134], border: TRIBE_GREY, hex: '#949086' },
+  { fill: [126, 142, 148], border: TRIBE_GREY, hex: '#7e8e94' },
+  { fill: [144, 138, 150], border: TRIBE_GREY, hex: '#908a96' },
 ];
+// Leur contour en vue Politique, où elles sont pleines et grises : plus clair, sinon deux tribus voisines n'en feraient qu'une
+export const TRIBE_OUTLINE_POLITICAL = [180, 183, 188];
 
 // Effectifs de la partie : ceux de la taille de carte, sauf nombre choisi dans les paramètres
 export function computeFactionCounts(mapSizeKey, rules = null) {

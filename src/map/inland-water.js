@@ -1,12 +1,13 @@
 /**
  * Rôle : Teintes des eaux intérieures selon leur profondeur (rivière claire, fleuve, lac à fosse décentrée), liseré de rive des lacs et berges adoucies.
  * Exports : inlandWaterDepth, lakeDepth, isLakeShore, shadeInlandWater, tintInlandWater, blendRiverBanks.
- * Dépendances : src/config/terrain.js, src/core/noise.js, src/core/format.js.
+ * Dépendances : src/config/terrain.js, src/core/noise.js, src/core/format.js, texture-noise.js.
  */
 
 import { TERRAIN } from '../config/terrain.js';
 import { clamp01, smoothstep } from '../core/noise.js';
 import { clampByte, packRGBA } from '../core/format.js';
+import { valueNoise } from './texture-noise.js';
 
 const SHORE_REACH = 5;
 const LAKE_REACH = 8;
@@ -42,25 +43,6 @@ export function inlandWaterDepth(terrain, width, height, x, y, reach = SHORE_REA
     }
   }
   return (Math.sqrt(best) - 1) / (reach - 1);
-}
-
-// Bruit de valeur lissé par hachage de position : déterministe, sans consommer le PRNG de la carte
-function hash01(ix, iy) {
-  let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-}
-
-function valueNoise(x, y) {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const a = hash01(ix, iy) + (hash01(ix + 1, iy) - hash01(ix, iy)) * sx;
-  const b = hash01(ix, iy + 1) + (hash01(ix + 1, iy + 1) - hash01(ix, iy + 1)) * sx;
-  return a + (b - a) * sy;
 }
 
 // Profondeur d'un lac : la distance à la rive est déformée par un bruit lent, la fosse se décale du centre

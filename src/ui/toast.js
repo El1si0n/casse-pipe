@@ -4,7 +4,7 @@
  * Dépendances : aucune (reçoit la pile de dépêches, le retour curseur, le relais journal et l'aiguillage sonore).
  */
 
-// Options reconnues : tone, icon, feedback, logOnly, skipLog, scope, group, focus
+// Options reconnues : tone, important (icône en couleur : menace, perte de troupes, grand tournant), icon, feedback, logOnly, skipLog, scope, group, focus
 export function createToast({ dispatches, cursorHint, onLog = null, onNotice = null }) {
   function notify(msg, opts = null) {
     if (!msg) return;

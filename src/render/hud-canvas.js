@@ -1,11 +1,8 @@
 /**
- * Rôle : Rendu vectoriel sur carte (placement, noms avec icônes diplomatiques là où le joueur les connaît, réticule des destinations, zone d'une expédition).
- * Exports : drawSpawnFlag, renderSpawnPreview, renderLabels, renderSurveyZone, renderContextReticle.
- * Dépendances : src/game/intel.js, src/render/label-icons.js.
+ * Rôle : Repères du joueur sur la carte : drapeau de placement, réticule des destinations, zone d'une expédition.
+ * Exports : drawSpawnFlag, renderSpawnPreview, renderSurveyZone, renderContextReticle.
+ * Dépendances : aucune.
  */
-
-import { troopsLabel } from '../game/intel.js';
-import { drawAllianceIcon, drawBetrayalIcon, drawLeaderCrown, drawWarIcon } from './label-icons.js';
 
 const FLAG_POLE_PIXELS = [
   [0, -5], [0, -4], [0, -3], [0, -2], [0, -1],
@@ -105,143 +102,6 @@ export function drawSpawnFlag(ctx, viewWidth, viewHeight, camera, tileX, tileY, 
 export function renderSpawnPreview(ctx, viewWidth, viewHeight, camera, engine, hoverTile) {
   if (!engine.isValidSpawnTile(hoverTile.x, hoverTile.y)) return;
   drawSpawnFlag(ctx, viewWidth, viewHeight, camera, hoverTile.x, hoverTile.y, engine.player ? engine.player.palette : null);
-}
-
-// Sans brouillard, un nom se place sur le pays entier
-const WHOLE_MAP = { isLive: true };
-
-function tintLabelColor(rgb, whiteMix, alpha) {
-  const r = Math.round(rgb[0] + (255 - rgb[0]) * whiteMix);
-  const g = Math.round(rgb[1] + (255 - rgb[1]) * whiteMix);
-  const b = Math.round(rgb[2] + (255 - rgb[2]) * whiteMix);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-/** Nom écrit sur la carte : à plusieurs, le joueur de cet écran lit le nom de son pays plutôt que « VOUS ». */
-function mapName(world, ent) {
-  return ent.isPlayer && world.table ? world.table.seats[world.table.seat].name : ent.name;
-}
-
-export function renderLabels(ctx, viewWidth, viewHeight, camera, engine, entityAlphas = null) {
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  const isPolitical = engine.viewMode === 'political';
-  // Vue Politique : noms plus grands et plus clairs, ce sont les États qu'on lit d'abord
-  const labelScale = isPolitical ? 1.14 : 1;
-  const entities = engine.entities;
-
-  for (let i = 0; i < entities.length; i++) {
-    const ent = entities[i];
-    if (!ent.alive || ent.tileCount < 14) continue;
-
-    const entAlpha = entityAlphas ? entityAlphas[ent.id] : 1;
-    if (entAlpha <= 0.01) continue;
-    // Dans le brouillard : au cœur de la partie connue du pays, sans son effectif s'il est hors de vue
-    const place = engine.fog || engine.seesOldMap ? engine.whereIs(ent) : WHOLE_MAP;
-    if (!place) {
-      ent.drawLabelX = undefined;
-      continue;
-    }
-    const placeX = place === WHOLE_MAP ? ent.labelX : place.x;
-    const placeY = place === WHOLE_MAP ? ent.labelY : place.y;
-    const tiles = place === WHOLE_MAP ? ent.tileCount : place.tiles;
-    ctx.globalAlpha = place.isLive ? entAlpha : entAlpha * 0.6;
-
-    if (ent.drawLabelX === undefined) {
-      ent.drawLabelX = placeX;
-      ent.drawLabelY = placeY;
-    } else {
-      ent.drawLabelX += (placeX - ent.drawLabelX) * 0.14;
-      ent.drawLabelY += (placeY - ent.drawLabelY) * 0.14;
-    }
-
-    const sx = viewWidth * 0.5 + (ent.drawLabelX - camera.x) * camera.zoom;
-    const sy = viewHeight * 0.5 + (ent.drawLabelY - camera.y) * camera.zoom + (1 - entAlpha) * 4;
-    // Marge d'un demi-nom parmi les plus longs, pour qu'il ne disparaisse pas d'un coup au bord
-    if (sx < -170 || sx > viewWidth + 170 || sy < -40 || sy > viewHeight + 40) continue;
-
-    const visualDiameter = Math.sqrt(tiles) * camera.zoom;
-    const borderRgb = ent.palette.border;
-
-    if (ent.type === 'bot') {
-      if (visualDiameter < 20) continue;
-      const fade = Math.min(1, (visualDiameter - 20) / 10);
-      const size = Math.round(Math.max(8.5, Math.min(10.5, 6.6 + visualDiameter * 0.062)) * labelScale * 2) * 0.5;
-      const subSize = Math.max(7.5, size - 1.2);
-      const mix = isPolitical ? 0.5 : 0.2;
-
-      ctx.shadowColor = `rgba(4, 7, 11, ${(0.88 * fade).toFixed(2)})`;
-      ctx.shadowBlur = 2.5;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 1;
-
-      ctx.font = `500 ${size}px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
-      ctx.fillStyle = tintLabelColor(borderRgb, mix, +(0.8 * fade).toFixed(2));
-      ctx.fillText(ent.name, sx, sy - subSize * 0.48);
-
-      const tStr = place.isLive ? troopsLabel(engine.world, ent) : '';
-      ctx.font = `400 ${subSize}px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
-      ctx.fillStyle = tintLabelColor(borderRgb, mix + 0.08, +(0.66 * fade).toFixed(2));
-      ctx.fillText(tStr, sx, sy + size * 0.48);
-      continue;
-    }
-
-    if (!ent.isPlayer && visualDiameter < 13) continue;
-    const fade = ent.isPlayer ? 1 : Math.min(1, (visualDiameter - 13) / 9);
-
-    const titleSize =
-      Math.round(Math.max(10, Math.min(16.5, 8.2 + visualDiameter * 0.075)) * labelScale * 2) * 0.5;
-    const subSize = Math.round(Math.max(8.5, titleSize - 2.2) * 2) * 0.5;
-    const nameMix = isPolitical ? 0.62 : 0.22;
-    const troopMix = isPolitical ? 0.66 : 0.32;
-
-    if (engine.state === 'PLAYING' && ent.id === engine.leaderId && !engine.fog) {
-      drawLeaderCrown(ctx, sx, sy - titleSize * 1.08);
-    }
-
-    ctx.shadowColor = `rgba(4, 7, 11, ${(0.94 * fade).toFixed(2)})`;
-    ctx.shadowBlur = 3;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 1;
-
-    const nameAlpha = ent.isPlayer ? 0.98 : +(0.95 * fade).toFixed(2);
-    const troopAlpha = ent.isPlayer ? 0.86 : +(0.78 * fade).toFixed(2);
-
-    ctx.font = `600 ${titleSize}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif`;
-    ctx.fillStyle = tintLabelColor(borderRgb, nameMix, nameAlpha);
-    ctx.fillText(mapName(engine.world, ent), sx, sy - subSize * 0.48);
-
-    // En coalition, les alliés se voient dès le choix de la capitale
-    if ((engine.state === 'PLAYING' || ent.camp > 0) && !ent.isPlayer) {
-      const isAlly = engine.areAlliedWithPlayer(ent.id);
-      const isAtWar = !isAlly && engine.isAtWarWithPlayer(ent.id);
-      const betrayalMark = !isAlly && !isAtWar ? engine.getPlayerBetrayalMark(ent.id) : null;
-      const isGlobalTraitor = !isAlly && !isAtWar && !betrayalMark && engine.getTraitorRemaining(ent.id) > 0;
-      if (isAlly || isAtWar || betrayalMark || isGlobalTraitor) {
-        const nameW = ctx.measureText(ent.name).width;
-        const rightEdge = sx - nameW * 0.5 - 5.5;
-        const iconY = sy - subSize * 0.48;
-        const iconShadow = `rgba(4, 7, 11, ${(0.94 * fade).toFixed(2)})`;
-        if (isAlly) {
-          const iconColor = tintLabelColor(borderRgb, nameMix, nameAlpha);
-          drawAllianceIcon(ctx, rightEdge, iconY, titleSize, iconColor, iconShadow);
-        } else if (isAtWar) {
-          drawWarIcon(ctx, rightEdge, iconY, titleSize, iconShadow);
-        } else {
-          drawBetrayalIcon(ctx, rightEdge, iconY, titleSize, Boolean(betrayalMark), iconShadow);
-        }
-      }
-    }
-
-    const troopStr = place.isLive ? troopsLabel(engine.world, ent) : '';
-    ctx.font = `500 ${subSize}px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
-    ctx.fillStyle = tintLabelColor(borderRgb, troopMix, troopAlpha);
-    ctx.fillText(troopStr, sx, sy + titleSize * 0.48);
-  }
-
-  ctx.restore();
 }
 
 // Taille minimale à l'écran d'un pixel de la zone : en deçà, il couvre plusieurs cases

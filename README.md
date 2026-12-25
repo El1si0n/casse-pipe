@@ -8,10 +8,10 @@
 Un monde généré avec sa géologie, son climat et ses saisons. Des nations qui négocient, trahissent et s'épuisent.
 
 [![Jouer](https://img.shields.io/badge/Jouer-en%20ligne-f5f5f7?style=for-the-badge&labelColor=090c11)](https://cassepipe.elision.dev/)
-![Version](https://img.shields.io/badge/version-0.10.95-f5f5f7?style=for-the-badge&labelColor=090c11)
+![Version](https://img.shields.io/badge/version-0.16.0-f5f5f7?style=for-the-badge&labelColor=090c11)
 ![Stack](https://img.shields.io/badge/Vanilla%20JS-sans%20build-f5f5f7?style=for-the-badge&labelColor=090c11)
 
-![Une partie en cours : votre pays en bleu, un allié à l'est, une guerre à l'ouest](docs/images/partie.jpg)
+![Une partie en cours : votre pays en bleu, un allié à l'ouest, une guerre à l'est](docs/images/partie.jpg)
 
 </div>
 
@@ -19,10 +19,11 @@ Un monde généré avec sa géologie, son climat et ses saisons. Des nations qui
 
 | Comprendre | Conquérir | Négocier | Référence |
 | :--- | :--- | :--- | :--- |
-| [Vous venez d'OpenFront ?](#vous-venez-dopenfront-) | [Troupes](#troupes) | [Diplomatie](#diplomatie) | [Commandes](#commandes) |
-| [Premiers pas](#premiers-pas) | [Combat](#combat) | [Les bots](#les-bots) | [Paramètres de partie](#paramètres-de-partie) |
-| [Le monde](#le-monde) | [Encerclement](#encerclement) | [Espions](#effectifs-estimés-et-espions) | [Jouer à plusieurs](#jouer-à-plusieurs) |
-| [Saisons](#saisons) | [Terrain](#terrain) · [Mer](#mer) | | [Installer](#installer-et-héberger) |
+| [Vous venez d'OpenFront ?](#vous-venez-dopenfront-) | [Troupes](#troupes) | [Diplomatie](#diplomatie) | [Paramètres de partie](#paramètres-de-partie) |
+| [Premiers pas](#premiers-pas) | [Combat](#combat) | [Les bots](#les-bots) | [Jouer à plusieurs](#jouer-à-plusieurs) |
+| [Noms et titres](#noms-et-titres) | [Encerclement](#encerclement) | [Effectifs estimés et espions](#effectifs-estimés-et-espions) | [Commandes](#commandes) |
+| [Le monde](#le-monde) | [Terrain](#terrain) | [Brouillard de guerre](#brouillard-de-guerre) | [Fin de partie](#fin-de-partie) |
+| [Saisons](#saisons) | [Mer](#mer) | | [Installer](#installer-et-héberger) |
 
 ---
 
@@ -44,7 +45,7 @@ Le principe est le même : une capitale, un curseur de troupes, des voisins. Le 
 
 1. **Lisez la carte avant de poser votre capitale.** Un bon fleuve vaut une armée.
 2. **Coupez, n'écrasez pas.** Une région isolée du reste du pays finit par se rendre.
-3. **Surveillez la saison.** Attaquer dans la neige peut coûter presque deux fois plus cher.
+3. **Surveillez la saison.** Avancer dans la neige peut coûter plus de deux fois plus cher.
 4. **Prévoyez le trajet.** Une demande d'alliance est un convoi qui peut être intercepté.
 5. **Finissez vos guerres.** Un peuple qui se bat trop longtemps recrute et défend moins bien.
 
@@ -52,7 +53,9 @@ Le principe est le même : une capitale, un curseur de troupes, des voisins. Le 
 
 ## Premiers pas
 
-![Choix de la capitale sur une carte neuve](docs/images/capitale.jpg)
+![Choix de la capitale : le drapeau suit la souris, l'inspecteur décrit la case en haut à droite](docs/images/capitale.jpg)
+
+Sur l'écran titre, la pastille de couleur choisit la vôtre parmi huit, et la flèche ronde tire un autre monde.
 
 1. **Fondez votre capitale** sur une plaine près d'une rivière, dos à la mer ou à une montagne.
 2. **Cliquez sur une terre libre** pour vous étendre. Vos troupes prennent d'abord le terrain facile.
@@ -60,7 +63,36 @@ Le principe est le même : une capitale, un curseur de troupes, des voisins. Le 
 4. **Gardez votre armée à moitié pleine**, c'est là qu'elle recrute le plus vite.
 5. **Clic droit sur un voisin** pour proposer une alliance avant qu'il ne choisisse sa cible.
 
+Un terrain ou une commande à retrouver ? Le bouton `i`, en haut à gauche, ouvre la légende.
+
 Toutes les nations commencent comme vous, avec 135 cases et 1 000 troupes. Les tribus sont plus petites. Réduit à moins de 5 cases, un pays disparaît : son dernier assaillant annexe ce qu'il en reste.
+
+---
+
+## Noms et titres
+
+Un pays garde son nom toute la partie, mais son titre suit sa taille : la Seigneurie de Valmorne devient Baronnie, Comté, puis Royaume et Empire, et redescend si elle recule. Le lieu de naissance décide de ses titres et de l'écriture de son nom sur la carte.
+
+![Six pays, six écritures : une seigneurie, une cité, une chefferie, un jaghir, une flotte pirate et un clan](docs/images/titres.jpg)
+
+| Né dans… | Ses titres, du plus petit au plus grand |
+| :--- | :--- |
+| Plaines | Seigneurie, Baronnie, Comté, Marquisat, Duché, Principauté, Royaume, Empire |
+| Fleuves | Village, Bourg, Ville, Cité, Cité libre, Cité-État, Ligue urbaine, Empire |
+| Côtes | Commune, Cité, Cité-État, République, Grande République, Sérénissime République, Union, Empire |
+| Montagnes | Hameau, Clan, Vallée, Canton, Ligue, Confédération, Royaume, Empire |
+| Désert | Oasis, Cheikhat, Émirat, Grand Émirat, Chérifat, Sultanat, Grand Sultanat, Empire |
+| Steppe | Campement, Oulous, Beylicat, Grand Beylicat, Khanat, Grande Horde, Grand Khanat, Empire |
+| Jungle | Village, Jaghir, Zamindarie, Nayakat, Nababie, Raj, Maharajat, Empire |
+
+Ce ne sont que les plus courants : il existe 21 échelles de nations, dont des ordres militaires, des voïvodies, des shogunats ou de grandes maisons, et 7 de tribus, des campements aux équipages pirates.
+
+| Titre | 2e | 3e | 4e | 5e | 6e | 7e | 8e |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Nations, part des terres | 1,5 % | 4 % | 7 % | 11 % | 17 % | 25 % | 40 % |
+| Tribus | 400 cases | 1 000 cases | 2 500 cases | 4 000 cases | 17 % | 25 % | 40 % |
+
+Un titre ne se perd que 15 % sous son palier. Il ne donne aucun avantage. Dans le brouillard de guerre, un pays hors de vue garde le dernier titre que vous lui avez connu.
 
 ---
 
@@ -68,7 +100,8 @@ Toutes les nations commencent comme vous, avec 135 cases et 1 000 troupes. Les t
 
 ![Vitesse de recrutement selon le remplissage de l'armée](docs/images/schema-croissance.svg)
 
-- **Le plafond dépend de vos terres** : 2 000, plus 9 par case, corrigé par le terrain. Une plaine irriguée nourrit bien plus qu'un désert.
+- **Le plafond dépend de vos terres** : 2 000, plus 10 par case, corrigé par le terrain, son climat et sa fertilité. Une plaine au bord d'un fleuve nourrit dix fois plus qu'un désert.
+- **Le recrutement aussi**, pour moitié : à taille égale, un pays de vallées remplit ses rangs plus vite qu'un pays de sables ou de glaces.
 - **Une armée pleine ne grandit plus.** Dépensez avant d'arriver au plafond.
 - **Chaque guerre ralentit le recrutement** : environ 6 % dès le premier front, davantage à chaque front ajouté. Riposter à un agresseur pèse trois fois moins que d'ouvrir un front.
 
@@ -103,7 +136,7 @@ La **pastille** posée sur chaque front donne l'écart entre les deux vagues : v
 
 La manœuvre la plus rentable du jeu.
 
-![Une région de Terranera, hachurée, coupée de son pays](docs/images/encerclement.jpg)
+![Une région de la Baronnie de Vertbois, hachurée, coupée de son pays par le Canton de Marin](docs/images/encerclement.jpg)
 
 ![Les trois temps d'un encerclement](docs/images/schema-encerclement.svg)
 
@@ -124,14 +157,17 @@ La manœuvre la plus rentable du jeu.
 
 | À retenir | |
 | :--- | :--- |
-| **Montagnes, collines** | la meilleure frontière. Peu peuplées, mais ruineuses à prendre |
+| **Montagnes, collines** | la meilleure frontière. Peu peuplées, surtout sous un climat glacé ou aride, mais ruineuses à prendre |
 | **Rivières** | elles freinent l'assaut et nourrissent les terres voisines : à tenir des deux côtés |
 | **Fleuves et lacs** | infranchissables à pied, mais on y navigue pour débarquer en face |
 | **Plaines, littoral** | riches et rapides à prendre, donc rapides à perdre |
-| **Déserts, glaciers, toundra** | presque vides, et ils tuent les colonnes qui les traversent |
+| **Déserts, glaciers, toundra** | presque vides, lents à conquérir, et ils tuent les colonnes qui les traversent |
+| **Marais** | un bourbier, sauf l'hiver au nord : le gel durcit le sol et ouvre le passage |
 | **Sommets** | personne ne passe |
 
-**Fertilité.** À moins de 7 cases d'une eau douce, le sol peut nourrir **jusqu'à 70 % de troupes en plus**. Les vallées et les deltas sont les vrais trésors de la carte ; en vue Géographie, ils portent un semis de points clairs.
+**Fertilité.** L'eau douce enrichit les terres voisines : jusqu'à 10 cases d'un fleuve, 5 d'une rivière, 4 d'un lac. Au bord d'un fleuve, une plaine gagne **près de 0,9 de capacité**, les trois quarts d'une plaine de plus, et une oasis nourrit presque cinq fois plus de monde que le désert autour. La pluie suffit aussi : loin de toute rivière, une plaine tempérée bien arrosée gagne jusqu'à 0,4, une steppe 0,3, une forêt 0,2. Les vallées, les deltas et les oasis sont les vrais trésors de la carte ; en vue Géographie, ils portent un semis de points clairs.
+
+**Climat.** Une même colline ne nourrit pas autant de monde partout. Sous un climat glacé ou aride, les plaines, collines, montagnes et marais perdent jusqu'à 60 % de leur capacité, davantage encore quand froid et sécheresse se cumulent ; le littoral, qui vit aussi de la pêche, en perd deux fois moins.
 
 <details>
 <summary><b>Toutes les valeurs par terrain</b></summary>
@@ -142,20 +178,23 @@ La manœuvre la plus rentable du jeu.
 
 | Terrain | Défense | Capacité | Progression | Marche | Route | Usure par s |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Steppe | ×0,85 | ×0,9 | ×0,85 | ×1,1 | ×0,95 | |
-| Plaine | ×1 | ×1,15 | ×1 | ×1 | ×1 | |
+| Steppe | ×0,85 | ×0,8 | ×0,85 | ×1,1 | ×0,95 | |
+| Plaine | ×1 | ×1,2 | ×1 | ×1 | ×1 | |
 | Littoral | ×0,9 | ×1,05 | ×1 | ×1 | ×1 | |
 | Forêt | ×1,25 | ×1 | ×1,2 | ×0,82 | ×1,18 | |
-| Taïga | ×1,35 | ×0,7 | ×1,45 | ×0,72 | ×1,35 | 0,4 % |
-| Toundra | ×0,95 | ×0,45 | ×1,3 | ×0,8 | ×1,3 | 1 % |
-| Désert | ×0,8 | ×0,4 | ×1,5 | ×0,78 | ×1,8 | 2 % |
+| Taïga | ×1,35 | ×0,65 | ×1,6 | ×0,65 | ×1,6 | 0,6 % |
+| Toundra | ×0,95 | ×0,3 | ×1,8 | ×0,65 | ×1,9 | 1,5 % |
+| Désert | ×0,95 | ×0,2 | ×2,2 | ×0,6 | ×2,6 | 3 % |
 | Collines | ×1,7 | ×0,85 | ×1,85 | ×0,62 | ×1,45 | |
-| Jungle | ×1,6 | ×0,75 | ×2,2 | ×0,5 | ×2 | 0,8 % |
-| Marais | ×1,4 | ×0,65 | ×2,4 | ×0,46 | ×2,2 | 1,2 % |
-| Rivière | ×1,8 | ×1,1 | ×2,6 | ×0,52 | ×1,6 | |
-| Glacier | ×1,3 | ×0,2 | ×3,4 | ×0,4 | ×4 | 3 % |
-| Montagne | ×3 | ×0,55 | ×4 | ×0,38 | ×2,6 | |
+| Jungle | ×1,6 | ×0,7 | ×2,2 | ×0,5 | ×2,1 | 1,2 % |
+| Marais | ×1,4 | ×0,5 | ×2,4 | ×0,46 | ×2,2 | 1,2 % |
+| Rivière | ×1,8 | ×1 | ×2,6 | ×0,52 | ×1,6 | |
+| Glacier | ×1,3 | ×0,05 | ×4,5 | ×0,3 | ×6 | 4 % |
+| Montagne | ×3 | ×0,4 | ×4 | ×0,38 | ×2,8 | 0,6 % |
 | Banquise (hiver) | ×0,7 | ×0,05 | ×1,1 | ×0,75 | ×2,4 | 0,6 % |
+| Lac gelé (hiver) | ×0,7 | ×0,05 | ×1,1 | ×0,8 | ×1,6 | |
+| Fleuve gelé (hiver) | ×0,75 | ×0,05 | ×1,1 | ×0,8 | ×1,3 | |
+| Rivière gelée (hiver) | ×0,9 | ×1 | ×1,2 | ×0,85 | ×1,1 | |
 
 </details>
 
@@ -173,16 +212,22 @@ Rien n'est dessiné à la main, et rien n'est posé au hasard : une chaîne de m
 
 | | Terres | Style de partie |
 | :--- | :---: | :--- |
-| **Continents** | 34 % | guerres terrestres, puis débarquements entre blocs |
-| **Archipel** | 25 % | tropical, naval, jamais de glace |
-| **Pangée** | 41 % | tout le monde se touche : diplomatie obligatoire |
-| **Fjords** | 32 % | côtes découpées, montagnes, hivers rudes et banquise |
+| **Continents** | 32 % | guerres terrestres, puis débarquements ; la graine choisit parmi sept silhouettes (blocs rivaux, mer intérieure, isthme…) |
+| **Archipel** | 21 % | tropical, naval, jamais de glace ; sept silhouettes (long arc, couronne autour d'une mer, terre brisée, grande île, archipels rivaux…) |
+| **Pangée** | 32 % | un seul supercontinent, tout le monde se touche : diplomatie obligatoire ; sept silhouettes là aussi (golfe géant, mer fermée, sablier, serpent…) |
+| **Fjords** | 26 % | bras de mer profonds, montagnes, hivers rudes et banquise ; sept silhouettes (cordillère, îles jumelles, détroits serrés, golfe froid, presqu'île…) |
 
 La **graine** affichée en haut de l'écran titre recrée le même monde, avec les mêmes réglages. Partagez-la.
 
 ### Lire la carte : la vue Géographie
 
-`V` change de vue, `Maj + V` change de lecture. L'inspecteur détaille la case survolée.
+`V` change de vue, `Maj + V` change de lecture. En haut à droite, l'inspecteur détaille la case survolée, et chaque vue y répond à une seule question :
+
+| Vue | Ce que dit l'inspecteur |
+| :--- | :--- |
+| **Paysage** | qui tient la case et avec combien de troupes, et ce qui vous lie à lui : guerre, alliance, trêve |
+| **Politique** | ses relations : avec vous, ses alliés, ses ennemis, et sa part des terres |
+| **Géographie** | le terrain seul : défense, marche, capacité et usure dans la lecture Biomes, ou la mesure de la lecture choisie |
 
 ![Les six lectures de la géographie](docs/images/geographie.jpg)
 
@@ -217,13 +262,23 @@ La **graine** affichée en haut de l'écran titre recrée le même monde, avec l
 
 ![Intensité des saisons au fil de l'année](docs/images/schema-saisons.svg)
 
-La saison de départ est tirée au hasard, et chaque case réagit selon son climat : l'hiver ne gêne pas les tropiques, la mousson ne touche pas le nord.
+La saison de départ est tirée au hasard, et chaque case réagit selon son climat : l'hiver ne gêne pas les tropiques, la mousson ne touche pas le nord. Neige et glaces se voient dès le choix de la capitale.
 
-### La mer gèle
+| Au plus fort de la saison | Assauts | Marche des colonnes | Usure par s |
+| :--- | :---: | :---: | :---: |
+| **Hiver**, terres froides | ×2,25 | −45 % | 1,2 % |
+| **Mousson** (été), tropiques humides | ×1,6 | −30 % | 0,8 % |
+| **Saison sèche** (hiver), tropiques arides | ×1,4 | −15 % | 1,2 % |
 
-L'hiver, les détroits, fjords et baies des mers froides se couvrent de glace. Un passage à pied s'ouvre, un port se ferme.
+*Assauts* : s'applique à la progression du terrain. Contingents, émissaires et espions tiennent compte de la saison pour choisir leur route : ils font le tour d'un désert ou d'un pays enneigé quand le détour vaut la peine.
 
-- **La glace se traverse** comme une terre, sans nourrir presque personne.
+### Les eaux gèlent
+
+L'hiver, les détroits, fjords et baies des mers froides se couvrent de glace. La glace part des côtes et gagne le large : un passage à pied s'ouvre quand les deux rives se rejoignent, un port se ferme. Les lacs, les fleuves et les rivières gèlent aussi, chacun selon sa température : ceux du nord les premiers et pour longtemps, ceux du sud jamais.
+
+- **La glace se traverse** comme une terre, sans nourrir presque personne. Visez l'autre rive d'un lac, vos troupes coupent tout droit.
+- **Une rivière gelée ne protège plus** celui qui se tient derrière.
+- **Aucune capitale ne se fonde sur la glace**, il faut la terre ferme.
 - **Un navire pris dans les glaces** reste bloqué et perd des hommes jusqu'au dégel.
 - **Au dégel, la glace cède** : une armée qui s'y trouve perd 35 % de ses troupes.
 
@@ -234,7 +289,7 @@ L'hiver, les détroits, fjords et baies des mers froides se couvrent de glace. U
 
 ## Mer
 
-![Des navires de plusieurs nations en mer](docs/images/mer.jpg)
+![Quatre navires, cerclés, approchent d'une côte et de l'embouchure d'un fleuve](docs/images/mer.jpg)
 
 `Clic droit` puis **Bateau** pour débarquer. Il faut 60 troupes, et vous pouvez avoir 3 navires en mer.
 
@@ -263,7 +318,7 @@ Un voisin direct répond vite. Une nation lointaine, derrière un pays en guerre
 | | Durée | À savoir |
 | :--- | :---: | :--- |
 | **Alliance** | 150 s | 2 au maximum, renouvelable dans les 30 dernières secondes. Après un refus, attendez 30 s |
-| **Trêve** | 45 s | se demande en guerre ou juste après. Attaquer pendant que l'émissaire voyage la fait échouer |
+| **Trêve** | 45 s (réglable) | se demande en guerre ou juste après. Attaquer pendant que l'émissaire voyage la fait échouer |
 | **Contingent** | trajet réel | renfort envoyé à un allié : 88 % des hommes sont remis, moins les pertes de la route |
 
 **Ce qui convainc une nation :** de bonnes relations, un ennemi commun, une guerre en cours, des forces proches des vôtres. **Ce qui la refroidit :** un pays qui tient déjà un quart des terres, un passé de traître, ou le besoin de s'étendre chez vous.
@@ -332,7 +387,15 @@ En Calme, les nations attendent environ 6 minutes avant de se faire la guerre, v
 
 ### Les tribus
 
-Petites, sans diplomatie, elles recrutent 15 % moins vite et plafonnent en taille. C'est votre première source de terres, et une prise rapide pour qui sait se servir avant les autres. Elles se pillent aussi entre elles.
+Petites, sans diplomatie, elles recrutent 15 % moins vite que les nations. C'est votre première source de terres, et une prise rapide pour qui sait se servir avant les autres. Elles se pillent aussi entre elles.
+
+Elles s'étendent **par poussées** : plus une tribu est grande, plus elle attend d'avoir regroupé ses hommes avant de repartir. Chacune a son caractère, tiré selon le peuple dont elle vient, et la vue Politique le dit au survol.
+
+| Caractère | Comportement | Où en trouver |
+| :--- | :--- | :--- |
+| Sédentaire (une sur quatre) | s'arrête à quelques centaines de cases, pille rarement | montagnes, côtes et jungles surtout |
+| Ordinaire (une sur deux) | avance, souffle, repart | partout |
+| Nomade (une sur cinq) | s'étend vite et loin, avec de courtes pauses | steppes, toundra, prairies et déserts surtout |
 
 ---
 
@@ -361,6 +424,8 @@ Un renseignement reste net 20 secondes et ne vaut plus rien après 90. **Votre a
 ## Brouillard de guerre
 
 *Option « Brouillard », désactivée par défaut.*
+
+![Un pays entouré de nuages, une île découverte à l'ouest et le menu des trois expéditions](docs/images/brouillard.jpg)
 
 Dès le menu et jusqu'au choix de votre capitale, le monde n'apparaît que sur une vieille carte, réduite au contour des terres : le mode passe le réglage **Carte de départ** sur Contour, que vous pouvez aussi choisir sans brouillard. Activer le mode tire une nouvelle carte, pour que personne ne la connaisse d'avance. Ensuite, un nuage couvre tout ce que vous n'avez jamais vu.
 
@@ -400,15 +465,15 @@ C'est cher : **la moitié seulement des survivants reprend les armes au retour**
 
 ## Jouer à plusieurs
 
-<img src="docs/images/salon.jpg" alt="La fenêtre du salon sur l'écran titre" width="620">
+<img src="docs/images/salon.jpg" alt="Le salon vu par un invité : code, joueurs présents et réglages de l'hôte" width="620">
 
 De 2 à 8 joueurs en salon privé, avec les bots sur la même carte. Un joueur crée le salon et partage son code de 5 caractères.
 
 - **45 secondes** pour choisir sa capitale. Vous voyez le drapeau des autres se déplacer en direct.
-- **L'hôte** règle la carte, la pause et la vitesse. S'il part, le suivant prend sa place.
+- **L'hôte** règle la partie, la pause et la vitesse. Les invités lisent dans le salon les réglages qu'il a changés. S'il part, le suivant prend sa place.
 - **Coupure ?** Rechargez la page, vous reprenez votre pays. L'IA le gouverne après 20 s d'absence.
 - **Abandonner est définitif**, et l'IA hérite du pays. Vous pouvez rester observer.
-- **Un seul vainqueur**, alliés ou non.
+- **Un seul vainqueur**, alliés ou non, sauf entre camps fixes (Coalition, Seul contre tous) : tout le camp l'emporte.
 
 ---
 
@@ -416,7 +481,7 @@ De 2 à 8 joueurs en salon privé, avec les bots sur la même carte. Un joueur c
 
 ![Écran de fin et statistiques](docs/images/statistiques.jpg)
 
-Courbes de territoire et de troupes, frise des alliances et des guerres, bilan détaillé : de quoi trouver la minute où tout a basculé. Vous pouvez ensuite rejouer la graine ou observer la suite.
+Courbes de territoire et de troupes, frise des alliances et des guerres, bilan détaillé : de quoi trouver la minute où tout a basculé. Vous pouvez ensuite rejouer la graine, ou rester pour continuer et observer la suite.
 
 ---
 
@@ -436,17 +501,19 @@ Courbes de territoire et de troupes, frise des alliances et des guerres, bilan d
 | Nouvelle carte (maintenir en partie) | `R` | Menu |
 | Fermer, menu | `Échap` | |
 
-![Le jeu sur téléphone](docs/images/mobile.jpg)
+![Le jeu sur téléphone, couché et droit](docs/images/mobile.jpg)
 
 Sur téléphone, le journal s'efface après quelques secondes sans nouvelle et se relit en pause. Pour jouer sans les barres du navigateur, ajoutez le site à l'écran d'accueil depuis le menu de partage.
+
+Les nouveautés de chaque version se lisent sur l'écran titre, d'un clic sur le numéro de version.
 
 ---
 
 ## Paramètres de partie
 
-<img src="docs/images/parametres.jpg" alt="La fenêtre des paramètres, onglet Monde" width="620">
+<img src="docs/images/modes.jpg" alt="L'onglet Modes : cinq modes à cumuler, Brouillard de guerre activé" width="620">
 
-Le bouton à curseurs de l'écran titre ouvre 34 réglages, et un onglet **Modes** pour aller plus vite :
+Le bouton à curseurs de l'écran titre ouvre 34 réglages. En haut du premier onglet, **Votre nom** devient celui de votre pays (« Duché de Marin ») sur la carte, au classement et dans les statistiques ; le salon à plusieurs reprend le même. Le reste de l'onglet **Modes** sert à aller plus vite :
 
 | Mode | Ce qu'il change |
 | :--- | :--- |
@@ -454,10 +521,15 @@ Le bouton à curseurs de l'écran titre ouvre 34 réglages, et un onglet **Modes
 | **Rivaux** | seul, une unique nation contre vous parmi les tribus ; à plusieurs, les joueurs entre eux et des tribus. Pas d'alliances, le dernier debout l'emporte |
 | **Brouillard de guerre** | un nuage cache la carte, vos expéditions la découvrent |
 | **Coalition** | deux camps de même taille, alliés jusqu'au bout : ni trahison ni changement de camp, et la victoire se partage |
+| **Seul contre tous** | quatre nations liguées contre vous, ou contre tous les joueurs réunis |
 
-Les modes se cumulent et chaque réglage reste modifiable ensuite. **Vos modes** enregistre l'ensemble des réglages sous le nom de votre choix, avec une description si vous le voulez, sur votre appareil (12 au maximum). Taille de carte, géographie et niveau d'IA se choisissent à part, dans la barre du bas.
+Les modes se cumulent et chaque réglage reste modifiable ensuite. Un point marque chaque ligne et chaque onglet modifiés : cliquez celui d'une ligne pour retrouver la valeur d'origine. Une ligne éteinte dit pourquoi elle est sans effet. **Vos modes** enregistre l'ensemble des réglages sous le nom de votre choix, avec une description si vous le voulez, sur votre appareil (12 au maximum). Taille de carte, géographie et niveau d'IA se choisissent à part, dans la barre du bas.
 
 **En coalition**, les terres de tout le camp comptent pour la victoire, et un pays conquis n'a pas perdu tant que son camp se bat. Il faut atteindre la part demandée ou éliminer toutes les nations d'en face, tribus non comprises. À plusieurs, l'hôte change le camp d'un joueur en cliquant sur son étiquette dans le salon ; les nations complètent les camps. Le réglage **Camps** permet aussi 3 ou 4 camps, ou d'allier tous les joueurs contre des nations indépendantes.
+
+**Seul contre tous**, la ligue ne gagne qu'en éliminant les joueurs : sa part des terres ne compte pas, la vôtre si. Quatre nations suffisent à écraser un pays mal défendu, et le réglage **Nations** en ajoute autant que vous voulez.
+
+<img src="docs/images/parametres.jpg" alt="L'onglet Monde, deux réglages modifiés marqués d'un point" width="620">
 
 Quelques idées selon l'envie :
 
@@ -465,8 +537,9 @@ Quelques idées selon l'envie :
 | :--- | :--- |
 | **Partie courte** | victoire à 50 %, limite de 15 min, croissance ×2 |
 | **Survie** | climat glaciaire, rigueur extrême, sols pauvres |
-| **Intrigues** | effectifs estimés, trahison légère, 4 alliés au maximum |
-| **Guerre pure** | alliances et trêves désactivées |
+| **Bâtisseurs** | paix d'ouverture de 10 min, tribus féroces |
+| **Intrigues** | effectifs estimés, trahison légère, 4 alliances |
+| **Guerre pure** | aucune alliance, pas de trêves |
 | **Puissance navale** | Archipel, part des terres océanique, 8 navires |
 
 <details>
@@ -484,12 +557,11 @@ Quelques idées selon l'envie :
 | Agressivité de l'IA | faible, **selon le niveau**, forte |
 | Tempérament dominant | **varié**, prudent, impulsif, expansionniste |
 | Niveaux mélangés | **non**, oui (le niveau de chaque nation reste caché) |
-| Camps | **aucun**, joueurs alliés, 2, 3, 4 |
-| Alliances | non, **oui** (hors des camps) |
-| Alliés maximum | 1, **2**, 3, 4 |
+| Camps | **aucun**, joueurs alliés (à plusieurs), contre tous, 2, 3, 4 |
+| Alliances | aucune, 1, **2**, 3, 4 alliés au maximum (sans effet entre camps fixes) |
 | Durée d'une alliance | 90 s, **150 s**, 300 s, illimitée |
-| Poids d'une trahison | léger (30 s), **normal** (60 s), lourd (120 s) |
-| Trêves négociées | non, **oui** |
+| Trahison | impossible, légère (30 s), **normale** (60 s), lourde (120 s) |
+| Trêves négociées | non, **45 s**, 2 min, 5 min |
 
 | Monde | Valeurs |
 | :--- | :--- |
@@ -499,9 +571,8 @@ Quelques idées selon l'envie :
 | Saison de départ | **hasard**, printemps, été, automne, hiver |
 | Durée de l'année | 10, 15, **25**, 40 min, ou figée |
 | Rigueur | aucune, douce, **normale**, extrême |
-| Banquise | non, **oui** |
-| Débarquements | non, **oui** |
-| Navires par faction | 1, **3**, 5, 8 |
+| Gel des eaux | non, **oui** |
+| Débarquements | interdits, 1, **3**, 5, 8 navires en mer par faction |
 | Tempêtes et naufrages | aucun, rares, **normaux**, fréquents |
 
 | Règles | Valeurs |
@@ -512,8 +583,10 @@ Quelques idées selon l'envie :
 | Expéditions | interdites, abordables (×0,6), **coûteuses**, ruineuses (×1,5) |
 | Capitale | **choisie**, au hasard |
 | Carte de départ | **complète**, contour (ni relief ni pays, du menu à la pose de la capitale) |
+| Taille des pays | **petite** (135 cases), moyenne (800), grande (2 000), pour les joueurs et les nations |
 | Troupes de départ | 500, **1 000**, 1 500, 2 000 |
 | Croissance des troupes | ×0,75, **×1**, ×1,5, ×2 |
+| Paix d'ouverture | **aucune**, 2, 5, 10 min : nations et joueurs n'attaquent que les tribus, qui restent libres d'attaquer |
 | Victoire | 50, 60, 75, **90 %** des terres, dernière faction, ou dernière nation (les tribus ne comptent pas) |
 | Limite de temps | **aucune**, 5, 15, 30, 45 min : la plus grande faction l'emporte |
 

@@ -1,10 +1,11 @@
 /**
- * Rôle : Cartes de décision diplomatique (offres d'alliance, demandes de trêve, renouvellements proposés, alliances en fin de course) avec barre de temps.
+ * Rôle : Cartes de décision diplomatique (offres d'alliance, demandes de trêve, renouvellements proposés, alliances en fin de course), temps restant dans le bouton principal.
  * Exports : createDiplomacyUIController.
- * Dépendances : src/config/diplomacy.js, src/ui/entity-links.js (fourni par l'appelant).
+ * Dépendances : src/config/diplomacy.js, src/core/format.js, src/ui/entity-links.js (fourni par l'appelant).
  */
 
 import { ALLIANCE_RENEW_WINDOW, PROPOSAL_LIFETIME } from '../config/diplomacy.js';
+import { GAP } from '../core/format.js';
 
 const MAX_VISIBLE = 2;
 
@@ -44,30 +45,27 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
     const desc = document.createElement('div');
     desc.className = 'dip-offer-desc';
 
-    const bar = document.createElement('div');
-    bar.className = 'dip-offer-bar';
-    const barFill = document.createElement('span');
-    barFill.className = 'dip-offer-bar-fill';
-    bar.appendChild(barFill);
-
-    const hint = document.createElement('div');
-    hint.className = 'dip-offer-hint';
-
     const actions = document.createElement('div');
     actions.className = 'dip-offer-actions';
     const primary = document.createElement('button');
     primary.type = 'button';
     primary.className = 'dip-offer-btn is-accept';
+    // Texte en double : clair sur le fond vidé, sombre sur la partie ivoire qui se retire avec le temps
+    const label = document.createElement('span');
+    const fill = document.createElement('span');
+    fill.className = 'dip-offer-fill';
+    fill.setAttribute('aria-hidden', 'true');
+    primary.append(label, fill);
     const secondary = document.createElement('button');
     secondary.type = 'button';
     secondary.className = 'dip-offer-btn is-decline';
     actions.append(primary, secondary);
 
-    card.append(top, desc, bar, hint, actions);
+    card.append(top, desc, actions);
     card.addEventListener('pointerenter', () => linker.setHovered(decision.entityId));
     card.addEventListener('pointerleave', () => linker.clearHovered(decision.entityId));
 
-    const entry = { card, desc, barFill, hint, primary, secondary, decision };
+    const entry = { card, desc, label, fill, primary, secondary, decision };
     primary.addEventListener('click', () => onPrimary(entry));
     secondary.addEventListener('click', () => onSecondary(entry));
     return entry;
@@ -101,30 +99,28 @@ export function createDiplomacyUIController({ dom, app, engine, linker, onResolv
     const d = entry.decision;
     const secs = Math.max(1, Math.ceil(d.kind === 'expiring' ? d.remaining : d.allianceRemaining));
     let ratio;
+    let label = 'Accepter';
     if (d.kind === 'alliance' || d.kind === 'truce') {
       entry.desc.textContent = d.kind === 'truce' ? 'Demande une trêve' : 'Propose une alliance';
-      entry.hint.textContent = 'Sans réponse : refusée';
-      entry.primary.textContent = 'Accepter';
       entry.secondary.textContent = 'Refuser';
       ratio = d.remaining / PROPOSAL_LIFETIME;
     } else if (d.kind === 'renewal') {
-      entry.desc.textContent = `Propose de renouveler · fin dans ${secs} s`;
-      entry.hint.textContent = 'Sans réponse : l’alliance expire';
-      entry.primary.textContent = 'Accepter';
+      entry.desc.textContent = `Propose de renouveler${GAP}fin dans ${secs} s`;
       entry.secondary.textContent = 'Laisser expirer';
       ratio = d.remaining / PROPOSAL_LIFETIME;
     } else {
       entry.desc.textContent = `Votre alliance prend fin dans ${secs} s`;
-      entry.hint.textContent = '';
       const waiting = d.cooldownRemaining > 0;
       entry.primary.disabled = waiting || d.offered;
-      if (d.offered) entry.primary.textContent = 'Proposé';
-      else entry.primary.textContent = waiting ? `Refusé · ${Math.ceil(d.cooldownRemaining)} s` : 'Renouveler';
+      if (d.offered) label = 'Proposé';
+      else label = waiting ? `Refusé${GAP}${Math.ceil(d.cooldownRemaining)} s` : 'Renouveler';
       entry.secondary.textContent = 'Ignorer';
       ratio = d.remaining / ALLIANCE_RENEW_WINDOW;
     }
-    entry.hint.classList.toggle('is-hidden', !entry.hint.textContent);
-    entry.barFill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio)).toFixed(3)})`;
+    entry.label.textContent = label;
+    entry.fill.textContent = label;
+    const spent = (1 - Math.max(0, Math.min(1, ratio))) * 100;
+    entry.fill.style.clipPath = `inset(0 ${spent.toFixed(1)}% 0 0)`;
   }
 
   function collectDecisions() {

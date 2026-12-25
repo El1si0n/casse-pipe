@@ -1,5 +1,5 @@
 /**
- * Rôle : Érosion : profil d'équilibre des cours d'eau (vallées, gorges, fonds alluviaux), vallées noyées en fjords (froid) ou rias.
+ * Rôle : Érosion : profil d'équilibre des cours d'eau (vallées, gorges, fonds alluviaux), vallées noyées en fjords (froid, chenaux arrondis sur le type Fjords) ou rias.
  * Exports : erodeTerrain.
  * Dépendances : src/config/constants.js, src/core/min-heap.js, src/core/noise.js, climate.js, det-math.js.
  */
@@ -21,6 +21,23 @@ const RIA_REACH = 7;
 const DROWN_FLOW = 40;
 const MIN_REACH = 4;
 const DROWNED_DEPTH = SEA_LEVEL - 0.02;
+
+// Bras de mer continus : là où une vallée noyée avance en diagonale, la plus basse des deux cases du coin est noyée avec elle
+function joinDiagonals(drown, { w, elev, sea, parent, order, orderLen }) {
+  const joined = drown.slice();
+  for (let k = 0; k < orderLen; k++) {
+    const v = order[k];
+    if (!drown[v]) continue;
+    const p = parent[v];
+    const dx = (p % w) - (v % w);
+    const dy = ((p / w) | 0) - ((v / w) | 0);
+    if (dx === 0 || dy === 0) continue;
+    const a = v + dx;
+    const b = v + dy * w;
+    if (!sea[a] && !sea[b]) joined[elev[a] <= elev[b] ? a : b] = 1;
+  }
+  return joined;
+}
 
 // Vallées glaciaires et fluviales envahies par la mer : fjords sous les hautes latitudes montagneuses, rias ailleurs
 function markDrownedValleys({ w, h, height, elev, sea, parent, order, orderLen, flow, band, archetype }) {
@@ -46,7 +63,35 @@ function markDrownedValleys({ w, h, height, elev, sea, parent, order, orderLen, 
     const reach = Math.max(glacial * FJORD_REACH, ria * RIA_REACH) * Math.min(1, Math.sqrt(flow[v] / 90));
     if (reach >= MIN_REACH && steps[v] <= reach) drown[v] = 1;
   }
-  return drown;
+  // Le type Fjords trace ses chenaux à la pleine résolution (traceFjords) : rien à raccorder ici
+  return { drown: archetype !== 'fjords' ? joinDiagonals(drown, { w, elev, sea, parent, order, orderLen }) : drown, steps };
+}
+
+/**
+ * Fjords à la pleine résolution : chaque vallée noyée devient un chenal arrondi, plus large vers la mer et sous un gros débit.
+ * Le tracé passe par la moyenne d'une case et de ses deux suivantes en aval, ce qui efface les marches de la demi-résolution.
+ */
+function traceFjords({ width, height, w, drown, steps, sea, parent, order, orderLen, flow }) {
+  const wet = new Uint8Array(width * height);
+  const next = (v) => (sea[v] || parent[v] < 0 ? v : parent[v]);
+  const bedX = (v) => (((v % w) + (next(v) % w) + (next(next(v)) % w)) * 2) / 3 + 0.5;
+  const bedY = (v) => ((((v / w) | 0) + ((next(v) / w) | 0) + ((next(next(v)) / w) | 0)) * 2) / 3 + 0.5;
+  const flood = (cx, cy, r) => {
+    for (let y = Math.max(0, Math.ceil(cy - r)); y <= Math.min(height - 1, cy + r); y++) {
+      for (let x = Math.max(0, Math.ceil(cx - r)); x <= Math.min(width - 1, cx + r); x++) {
+        if (DMath.sq(x - cx) + DMath.sq(y - cy) <= r * r) wet[y * width + x] = 1;
+      }
+    }
+  };
+  for (let k = 0; k < orderLen; k++) {
+    const v = order[k];
+    if (!drown[v]) continue;
+    const r = 1.1 + 1.6 * Math.min(1, Math.sqrt(flow[v] / 900)) + Math.max(0, 1 - steps[v] / FJORD_REACH);
+    const p = parent[v];
+    const [x0, y0, x1, y1] = [bedX(v), bedY(v), bedX(p), bedY(p)];
+    for (let s = 0; s < 3; s++) flood(x0 + ((x1 - x0) * s) / 3, y0 + ((y1 - y0) * s) / 3, r);
+  }
+  return wet;
 }
 
 function boxBlur(src, w, h, r) {
@@ -162,9 +207,13 @@ export function erodeTerrain({ width, height, elevation, seedNum, archetype }) {
     if (graded[v] > limit) graded[v] = limit;
   }
 
-  const drown = markDrownedValleys({
+  const { drown, steps } = markDrownedValleys({
     w, h, height, elev, sea, parent, order, orderLen, flow, archetype, band: buildLatitudeBand(seedNum, archetype),
   });
+
+  const fjords = archetype === 'fjords'
+    ? traceFjords({ width, height, w, drown, steps, sea, parent, order, orderLen, flow })
+    : null;
 
   // Entaille élargie en vallée (flancs en pente douce), plafonnée
   const carve = new Float32Array(size);
@@ -183,7 +232,7 @@ export function erodeTerrain({ width, height, elevation, seedNum, archetype }) {
       const idx = y * width + x;
       const e = elevation[idx];
       if (e <= SEA_LEVEL) continue;
-      if (drown[(y >> 1) * w + (x >> 1)]) {
+      if (fjords ? fjords[idx] : drown[(y >> 1) * w + (x >> 1)]) {
         elevation[idx] = DROWNED_DEPTH;
         continue;
       }

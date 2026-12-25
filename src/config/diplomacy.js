@@ -7,9 +7,10 @@
 export const ALLIANCE_RENEW_WINDOW = 30;
 export const ALLIANCE_EXPIRE_TRUCE = 10;
 export const BETRAYAL_TRUCE = 15;
-// Paramètre de partie « Poids d'une trahison » : durée de la marque de traître (s), multiplicateur de la rancune
-// des nations et probabilité qu'une IA en position de trahir passe à l'acte à chaque réflexion
+// Paramètre de partie « Trahison » : durée de la marque de traître (s), multiplicateur de la rancune
+// des nations et probabilité qu'une IA en position de trahir passe à l'acte à chaque réflexion (none : trahison impossible)
 export const BETRAYAL_WEIGHT = {
+  none: { traitor: 0, grudge: 0, aiChance: 0 },
   light: { traitor: 30, grudge: 0.5, aiChance: 0.12 },
   normal: { traitor: 60, grudge: 1, aiChance: 0.08 },
   heavy: { traitor: 120, grudge: 1.5, aiChance: 0.05 },
@@ -70,8 +71,7 @@ export const EMISSARY_ESCORT_MIN = 40;
 export const EMISSARY_ESCORT_MAX = 600;
 export const EMISSARY_ESCORT_LOST = 10; // sous ce seuil, l'escorte usée par le terrain ou la mer ne protège plus l'émissaire
 
-// Trêves négociées par émissaire (pendant une guerre ou peu après les derniers combats)
-export const TRUCE_DURATION = 45;
+// Trêves négociées par émissaire (pendant une guerre ou peu après les derniers combats) ; leur durée est un paramètre de partie
 // Délai avant de redemander une trêve au même ennemi, identique pour le joueur et les IA (relancé à l'envoi et au refus)
 export const TRUCE_COOLDOWN = 90;
 export const TRUCE_AI_MIN_WISH = 0.7; // envie minimale de paix avant qu'une IA envoie un émissaire de trêve

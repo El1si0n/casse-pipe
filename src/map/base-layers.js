@@ -1,13 +1,14 @@
 /**
  * Rôle : Pré-calcul hors DOM des tampons RGBA Paysage (teintes climatiques, mers selon leur profondeur) et Politique (fond neutre gris pierre), exécutable dans le Worker.
  * Exports : bakeLandscapePixels, smoothSeaTint, bakeLandscapeRows (sur un choix de lignes), bakePoliticalPixels.
- * Dépendances : src/config/terrain.js, src/core/format.js, src/core/noise.js, biome-tint.js, inland-water.js.
+ * Dépendances : src/config/terrain.js, src/core/format.js, src/core/noise.js, biome-edges.js, biome-tint.js, inland-water.js.
  */
 
 import { TERRAIN, TERRAIN_META } from '../config/terrain.js';
 import { clampByte, packRGBA } from '../core/format.js';
 import { smoothstep } from '../core/noise.js';
-import { seaDepthColor, tintLandRelief, tintSeaRelief } from './biome-tint.js';
+import { tintLand } from './biome-edges.js';
+import { seaDepthColor, tintSeaRelief } from './biome-tint.js';
 import { tintInlandWater, blendRiverBanks } from './inland-water.js';
 
 // Vue Politique : terres gris pierre à peine nuancées par le terrain, mer sombre unie, eaux douces bleu éteint
@@ -141,8 +142,7 @@ export function bakeLandscapeRows({ width, height, rows, terrain, elevation, sha
         // Couleur définitive posée par blendRiverBanks, une fois les berges cuites
       } else {
         if (temperature && moisture) {
-          tint[0] = rr; tint[1] = rg; tint[2] = rb;
-          tintLandRelief(tint, tid, x, y, elev, temperature[i], moisture[i]);
+          tintLand(tint, terrain, width, height, x, y, elev, temperature[i], moisture[i]);
           rr = tint[0]; rg = tint[1]; rb = tint[2];
         }
         const sh = shade[i];

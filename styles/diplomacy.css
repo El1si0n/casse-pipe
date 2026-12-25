@@ -1,6 +1,6 @@
 /**
  * Rôle : Styles des éléments diplomatiques (offres d'alliance, actions contextuelles et badges classement).
- * Portée : .ctx-menu-sep, .ctx-menu-item.is-danger, .diplomacy-offers, .dip-offer-* (barre de temps), .rank-badge*, .rank-camp.
+ * Portée : .ctx-menu-sep, .ctx-menu-item.is-danger, .diplomacy-offers, .dip-offer-* (temps restant dans le bouton principal), .rank-badge*, .rank-camp.
  * Dépendances : styles/tokens.css, styles/base.css, styles/popovers.css.
  */
 
@@ -80,32 +80,6 @@
   line-height: 1.25;
 }
 
-.dip-offer-bar {
-  height: 2px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.dip-offer-bar-fill {
-  display: block;
-  height: 100%;
-  background: #f5f5f7;
-  transform-origin: left center;
-  transition: transform 120ms linear;
-}
-
-.dip-offer-hint {
-  margin-top: -4px;
-  font-size: 10.5px;
-  color: var(--text-secondary);
-  opacity: 0.75;
-}
-
-.dip-offer-hint.is-hidden {
-  display: none;
-}
-
 .dip-offer-actions {
   display: flex;
   align-items: center;
@@ -130,15 +104,33 @@
 }
 
 .dip-offer-btn.is-accept {
-  background: #f5f5f7;
-  color: #090c11;
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
 }
 
-.dip-offer-btn.is-accept:hover:not(:disabled) {
+/* Partie ivoire du bouton, rognée de la droite vers la gauche à mesure que le temps passe */
+.dip-offer-fill {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f7;
+  color: #090c11;
+  transition: clip-path 120ms linear;
+}
+
+.dip-offer-btn.is-accept:hover:not(:disabled) .dip-offer-fill {
   background: #ffffff;
 }
 
-.dip-offer-btn:disabled {
+.dip-offer-btn:disabled .dip-offer-fill {
+  display: none;
+}
+
+.dip-offer-btn.is-accept:disabled {
   background: var(--surface-control);
   color: var(--text-tertiary);
   cursor: default;

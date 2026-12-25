@@ -1,14 +1,15 @@
 /**
  * Rôle : Encerclement d'une partie d'un pays : garnison autonome coupée du reste, puis reddition de la poche ou jonction avec le pays.
  * Exports : updateSieges.
- * Dépendances : constants.js, terrain.js, format.js, diplomacy-store.js, entity-store.js, pocket-store.js.
+ * Dépendances : constants.js, terrain.js, format.js, diplomacy-store.js, entity-store.js, pocket-store.js, core/french.js.
  */
 
 import {
   DX4, DY4, MAX_INLAND_ENCLAVE, MIN_ATTACK_TROOPS, POCKET_MAX_SHARE, POCKET_MIN_TILES, SIEGE_CHECK_TICKS, SIEGE_SURRENDER_PER_TILE,
 } from '../config/constants.js';
-import { isNavigableOcean, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { isIceSheet, isNavigableOcean, isPassableTerrain } from '../config/terrain.js';
 import { formatTroops } from '../core/format.js';
+import { ofName, TheName, toName } from '../core/french.js';
 import { canAttackEntity } from '../state/diplomacy-store.js';
 import { assignTile, getAIProfile, getTileCapWeight } from '../state/entity-store.js';
 
@@ -83,7 +84,7 @@ function findRim(state, ent, part) {
       const nOwner = owner[nIdx];
       if (nOwner === ent.id) continue;
       const tid = terrain[nIdx];
-      if (isNavigableOcean(tid) || tid === TERRAIN.SEA_ICE) return null;
+      if (isNavigableOcean(tid) || isIceSheet(tid)) return null;
       if (!isPassableTerrain(tid) || rim.has(nOwner)) continue;
       if (nOwner === 0 || !canAttackEntity(state, nOwner, ent.id).ok) return null;
       rim.add(nOwner);
@@ -171,15 +172,15 @@ function announce(state, toast, ent, part, kind, count, taker) {
   if (ent.isPlayer) {
     const group = 'siege';
     if (kind === 'open') {
-      toast(`Une partie de votre pays est encerclée : ${formatTroops(count)} troupes y sont coupées du reste`, { icon: 'danger', tone: 'danger', group, focus });
+      toast(`Une partie de votre pays est encerclée : ${formatTroops(count)} troupes y sont coupées du reste`, { icon: 'danger', tone: 'danger', group, focus, important: true });
     } else if (kind === 'fallen') {
-      toast(`Votre poche encerclée s’est rendue à ${taker.name} : ${tiles} cases perdues`, { icon: 'danger', tone: 'danger', group, focus });
-    } else toast(`Encerclement rompu : ${formatTroops(count)} troupes rejoignent le pays`, { icon: 'troops', tone: 'success', group });
+      toast(`Votre poche encerclée s’est rendue ${toName(taker)} : ${tiles} cases perdues`, { icon: 'danger', tone: 'danger', group, focus, important: true });
+    } else toast(`Encerclement rompu : ${formatTroops(count)} troupes rejoignent le pays`, { icon: 'troops', tone: 'success', group, important: true });
   } else if (part.besiegers.has(state.player.id)) {
     const text = {
-      open: `Une partie du territoire de ${ent.name} est encerclée`,
-      fallen: `Une poche de ${ent.name} s’est rendue`,
-      relieved: `${ent.name} a rompu votre encerclement`,
+      open: `Une partie du territoire ${ofName(ent)} est encerclée`,
+      fallen: `Une poche ${ofName(ent)} s’est rendue`,
+      relieved: `${TheName(ent)} a rompu votre encerclement`,
     };
     toast(text[kind], { logOnly: true });
   }

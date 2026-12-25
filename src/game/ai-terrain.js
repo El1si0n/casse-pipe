@@ -4,7 +4,7 @@
  * Dépendances : src/config/terrain.js, src/state/entity-store.js, seasons.js, front-sectors.js, det-math.js.
  */
 
-import { getTerrainMeta, isPassableTerrain, TERRAIN } from '../config/terrain.js';
+import { getTerrainMeta, isIceSheet, isPassableTerrain } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
 import { getTileCapWeight } from '../state/entity-store.js';
 import { seasonalMoveMult } from './seasons.js';
@@ -143,7 +143,7 @@ export function scoreExpansionTile(state, x, y, dx, dy) {
   return rich / (LOOK_STEPS.length + 1) - meta.moveCost * seasonalMoveMult(state, y * width + x) * 0.18;
 }
 
-// Terre libre en vue de l'autre côté de la glace, droit devant : seule raison pour l'IA de s'aventurer sur la banquise
+// Terre libre en vue de l'autre côté de la glace, droit devant : seule raison pour l'IA de s'aventurer sur la banquise ou un lac gelé
 export function findLandAcrossIce(state, x, y, dx, dy) {
   const { width, height, terrain } = state.map;
   for (let k = 3; k <= ICE_SIGHT; k += 3) {
@@ -151,7 +151,7 @@ export function findLandAcrossIce(state, x, y, dx, dy) {
     const ny = y + dy * k;
     if (nx < 0 || nx >= width || ny < 0 || ny >= height) return null;
     const idx = ny * width + nx;
-    if (terrain[idx] === TERRAIN.SEA_ICE) continue;
+    if (isIceSheet(terrain[idx])) continue;
     if (!isPassableTerrain(terrain[idx]) || state.ownerGrid[idx] !== 0) return null;
     return { x: nx, y: ny, dist: k };
   }

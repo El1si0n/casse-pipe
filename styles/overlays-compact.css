@@ -5,7 +5,7 @@
  */
 
 /* Dépêches au-dessus du dock dès qu'elles le toucheraient */
-@media (max-width: 1160px) {
+@media (max-width: 1270px) {
   .notice-column {
     bottom: 84px;
   }

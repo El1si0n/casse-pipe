@@ -124,7 +124,7 @@
 
   .title-wordmark,
   .outcome-wordmark {
-    font-size: clamp(40px, 13.4vw, 66px);
+    --wordmark-size: clamp(40px, 13.4vw, 66px);
   }
 
   .title-actions {

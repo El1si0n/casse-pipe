@@ -7,11 +7,13 @@
 import { pickMixedLevel, pickTruceTemper } from './ai-profiles.js';
 import { giveUpCapital } from './capitals.js';
 
+// Ces messages parlent de la personne : son nom de joueur (baseName), sans le titre de son pays
+
 /** Joueur parti, ou coupé trop longtemps : terres, troupes, alliances et offensives restent en place ; seul celui qui décide change. */
 export function handOverToAI(state, human, toast) {
   if (human.hasLeft) return false;
   if (!human.alive) {
-    toast(`${human.name} a quitté la partie`, { logOnly: state.state === 'PLAYING', scope: 'world' });
+    toast(`${human.baseName} a quitté la partie`, { logOnly: state.state === 'PLAYING', scope: 'world' });
     if (state.state === 'SPAWN') giveUpCapital(state, human, toast);
     else human.hasLeft = true;
     return true;
@@ -21,9 +23,9 @@ export function handOverToAI(state, human, toast) {
   human.type = 'nation';
   human.aiLevel = state.rules.mixedLevels ? pickMixedLevel(state.rng, state.difficulty) : null;
   human.truceTemper = pickTruceTemper(state.rng);
-  if (human.hasResigned) toast(human.isPlayer ? 'Vous abandonnez, l’IA gouverne votre pays' : `${human.name} abandonne, l’IA gouverne son pays`, { scope: 'world', logOnly: human.isPlayer });
+  if (human.hasResigned) toast(human.isPlayer ? 'Vous abandonnez, l’IA gouverne votre pays' : `${human.baseName} abandonne, l’IA gouverne son pays`, { scope: 'world', logOnly: human.isPlayer });
   else if (human.isPlayer) toast('L’IA gouverne votre pays en votre absence', { scope: 'world' });
-  else toast(`${human.name} n’est plus là, l’IA gouverne son pays`, { scope: 'world' });
+  else toast(`${human.baseName} n’est plus là, l’IA gouverne son pays`, { scope: 'world' });
   return true;
 }
 
@@ -44,7 +46,7 @@ export function handBackToHuman(state, human, toast) {
   if (human.isPlayer) {
     if (human.alive) toast('Vous reprenez votre pays', { tone: 'success' });
   } else {
-    toast(human.alive ? `${human.name} est de retour et reprend son pays` : `${human.name} est de retour`, { scope: 'world' });
+    toast(human.alive ? `${human.baseName} est de retour et reprend son pays` : `${human.baseName} est de retour`, { scope: 'world' });
   }
   return true;
 }

@@ -1,11 +1,11 @@
 /**
- * Rôle : Morceau de carte du jeu en miniature pour les cartes de modes : relief, pays et liserés, et ce qui s'y déplace (colonnes, bateaux, étendards).
- * Exports : bakeMap, bakeTints, drawMap, drawColumn, drawBoat, drawBanner, drawPill, curvePoint.
+ * Rôle : Morceau de carte du jeu en miniature pour les cartes de modes : relief, pays et liserés, et ce qui s'y déplace (colonnes, bateaux, étendards, front en feu).
+ * Exports : bakeMap, bakeTints, drawMap, drawColumn, drawBoat, drawBanner, drawFire, drawPill, curvePoint.
  * Dépendances : src/core/noise.js (clamp01), src/ui/mode-pixels.js.
  */
 
 import { clamp01 } from '../core/noise.js';
-import { IVORY, hash, mix, packColor, textWidth, valueFbm, writeText } from './mode-pixels.js';
+import { FIRE, IVORY, hash, mix, packColor, textWidth, valueFbm, valueNoise, writeText } from './mode-pixels.js';
 
 const GROUND = {
   deep: [23, 41, 64],
@@ -18,22 +18,22 @@ const GROUND = {
   snow: [232, 235, 240],
 };
 
-function groundColor(x, y, height, seed) {
+function groundColor(x, y, height, seed, u) {
   if (height < 0.05) return GROUND.beach;
   if (height > 0.74) return GROUND.snow;
   if (height > 0.56) return GROUND.high;
-  if (valueFbm(x / 11 + 40, y / 11, seed + 31) > 0.55) {
+  if (valueFbm(x / (11 * u) + 40, y / (11 * u), seed + 31) > 0.55) {
     const isTree = (x + (y >> 1)) % 2 === 0 && y % 2;
     return isTree ? mix(GROUND.forest, [20, 44, 36], 0.4) : GROUND.forest;
   }
-  return valueFbm(x / 19, y / 19 + 90, seed + 77) > 0.57 ? GROUND.steppe : GROUND.plain;
+  return valueFbm(x / (19 * u), y / (19 * u) + 90, seed + 77) > 0.57 ? GROUND.steppe : GROUND.plain;
 }
 
-/** shape(x, y) donne la hauteur moyenne : au-dessus de 0, la terre ; en dessous, la mer. */
-export function bakeMap(width, height, seed, shape) {
+/** shape(x, y) donne la hauteur moyenne : au-dessus de 0, la terre ; en dessous, la mer. u : échelle du relief (UNIT de mode-art.js). */
+export function bakeMap(width, height, seed, u, shape) {
   const land = new Uint8Array(width * height);
   const colors = new Array(width * height);
-  const heightAt = (x, y) => shape(x, y) + (valueFbm(x / 17, y / 17, seed) - 0.5) * 1.05;
+  const heightAt = (x, y) => shape(x, y) + (valueFbm(x / (17 * u), y / (17 * u), seed) - 0.5) * 1.05;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
@@ -43,10 +43,10 @@ export function bakeMap(width, height, seed, shape) {
         continue;
       }
       land[i] = 1;
-      const slope = (heightAt(x + 1, y + 1) - heightAt(x - 1, y - 1)) * 1.5;
+      const slope = (heightAt(x + 1, y + 1) - heightAt(x - 1, y - 1)) * 1.5 * u;
       const lit = slope > 0
-        ? mix(groundColor(x, y, h, seed), [255, 250, 225], Math.min(0.3, slope))
-        : mix(groundColor(x, y, h, seed), [10, 18, 30], Math.min(0.38, -slope));
+        ? mix(groundColor(x, y, h, seed, u), [255, 250, 225], Math.min(0.3, slope))
+        : mix(groundColor(x, y, h, seed, u), [10, 18, 30], Math.min(0.38, -slope));
       colors[i] = mix(lit, [128, 128, 128], (hash(x, y, seed) - 0.5) * 0.12 + 0.03);
     }
   }
@@ -115,6 +115,29 @@ export function drawBanner(grid, x, baseY, poleHeight, palette, time, direction)
       const color = Math.abs(j - middle) < 0.6 ? palette.border : palette.fill;
       const light = wave > 0 ? [255, 255, 255] : [0, 0, 10];
       grid.set(x + i * direction, baseY - poleHeight + 1 + j + dy, mix(color, light, Math.abs(wave) * 0.22));
+    }
+  }
+}
+
+const FLAMES = [[0, 1], [1, 1], [2, 0.65], [-1, 0.55], [3, 0.4]];
+
+/** Front en feu et ses étincelles, sur les cases où isFront(i) est vrai. sideAt(x) : côté où s'étendent les flammes (1 ou -1). */
+export function drawFire({ width, height, inner, time, sparks, energy }, dt, isFront, sideAt = () => 1) {
+  const flicker = Math.floor(time * 6);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      if (!isFront(y * width + x)) continue;
+      const heat = valueNoise(x / 3, y / 3 + time * 3, flicker) * (0.7 + 0.5 * energy);
+      for (const [dx, k] of FLAMES) {
+        const v = heat * k;
+        if (v > 0.24) inner.set(x + dx * sideAt(x), y, v > 0.72 ? FIRE[1] : v > 0.5 ? FIRE[2] : FIRE[3]);
+      }
+      if (Math.random() < 0.5 * energy * dt) {
+        sparks.add({
+          x, y, vx: (Math.random() - 0.5) * 34, vy: -24 - Math.random() * 40, gravity: 44,
+          life: 0.7 + Math.random() * 0.8, colors: FIRE, isBig: Math.random() > 0.8,
+        });
+      }
     }
   }
 }

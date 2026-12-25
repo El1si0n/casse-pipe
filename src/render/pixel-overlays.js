@@ -1,9 +1,10 @@
 /**
  * Rôle : Mise à jour des overlays pixels (territoires complets ou par blocs modifiés, poches encerclées hachurées, aplats et liserés de la vue Politique, chaleur combat, navires, contingents et émissaires).
  * Exports : paintTerritoryOverlay, createUnitTrace, paintUnitOverlay.
- * Dépendances : src/core/format.js, src/state/vision-store.js, src/render/unit-sprites.js, src/render/political-marks.js.
+ * Dépendances : src/config/factions.js, src/core/format.js, src/state/vision-store.js, src/render/unit-sprites.js, src/render/political-marks.js.
  */
 
+import { TRIBE_OUTLINE_POLITICAL } from '../config/factions.js';
 import { packRGBA } from '../core/format.js';
 import { CELL_SHIFT } from '../state/vision-store.js';
 import { paintBoatSprite, paintEmissary, paintLandContingent } from './unit-sprites.js';
@@ -12,8 +13,7 @@ import { buildPoliticalMarks, politicalBorderColor, POLITICAL_HATCH_STEP } from 
 // Vue Politique : nations en aplats francs, tribus plus pâles à liseré pointillé
 const POLITICAL_FILL_NATION = 214;
 const POLITICAL_FILL_TRIBE = 180;
-// Poche encerclée : une diagonale sombre toutes les 3 cases
-const POCKET_HATCH = packRGBA(9, 12, 17, 150);
+// Poche encerclée : une diagonale de la couleur de la bordure du pays toutes les 3 cases
 const POCKET_HATCH_STEP = 3;
 
 const COMBAT_HEAT_LUT = (() => {
@@ -66,7 +66,8 @@ function buildTerritoryLUTs(engine) {
     const fillAlpha = isPolitical ? (isBot ? POLITICAL_FILL_TRIBE : POLITICAL_FILL_NATION) : isBot ? 40 : 56;
     const borderAlpha = isBot ? (isPolitical ? 230 : 182) : 248;
     fillLUT[ent.id] = packRGBA(p.fill[0], p.fill[1], p.fill[2], fillAlpha);
-    borderLUT[ent.id] = packRGBA(p.border[0], p.border[1], p.border[2], borderAlpha);
+    const border = isBot && isPolitical ? TRIBE_OUTLINE_POLITICAL : p.border;
+    borderLUT[ent.id] = packRGBA(border[0], border[1], border[2], borderAlpha);
     waveLUT[ent.id] = packRGBA(p.wave[0], p.wave[1], p.wave[2], 252);
     if (isBot) tribeMask[ent.id] = 1;
   }
@@ -134,7 +135,7 @@ function paintTerritoryRect(map, engine, territoryU32, luts, x0, y0, x1, y1) {
         else if (political) territoryU32[idx] = politicalBorder(political, owner, width, height, x, y, idx, id, tribeMask, luts);
         else territoryU32[idx] = borderLUT[id];
       } else if (isLive && pocketGrid[idx] !== 0 && (x + y) % POCKET_HATCH_STEP === 0) {
-        territoryU32[idx] = POCKET_HATCH;
+        territoryU32[idx] = borderLUT[id];
       } else if (political && political.traitor[id] && (x + y) % POLITICAL_HATCH_STEP === 0) {
         territoryU32[idx] = political.hatchLUT[id];
       } else territoryU32[idx] = fillLUT[id];

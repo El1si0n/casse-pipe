@@ -1,10 +1,10 @@
 /**
- * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion vers les bonnes terres, raids selon leur vigueur).
+ * Rôle : Contrôleur décisionnel des tribus neutres (défense appuyée sur le terrain, expansion par poussées vers les bonnes terres selon leur caractère, raids selon leur vigueur).
  * Exports : thinkBot.
  * Dépendances : src/config/factions.js, ai-borders.js, ai-defense.js, ai-encirclement.js, ai-offense.js, ai-profiles.js, ai-terrain.js, intel.js, orders.js, det-math.js.
  */
 
-import { TRIBE_RAID_GRACE, TRIBE_VIGOR, TRIBE_WITS } from '../config/factions.js';
+import { TRIBE_RAID_GRACE, TRIBE_TEMPERS, TRIBE_VIGOR, TRIBE_WITS } from '../config/factions.js';
 import * as DMath from '../core/det-math.js';
 import {
   abortDistractingOffensives,
@@ -20,8 +20,19 @@ import { isTerrainMisread, terrainJudgment, terrainShield } from './ai-terrain.j
 import { knownTroops } from './intel.js';
 import { launchEntityAttack } from './orders.js';
 
+// Remplissage de l'armée sous lequel une tribu ne tente rien
+const MIN_CAP = 0.28;
+
+// Part de son plafond de troupes qu'une tribu veut réunir avant de repartir vers des terres libres : elle monte avec sa taille
+function gatheringNeeded(bot, vigor, temper) {
+  if (vigor.expansion === 0) return Infinity;
+  const breaths = bot.tileCount / (bot.breath * temper.reach * vigor.expansion);
+  return Math.min(temper.ceiling, MIN_CAP + temper.strain * breaths);
+}
+
 export function thinkBot(state, bot) {
   const vigor = TRIBE_VIGOR[state.rules.tribeVigor];
+  const temper = TRIBE_TEMPERS[bot.tribeTemper];
   const judgment = terrainJudgment(null);
   let capRatio = bot.maxTroops > 0 ? bot.troops / bot.maxTroops : 0;
 
@@ -65,11 +76,11 @@ export function thinkBot(state, bot) {
     }
   }
 
-  if (bot.waves.length >= 1 || capRatio < 0.28 || bot.troops < 95) return;
+  if (bot.waves.length >= 1 || capRatio < MIN_CAP || bot.troops < 95) return;
 
   const scan = scanBorders(state, bot);
-  if (scan.unclaimedCount > 0 && bot.tileCount < bot.botMaxTiles * vigor.expansion) {
-    const ratio = snapAttackRatio(capRatio > 0.56 ? 0.3 : 0.25, 0.15, 0.35);
+  if (scan.unclaimedCount > 0 && capRatio >= gatheringNeeded(bot, vigor, temper)) {
+    const ratio = snapAttackRatio((capRatio > 0.56 ? 0.3 : 0.25) + temper.commit, 0.15, 0.35);
     const focus = isTerrainMisread(state, judgment) ? null : scan.expansionFocus;
     launchEntityAttack(state, bot, 0, focus ? focus.x : -1, focus ? focus.y : -1, ratio);
     return;
@@ -79,7 +90,7 @@ export function thinkBot(state, bot) {
     const raidsNations = vigor.raidsNations && state.elapsedSeconds >= TRIBE_RAID_GRACE;
     let bestBotId = 0;
     let bestBotInfo = null;
-    let bestRatio = vigor.raidRatio;
+    let bestRatio = vigor.raidRatio * temper.raidEdge;
     for (const [neighborId, info] of scan.neighbors.entries()) {
       if (info.count < 4) continue;
       const target = state.getEntity(neighborId);

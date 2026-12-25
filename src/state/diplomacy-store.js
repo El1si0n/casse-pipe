@@ -1,10 +1,12 @@
 /**
  * Rôle : Conteneur d'état diplomatique (relations, alliances, trêves, bilans de guerre, traîtres, offres, dilemmes, contingents et expéditions, émissaires, renseignement et rencontres).
- * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, hasPendingEmissary, findEmissary, getWarLedger, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, canAttackEntity, clearEntityDiplomacy.
- * Dépendances : src/config/diplomacy.js, contact-store.js, intel-store.js.
+ * Exports : createDiplomacyState, pairKey, dirKey, isDiplomaticNation, getRelation, setRelation, adjustRelation, areAllied, getAlliance, getAllyIds, getAllyCount, hasPendingEmissary, findEmissary, getWarLedger, getTruce, getTruceRemaining, isTraitor, getTraitorRemaining, getPlayerBetrayalMark, recordPlayerBetrayalMark, getActiveBetrayalTruceIds, getPendingDiplomacyOffers, openingPeaceLeft, canAttackEntity, clearEntityDiplomacy.
+ * Dépendances : src/config/diplomacy.js, contact-store.js, intel-store.js, core/format.js, french.js.
  */
 
 import { RELATION_MAX, RELATION_MIN } from '../config/diplomacy.js';
+import { formatDelay } from '../core/format.js';
+import { theName } from '../core/french.js';
 import { ContactStore } from './contact-store.js';
 import { clearEntityIntel, createIntelState } from './intel-store.js';
 
@@ -185,13 +187,18 @@ export function getPendingDiplomacyOffers(state) {
     return {
       id: o.id,
       fromId: o.fromId,
-      fromName: from ? from.name : 'Nation',
       fromHex: from ? from.palette.hex : '#f5f5f7',
       kind: o.kind,
       remaining: Math.max(0, o.expiresAt - now),
       allianceRemaining: alliance ? Math.max(0, alliance.expiresAt - now) : 0,
     };
   });
+}
+
+/** Secondes avant la fin de la paix d'ouverture ; négatif une fois passée, ou sans elle. */
+export function openingPeaceLeft(state) {
+  const { openingPeace } = state.rules;
+  return openingPeace === 'none' ? -Infinity : openingPeace * 60 - state.elapsedSeconds;
 }
 
 export function canAttackEntity(state, attackerId, targetId) {
@@ -205,19 +212,33 @@ export function canAttackEntity(state, attackerId, targetId) {
       ok: false,
       blockedBy: 'ally',
       shortReason: 'Allié',
-      reason: alliance.isCamp ? 'Impossible d’attaquer son propre camp' : 'Impossible d’attaquer un allié (clic droit pour trahir)',
+      reason: alliance.isCamp
+        ? 'Impossible d’attaquer son propre camp'
+        : `Impossible d’attaquer un allié${state.rules.betrayal === 'none' ? '' : ' (clic droit pour trahir)'}`,
+    };
+  }
+
+  // Paix d'ouverture : entre nations seulement, les tribus attaquent et se laissent attaquer
+  const peaceLeft = openingPeaceLeft(state);
+  if (peaceLeft > 0 && isDiplomaticNation(state.getEntity(attackerId)) && isDiplomaticNation(state.getEntity(targetId))) {
+    const left = formatDelay(peaceLeft);
+    return {
+      ok: false,
+      blockedBy: 'peace',
+      shortReason: `Paix ${left}`,
+      reason: `Paix d’ouverture : encore ${left} avant de pouvoir attaquer une nation`,
     };
   }
 
   const truceRem = getTruceRemaining(dip, attackerId, targetId, state.elapsedSeconds);
   if (truceRem > 0) {
-    const secs = Math.ceil(truceRem);
+    const left = formatDelay(truceRem);
     const target = state.getEntity(targetId);
     return {
       ok: false,
       blockedBy: 'truce',
-      shortReason: `Trêve ${secs}s`,
-      reason: `Trêve active avec ${target ? target.name : 'cette nation'} (${secs}s)`,
+      shortReason: `Trêve ${left}`,
+      reason: `Trêve active avec ${target ? theName(target) : 'cette nation'} (${left})`,
     };
   }
 

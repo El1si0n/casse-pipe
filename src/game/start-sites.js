@@ -1,12 +1,13 @@
 /**
  * Rôle : Sites de départ : recensement des terres vivables, écarts entre factions selon l'espacement choisi, capitale du joueur tirée au hasard.
  * Exports : collectStartSites, spacingBase, isClearOf, findGroupSite, createFarthestPicker, pickPlayerSite.
- * Dépendances : src/config/factions.js (START_SPACING), src/config/terrain.js, det-math.js.
+ * Dépendances : src/config/factions.js (START_SPACING), src/config/terrain.js, src/state/entity-store.js, det-math.js.
  */
 
 import { START_SPACING } from '../config/factions.js';
 import { getTerrainMeta } from '../config/terrain.js';
 import * as DMath from '../core/det-math.js';
+import { getTileCapWeight } from '../state/entity-store.js';
 
 const SITE_STEP = 7;
 // Capitale au hasard : taille de la masse terrestre et part de l'écart habituel aux voisins, relâchées à chaque passe
@@ -17,7 +18,7 @@ const PLAYER_PASSES = [
   { land: 135, gap: 0.3 },
 ];
 
-/** Sites fertiles et praticables d'abord (plaine, forêt, littoral), puis biomes rudes mais vivables, chacun mélangé. */
+/** Sites fertiles et praticables d'abord (plaine, forêt, littoral, vallée de steppe), puis terres rudes mais vivables, chacun mélangé. */
 export function collectStartSites(state, shuffle) {
   const { width, height, terrain } = state.map;
   const goodSites = [];
@@ -28,9 +29,10 @@ export function collectStartSites(state, shuffle) {
       const jy = Math.max(10, Math.min(height - 11, y + Math.floor((state.rng() - 0.5) * SITE_STEP)));
       const meta = getTerrainMeta(terrain[jy * width + jx]);
       if (!meta.passable) continue;
-      if (meta.capWeight >= 1.0 && meta.moveCost <= 1.3) {
+      const yields = getTileCapWeight(state.map, jy * width + jx);
+      if (yields >= 1.0 && meta.moveCost <= 1.3) {
         goodSites.push({ x: jx, y: jy });
-      } else if (meta.capWeight >= 0.65 && meta.moveCost < 3) {
+      } else if (yields >= 0.65 && meta.moveCost < 3) {
         fallbackSites.push({ x: jx, y: jy, rough: true });
       }
     }
@@ -113,7 +115,9 @@ export function createFarthestPicker(state, sites, placed) {
 /** Capitale au hasard : terre assez vaste, à distance des voisins (mais près d'une nation si les départs sont serrés). */
 export function pickPlayerSite(state, human, shuffle, isUsable) {
   const { map, rules } = state;
-  const { width, landComponent } = map;
+  const { width } = map;
+  // Une île que la glace relie au continent cet hiver reste une petite terre
+  const landComponent = map.ice ? map.ice.baseComponent : map.landComponent;
   const sites = collectStartSites(state, shuffle);
   const others = state.entities
     .filter((e) => e.alive && e !== human)

@@ -6,6 +6,13 @@
 
 // kind 'choice' : une valeur parmi options ; kind 'count' : 'auto' (selon la taille de carte) ou un nombre de 0 à max
 // shapesMap : le réglage change la carte elle-même, qui doit être générée de nouveau
+// inertWhen : conditions qui privent le réglage de tout effet, l'une suffit ({ key, in : valeurs, why : raison montrée à la place de note })
+// notes : explication propre à une valeur choisie, à la place de note
+const FIXED_CAMPS = { key: 'camps', in: ['versus', 2, 3, 4], why: 'Sans effet : les camps sont fixés jusqu’à la fin' };
+const NO_ALLIANCES = { key: 'alliesMax', in: [0], why: 'Sans effet : aucune alliance dans cette partie' };
+const NO_SEASONS = { key: 'severity', in: ['none'], why: 'Sans effet : les saisons ne changent rien au jeu' };
+const NO_FOG = { key: 'fog', in: [false], why: 'Sans effet : brouillard désactivé' };
+
 export const RULE_GROUPS = [
   {
     id: 'factions',
@@ -21,7 +28,7 @@ export const RULE_GROUPS = [
             note: 'À plusieurs, avec un nombre de nations choisi',
             kind: 'choice',
             def: 'add',
-            inertWhen: { key: 'nations', value: 'auto' },
+            inertWhen: [{ key: 'nations', in: ['auto'], why: 'Sans effet : en nombre automatique, ils prennent la place de nations' }],
             options: [
               { value: 'add', label: 'En plus des nations' },
               { value: 'replace', label: 'À leur place' },
@@ -34,6 +41,7 @@ export const RULE_GROUPS = [
             note: 'Croissance, expansion et raids',
             kind: 'choice',
             def: 'normal',
+            inertWhen: [{ key: 'tribes', in: [0], why: 'Sans effet : aucune tribu' }],
             options: [
               { value: 'passive', label: 'Passives' },
               { value: 'normal', label: 'Normales' },
@@ -106,28 +114,25 @@ export const RULE_GROUPS = [
             options: [
               { value: 'none', label: 'Aucun' },
               { value: 'humans', label: 'Joueurs alliés' },
+              { value: 'versus', label: 'Contre tous' },
               { value: 2, label: '2' },
               { value: 3, label: '3' },
               { value: 4, label: '4' },
             ],
-          },
-          {
-            key: 'alliances',
-            label: 'Alliances',
-            kind: 'choice',
-            def: true,
-            options: [
-              { value: false, label: 'Non' },
-              { value: true, label: 'Oui' },
-            ],
+            notes: {
+              humans: 'À plusieurs seulement, sans effet en solo',
+              versus: 'Les joueurs contre les nations liguées',
+            },
           },
           {
             key: 'alliesMax',
-            label: 'Alliés maximum',
+            label: 'Alliances',
+            note: 'Alliés au maximum, pour chaque nation',
             kind: 'choice',
             def: 2,
-            inertWhen: { key: 'alliances', value: false },
+            inertWhen: [FIXED_CAMPS],
             options: [
+              { value: 0, label: 'Aucune' },
               { value: 1, label: '1' },
               { value: 2, label: '2' },
               { value: 3, label: '3' },
@@ -139,7 +144,7 @@ export const RULE_GROUPS = [
             label: 'Durée d’une alliance',
             kind: 'choice',
             def: 150,
-            inertWhen: { key: 'alliances', value: false },
+            inertWhen: [FIXED_CAMPS, NO_ALLIANCES],
             options: [
               { value: 90, label: '1 min 30' },
               { value: 150, label: '2 min 30' },
@@ -149,25 +154,30 @@ export const RULE_GROUPS = [
           },
           {
             key: 'betrayal',
-            label: 'Poids d’une trahison',
+            label: 'Trahison',
             note: 'Marque de traître et rancune des nations',
             kind: 'choice',
             def: 'normal',
-            inertWhen: { key: 'alliances', value: false },
+            inertWhen: [FIXED_CAMPS, NO_ALLIANCES],
             options: [
-              { value: 'light', label: 'Léger' },
-              { value: 'normal', label: 'Normal' },
-              { value: 'heavy', label: 'Lourd' },
+              { value: 'none', label: 'Impossible' },
+              { value: 'light', label: 'Légère' },
+              { value: 'normal', label: 'Normale' },
+              { value: 'heavy', label: 'Lourde' },
             ],
+            notes: { none: 'Une alliance tient jusqu’à son terme' },
           },
           {
             key: 'truces',
             label: 'Trêves négociées',
+            note: 'Durée d’une trêve signée en pleine guerre',
             kind: 'choice',
-            def: true,
+            def: 45,
             options: [
               { value: false, label: 'Non' },
-              { value: true, label: 'Oui' },
+              { value: 45, label: '45 s' },
+              { value: 120, label: '2 min' },
+              { value: 300, label: '5 min' },
             ],
           },
         ],
@@ -232,6 +242,7 @@ export const RULE_GROUPS = [
             label: 'Saison de départ',
             kind: 'choice',
             def: 'random',
+            inertWhen: [NO_SEASONS],
             options: [
               { value: 'random', label: 'Hasard' },
               { value: 'spring', label: 'Printemps' },
@@ -246,6 +257,7 @@ export const RULE_GROUPS = [
             note: 'En temps de jeu',
             kind: 'choice',
             def: 25,
+            inertWhen: [NO_SEASONS],
             options: [
               { value: 10, label: '10 min' },
               { value: 15, label: '15 min' },
@@ -269,11 +281,11 @@ export const RULE_GROUPS = [
           },
           {
             key: 'seaIce',
-            label: 'Banquise',
-            note: "Les mers froides gèlent l'hiver",
+            label: 'Gel des eaux',
+            note: "Mers froides, lacs et fleuves gèlent l'hiver",
             kind: 'choice',
             def: true,
-            inertWhen: { key: 'severity', value: 'none' },
+            inertWhen: [NO_SEASONS],
             options: [
               { value: false, label: 'Non' },
               { value: true, label: 'Oui' },
@@ -285,29 +297,19 @@ export const RULE_GROUPS = [
         label: 'Mer',
         rules: [
           {
-            key: 'landings',
-            label: 'Débarquements',
-            note: 'Sans eux, seules les terres reliées sont prenables',
-            kind: 'choice',
-            def: true,
-            options: [
-              { value: false, label: 'Non' },
-              { value: true, label: 'Oui' },
-            ],
-          },
-          {
             key: 'shipsMax',
-            label: 'Navires par faction',
-            note: 'En mer au même moment',
+            label: 'Débarquements',
+            note: 'Navires en mer au même moment, par faction',
             kind: 'choice',
             def: 3,
-            inertWhen: { key: 'landings', value: false },
             options: [
+              { value: 0, label: 'Interdits' },
               { value: 1, label: '1' },
               { value: 3, label: '3' },
               { value: 5, label: '5' },
               { value: 8, label: '8' },
             ],
+            notes: { 0: 'Seules les terres reliées aux vôtres sont prenables' },
           },
           {
             key: 'seaPerils',
@@ -366,7 +368,7 @@ export const RULE_GROUPS = [
             note: 'Au-delà de vos frontières',
             kind: 'choice',
             def: 'normal',
-            inertWhen: { key: 'fog', value: false },
+            inertWhen: [NO_FOG],
             options: [
               { value: 'short', label: 'Courte' },
               { value: 'normal', label: 'Normale' },
@@ -379,7 +381,7 @@ export const RULE_GROUPS = [
             note: 'Hommes engagés pour découvrir la carte',
             kind: 'choice',
             def: 'normal',
-            inertWhen: { key: 'fog', value: false },
+            inertWhen: [NO_FOG],
             options: [
               { value: 'none', label: 'Interdites' },
               { value: 'light', label: 'Abordables' },
@@ -415,9 +417,21 @@ export const RULE_GROUPS = [
             ],
           },
           {
+            key: 'startLand',
+            label: 'Taille des pays',
+            note: 'À la fondation, joueurs et nations',
+            kind: 'choice',
+            def: 135,
+            options: [
+              { value: 135, label: 'Petite' },
+              { value: 800, label: 'Moyenne' },
+              { value: 2000, label: 'Grande' },
+            ],
+          },
+          {
             key: 'startTroops',
             label: 'Troupes de départ',
-            note: 'Joueur et nations',
+            note: 'Joueurs et nations',
             kind: 'choice',
             def: 1000,
             options: [
@@ -438,6 +452,19 @@ export const RULE_GROUPS = [
               { value: 1, label: '1×' },
               { value: 1.5, label: '1,5×' },
               { value: 2, label: '2×' },
+            ],
+          },
+          {
+            key: 'openingPeace',
+            label: 'Paix d’ouverture',
+            note: 'Nations et joueurs ne peuvent attaquer que les tribus',
+            kind: 'choice',
+            def: 'none',
+            options: [
+              { value: 'none', label: 'Aucune' },
+              { value: 2, label: '2 min' },
+              { value: 5, label: '5 min' },
+              { value: 10, label: '10 min' },
             ],
           },
         ],

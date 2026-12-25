@@ -46,7 +46,7 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
       .sort((a, b) => b.tiles - a.tiles)
       .map(({ ent, tiles, isOurs }) => `
         <div class="rank-camp${isOurs ? ' is-ours' : ''}">
-          <span class="rank-name">${isOurs ? 'Votre camp' : campName(ent.camp)}</span>
+          <span class="rank-name">${isOurs ? 'Votre camp' : campName(ent.camp, engine.rules)}</span>
           <span class="rank-pct tabular">${((tiles / totalLand) * 100).toFixed(1)}%</span>
         </div>
       `)
@@ -94,14 +94,14 @@ export function createPopoversController({ dom, engine, camera, holdConfirm, onN
         } else if (engine.getTruceRemainingWithPlayer(ent.id) > 0) {
           badge = '<span class="rank-badge is-truce">Trêve</span>';
         } else if (engine.rules.camps > 2) { // à deux camps, qui n'est pas allié est en face
-          badge = `<span class="rank-badge">${campName(ent.camp)}</span>`;
+          badge = `<span class="rank-badge">${campName(ent.camp, engine.rules)}</span>`;
         }
       }
       html += `
-        <button type="button" class="${cls}" data-entity-id="${ent.id}" title="Centrer sur ${ent.name}">
+        <button type="button" class="${cls}" data-entity-id="${ent.id}" title="Centrer sur ${engine.nameOf(ent.id)}">
           <span class="rank-pos tabular">${rankNum}</span>
           <span class="rank-dot" style="background:${ent.palette.hex}"></span>
-          <span class="rank-name">${ent.name}</span>
+          <span class="rank-name">${engine.nameOf(ent.id)}</span>
           ${badge}
           <span class="rank-troops tabular">${engine.whereIs(ent)?.isLive ? troopsLabel(engine.world, ent) : ''}</span>
           <span class="rank-pct tabular">${pct}%</span>

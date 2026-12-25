@@ -45,6 +45,7 @@ export function checkMatchOutcome(state, tilesChanged, onOutcome) {
   }
   const leader = leadingSide(state);
   const isOurs = leader.ent === player || isCampAlly(leader.ent, player);
-  if (holdsShare(leader.tiles)) endMatch(state, 'defeat', onOutcome, 'rival');
+  // Joueurs contre tous : la ligue tient presque toute la carte dès le début, elle ne gagne qu'en les éliminant
+  if (holdsShare(leader.tiles) && state.rules.camps !== 'versus') endMatch(state, 'defeat', onOutcome, 'rival');
   else if (timeUp) endMatch(state, isOurs ? 'victory' : 'defeat', onOutcome, 'time');
 }

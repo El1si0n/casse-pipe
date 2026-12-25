@@ -59,6 +59,7 @@ const showToast = createToast({
 
 engine.setToastHandler(showToast);
 engine.setPlayerColor(app.config.playerColor);
+engine.setPlayerName(app.playerName);
 
 function resizeCanvas() {
   app.viewport.width = window.innerWidth;
@@ -173,6 +174,7 @@ function goHome() {
 
 function returnToMenu() {
   if (pendingBuild) pendingBuild.nextState = 'MENU';
+  if (engine.state !== 'MENU') titleScreen.changeWordmark();
   engine.setState('MENU');
   engine.setViewMode('landscape');
   matchLog.clear();
@@ -307,6 +309,7 @@ const multiplayer = createMultiplayer({
       engine.setPlayerColor(app.config.playerColor);
       titleScreen.syncFromConfig();
     },
+    renamePlayer: (raw) => titleScreen.renamePlayer(raw),
     syncHud: () => hud.syncUIState(),
     notify: showToast,
   },
